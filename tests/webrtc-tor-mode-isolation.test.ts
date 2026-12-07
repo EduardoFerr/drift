@@ -141,6 +141,8 @@ vi.mock('../src/lib/trust-lens', () => ({
 
 vi.mock('../src/lib/moderation-local', () => ({
   loadModLocal: loadModLocalMock,
+  isHidden: () => false,
+  useModLocalStore: { subscribe: () => () => {} },
 }))
 
 vi.mock('../src/lib/passkey', () => ({

@@ -162,8 +162,8 @@ test.describe('RS filtros locais', () => {
         const m = await import('/src/lib/moderation-local.ts')
         await m.unblock(pub)
       }, troll.pub)
-      const ids2 = await storeIds(page)
-      expect(ids2.includes(post.id)).toBe(true)
+      // O feed se refaz sozinho (com debounce) quando a lista local muda.
+      await expect.poll(() => storeIds(page), { timeout: 10_000 }).toContain(post.id)
     } finally {
       await alice.context.close()
     }

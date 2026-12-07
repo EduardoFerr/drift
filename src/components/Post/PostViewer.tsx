@@ -51,7 +51,7 @@ import { toggleSlim, useViewModeStore } from '../../lib/view-mode'
 import { reportPost } from '../../lib/protocol'
 import { ContagionViaContext } from './ContagionViaChip'
 import { pinPost, unpinPost } from '../../lib/cache'
-import { block, mute } from '../../lib/moderation-local'
+import { block, mute, useModLocalStore } from '../../lib/moderation-local'
 import { follow, unfollow, useFollowsStore } from '../../lib/follows'
 import { db } from '../../lib/db'
 import { SwipeHandler } from './SwipeHandler'
@@ -134,6 +134,9 @@ export function PostViewer({
   onClose,
 }: PostViewerProps) {
   const prefs = usePrefsStore()
+  // Re-renderiza quando o autor é bloqueado/silenciado (applyContentFilters
+  // lê a store de moderação local sem se inscrever nela).
+  useModLocalStore((s) => s.blocked.has(post.authorPub) || s.muted.has(post.authorPub))
   const hint: RenderHint = applyContentFilters(post, prefs)
   // V12 (2026-05-18): respeitar prefers-reduced-motion no map sanfona
   // animation. WCAG 2.3.3 — animation maior que 5s ou parallax/clipPath
@@ -824,14 +827,23 @@ export function PostViewer({
             {!revealed && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
                 <span className="text-xs uppercase tracking-widest text-drift-warning">
-                  ⚠ {hint.reason ?? 'conteúdo marcado'}
+                  ⚠ {hint.reason ??
+                    (hint.modReason === 'blocked'
+                      ? 'autor bloqueado por você'
+                      : hint.modReason === 'muted'
+                        ? 'autor silenciado por você'
+                        : 'conteúdo marcado')}
                 </span>
-                <button
-                  onClick={() => setRevealed(true)}
-                  className="rounded border border-drift-accent px-4 py-2 text-xs uppercase tracking-widest text-drift-accent hover:bg-drift-accent/10"
-                >
-                  toque pra revelar
-                </button>
+                {/* Bloqueado não se revela com 1 toque (QA RS-06): desbloquear
+                    fica em config → conteúdo → listas. */}
+                {hint.modReason !== 'blocked' && (
+                  <button
+                    onClick={() => setRevealed(true)}
+                    className="rounded border border-drift-accent px-4 py-2 text-xs uppercase tracking-widest text-drift-accent hover:bg-drift-accent/10"
+                  >
+                    toque pra revelar
+                  </button>
+                )}
                 <span className="text-[12px] text-drift-muted">
                   você pode mudar isso em settings
                 </span>
