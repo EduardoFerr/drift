@@ -46,7 +46,11 @@ import type {
   Unsubscribe,
 } from './index'
 
-const pool = new SimplePool()
+// `enableReconnect`: relay que cai reconecta com backoff e reassina as
+// subs abertas a partir do último evento visto (nostr-tools). Sem isso a
+// sync ao vivo morria na primeira queda e só um reload recuperava
+// (QA INF-5). `pool.close()` (pagehide) desliga a reconexão daquele relay.
+const pool = new SimplePool({ enableReconnect: true })
 
 /** Acesso direto ao pool — em geral, prefira `wssTransport`. Mantido
  *  exportado pra casos como `rebuildIdentityHistory` que precisa de

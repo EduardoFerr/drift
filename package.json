@@ -12,7 +12,7 @@
     "dev": "vite",
     "dev:tunnel": "cross-env DRIFT_DEV_HTTP=1 vite",
     "build": "tsc -b && vite build && node scripts/strip-sourcemaps.mjs && node scripts/inject-sri.mjs && node scripts/inline-css.mjs && node scripts/preload-fonts.mjs",
-    "lint": "tsc -b --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "lint:check": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "preview": "vite preview",

@@ -94,29 +94,21 @@ test.describe('QA-Infra · relays no app real', () => {
     expect(got.length).toBe(0)
   })
 
-  test('RECONCILIAÇÃO: após queda, sync ao vivo não volta sozinha; reload recupera pelo cursor', async ({ page }) => {
+  test('RECONCILIAÇÃO (INF-5 corrigido): após queda, a sync ao vivo volta sozinha e traz o que perdeu', async ({ page }) => {
     const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'honest' })
     await boot(page)
     await expect.poll(() => net.sockets.length).toBeGreaterThanOrEqual(3)
-    // Controle: com a rede de pé, evento ao vivo chega (servido em nova REQ? não — injetamos via store + nova sub).
     await net.cut()
     await page.waitForTimeout(2000)
     net.restore()
     const reqsBefore = SEEDS.map((s) => net.cores[s].reqs.length)
     const missed = post('QA-INFRA-DURANTE-QUEDA')
     for (const s of SEEDS) net.cores[s].store.set(missed.id, missed)
-    await page.waitForTimeout(25_000)
-    const reqsAfter = SEEDS.map((s) => net.cores[s].reqs.length)
-    const liveBody = await feedText(page)
-    test.info().annotations.push({
-      type: 'evidência',
-      description: `reqsAntes=${reqsBefore} reqsDepois=${reqsAfter} viuSemReload=${liveBody.includes('QA-INFRA-DURANTE-QUEDA')}`,
-    })
-    expect(reqsAfter).toEqual(reqsBefore) // ninguém re-assinou
-    expect(liveBody).not.toContain('QA-INFRA-DURANTE-QUEDA')
-    // Contraprova: reload → startSync com cursor → evento recuperado.
-    await page.reload()
-    await dismissOnboarding(page)
-    await expect.poll(() => feedText(page), { timeout: 30_000 }).toContain('QA-INFRA-DURANTE-QUEDA')
+    // PROVA: o pool reconecta (backoff ~10 s) e reassina sem reload…
+    await expect
+      .poll(() => SEEDS.reduce((n, s, i) => n + (net.cores[s].reqs.length - reqsBefore[i]!), 0), { timeout: 40_000 })
+      .toBeGreaterThan(0)
+    // …e o evento publicado durante a queda aparece no feed.
+    await expect.poll(() => feedText(page), { timeout: 40_000 }).toContain('QA-INFRA-DURANTE-QUEDA')
   })
 })
