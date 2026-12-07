@@ -350,6 +350,23 @@ CREATE TABLE IF NOT EXISTS user_prefs (
   value TEXT NOT NULL
 );
 
+-- ── Outbox: posts que nenhum relay aceitou (issue #5) ────────────
+-- Evento JÁ ASSINADO, guardado para reenvio quando a conexão voltar.
+-- Exceção operacional local (como user_prefs): não é estado de domínio
+-- — o post só entra em `posts` quando voltar pelo relay (onNostrEvent).
+-- Fora de DOMAIN_TABLES de propósito: não é reconstruível a partir da
+-- rede, e perder a fila perde o post.
+CREATE TABLE IF NOT EXISTS outbox (
+  id              TEXT PRIMARY KEY,      -- event.id (reenvio idempotente)
+  raw_event       TEXT NOT NULL,         -- JSON do evento assinado
+  author_pub      TEXT NOT NULL,
+  kind            INTEGER NOT NULL,
+  queued_at       INTEGER NOT NULL,      -- ms
+  attempts        INTEGER NOT NULL DEFAULT 0,
+  last_error      TEXT,
+  last_attempt_at INTEGER                -- ms
+);
+
 -- ── Peer Registry WebRTC (Fase 6.2 — manifesto §20 anti-eclipse) ──
 -- Persistência de peers conhecidos para path diversity scoring +
 -- random walk. Hot path de DC permanece em memória em

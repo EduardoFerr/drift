@@ -647,6 +647,13 @@ async function doBootstrap(): Promise<void> {
           console.error('[bootstrap] startSync (deferred) falhou:', err)
         })
       }
+      // Outbox (issue #5): carrega a fila de posts pendentes (o indicador
+      // aparece mesmo sob dev-seed) e tenta reenviar se houver.
+      void import('./outbox')
+        .then((m) => m.startOutbox())
+        .catch((err) => {
+          console.error('[bootstrap] startOutbox falhou:', err)
+        })
     })
 
     // checkRelayConnectivity abre WebSockets DEDICADOS por relay

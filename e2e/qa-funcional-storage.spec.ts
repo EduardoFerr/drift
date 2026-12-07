@@ -16,11 +16,10 @@ test('CONTRAPROVA QA-F2: com OPFS, nenhum aviso de armazenamento em memória', a
     .getByRole('dialog', { name: 'onboarding do drift' })
     .getByRole('button', { name: 'pular' })
     .click({ timeout: 30_000 })
-  const storage = await page.evaluate(async () => {
-    const path = '/src/lib/bootstrap.ts'
-    const m = await import(/* @vite-ignore */ path)
-    return m.useBootStore.getState().storage as string | null
-  })
-  expect(storage).toBe('opfs')
+  // Lê o modo pela UI (painel de status → linha "storage"): importar o
+  // módulo por caminho cru pega outra instância depois de um HMR.
+  await page.getByRole('button', { name: /eventos recebidos — abrir painel de status/ }).click()
+  await expect(page.getByText('OPFS', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await page.keyboard.press('Escape')
   await expect(page.getByText(/este navegador não guarda dados do drift/i)).toHaveCount(0)
 })

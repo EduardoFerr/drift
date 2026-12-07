@@ -24,10 +24,9 @@ Relatório em `Docs/qa/relatorio-rodada-1.md`. Corrigidos no branch
 offline (0aa7de8), bloquear/silenciar (bb4899c), aviso de storage em
 memória (5f1c798), reconexão da sync + lint (a718b15).
 
-- [ ] **Outbox: reenviar post feito sem conexão** — hoje o compose avisa
-  e guarda o texto, mas nada é reenviado sozinho (QA INF-3). Decidir:
-  fila persistente com o evento já assinado (sem duplicar se o usuário
-  também tentar de novo) ou só manter o rascunho — bloqueio: desenho (Eduardo).
+- [x] **Outbox: reenviar post feito sem conexão** — decidido 2026-12-07:
+  fila persistente com o evento já assinado + indicador "↻ N" no topo com
+  tentar/descartar (issue #5, branch `feat/outbox-5`).
 - [ ] **Fallback kvvfs no main thread** — sem OPFS o worker não tem
   `localStorage` e cai para memória; hoje só avisamos (QA-F2) — bloqueio:
   nenhum, trabalho a fazer.

@@ -12,6 +12,7 @@ import {
 import { rebuildIdentityHistory, restartSync, useSyncStore } from './lib/sync'
 import { parseDeepLinkSearch, cleanDeepLinkParams } from './lib/deep-link'
 import { createPost, spreadPost, buryPost, PublishFailedError } from './lib/protocol'
+import { OutboxIndicator } from './components/Outbox/OutboxIndicator'
 import { getMyAction, markFeedSeen, refreshFeed, useFeedStore } from './lib/feed'
 import { useFollowsStore } from './lib/follows'
 import {
@@ -1049,7 +1050,28 @@ function App() {
       // internos no próprio handleSubmit (já era assim antes do V7).
       setShowCreate(false)
     } catch (err) {
-      console.error('publish failed', err)
+      if (err instanceof PublishFailedError) {
+        // Nenhum relay aceitou: o evento JÁ ASSINADO vai para a fila e é
+        // reenviado sozinho (issue #5). O compose fecha — tentar de novo
+        // à mão criaria outro post. O indicador "↻ pendente" no topo
+        // mostra a fila.
+        console.warn('publish failed — post na fila de reenvio', err)
+        try {
+          const { enqueue } = await import('./lib/outbox')
+          await enqueue(err.event, err.message)
+          setShowCreate(false)
+          await dialog.alert(
+            'Nenhum relay aceitou o post agora. Ele ficou na fila de reenvio (↻ no topo) e será publicado automaticamente quando a conexão voltar.',
+            { title: 'post pendente' },
+          )
+          return
+        } catch (queueErr) {
+          // Fila indisponível: cai no caminho antigo (aviso + texto no compose).
+          console.error('outbox enqueue failed', queueErr)
+        }
+      } else {
+        console.error('publish failed', err)
+      }
       await dialog.alert(
         err instanceof PublishFailedError
           ? `Seu post não foi publicado: ${err.message}. O texto continua no editor — tente de novo quando houver conexão.`
@@ -1638,6 +1660,9 @@ function StatusIndicators({
       >
         <WarningIcon size={14} />
       </button>
+
+      {/* Posts pendentes de reenvio (issue #5) — só aparece com fila. */}
+      <OutboxIndicator />
 
       {/* Events counter — abre StatusCard.
           UX 2026-05-25 (item #2 fricção iniciante): EV é tappable mas

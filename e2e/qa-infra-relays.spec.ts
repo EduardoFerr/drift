@@ -51,6 +51,8 @@ test.describe('QA-Infra · relays no app real', () => {
       await expect.poll(() => receivedTexts(net.cores[s]).join('|'), { timeout: 20_000 }).toContain('QA-INFRA-PUB-OK')
     }
     await expect.poll(() => feedText(page), { timeout: 30_000 }).toContain('QA-INFRA-PUB-OK')
+    // CONTRAPROVA (issue #5): publicado → nada na fila, sem indicador.
+    await expect(page.getByRole('button', { name: /pendente de reenvio/ })).toHaveCount(0)
   })
 
   test('PROVA redundância: 1 relay rejeita, 1 caído, 1 honesto → post publicado e visível', async ({ page }) => {
@@ -61,7 +63,7 @@ test.describe('QA-Infra · relays no app real', () => {
     await expect.poll(() => feedText(page), { timeout: 30_000 }).toContain('QA-INFRA-PUB-PARCIAL')
   })
 
-  test('CONTRAPROVA (INF-2 corrigido): TODOS os relays rejeitam → app avisa e o texto fica no compose', async ({ page }) => {
+  test('CONTRAPROVA (INF-2 corrigido): TODOS os relays rejeitam → post vai para a fila e o indicador mostra 1 pendente', async ({ page }) => {
     const net = await fakeNet(page, { 'relay.damus.io': 'reject', 'nos.lol': 'reject', 'relay.nostr.band': 'reject' })
     await boot(page)
     await publishViaUi(page, 'QA-INFRA-PUB-REJEITADO')
@@ -69,29 +71,38 @@ test.describe('QA-Infra · relays no app real', () => {
     for (const s of SEEDS) {
       await expect.poll(() => receivedTexts(net.cores[s]).join('|'), { timeout: 20_000 }).toContain('QA-INFRA-PUB-REJEITADO')
     }
-    // …o app avisa que não publicou…
-    await expect(page.getByText(/não foi publicado/i).first()).toBeVisible({ timeout: 20_000 })
-    // …e o texto continua no compose para tentar de novo.
-    await expect(page.getByPlaceholder(/escreva o que vai derivar/)).toHaveValue('QA-INFRA-PUB-REJEITADO')
-    const body = await feedText(page)
-    expect(body).not.toContain('QA-INFRA-PUB-REJEITADO')
+    // …o app avisa que o post ficou pendente (issue #5)…
+    await expect(page.getByText(/ficou na fila de reenvio/i).first()).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
+    // …e o indicador mostra 1 pendente; o post não finge estar no feed.
+    await expect(page.getByRole('button', { name: /1 post pendente de reenvio/ })).toBeVisible()
+    expect(await feedText(page)).not.toContain('QA-INFRA-PUB-REJEITADO')
   })
 
-  test('OFFLINE: post criado sem rede avisa e mantém o texto; ainda não há reenvio automático (outbox)', async ({ page }) => {
+  test('OFFLINE (INF-3 corrigido, issue #5): post sem rede vai para a fila; ao voltar a rede é reenviado e o indicador some', async ({ page }) => {
     const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'honest' })
     await boot(page)
     await expect.poll(() => net.sockets.length).toBeGreaterThanOrEqual(3)
     await net.cut()
     await publishViaUi(page, 'QA-INFRA-OFFLINE')
-    // Corrigido (QA-F1/INF-2): aviso + texto preservado no compose.
-    await expect(page.getByText(/não foi publicado/i).first()).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByPlaceholder(/escreva o que vai derivar/)).toHaveValue('QA-INFRA-OFFLINE')
+    await expect(page.getByText(/ficou na fila de reenvio/i).first()).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
+    const indicator = page.getByRole('button', { name: /1 post pendente de reenvio/ })
+    await expect(indicator).toBeVisible()
+    // A fila mostra o post e o último erro.
+    await indicator.click()
+    await expect(page.getByRole('list', { name: 'posts pendentes' })).toContainText('QA-INFRA-OFFLINE')
+    await page.keyboard.press('Escape')
+    // Rede volta: o reenvio automático (≤ 30 s) entrega o MESMO evento.
     net.restore()
-    await page.waitForTimeout(20_000)
-    const got = SEEDS.flatMap((s) => receivedTexts(net.cores[s])).filter((t) => t.includes('QA-INFRA-OFFLINE'))
-    test.info().annotations.push({ type: 'evidência', description: `relaysReceberam=${got.length}` })
-    // INF-3 continua aberto: sem outbox, nada é reenviado sozinho.
-    expect(got.length).toBe(0)
+    await expect
+      .poll(() => SEEDS.flatMap((s) => receivedTexts(net.cores[s])).filter((t) => t.includes('QA-INFRA-OFFLINE')).length, { timeout: 60_000 })
+      .toBeGreaterThan(0)
+    await expect(indicator).toBeHidden({ timeout: 20_000 })
+    await expect.poll(() => feedText(page), { timeout: 30_000 }).toContain('QA-INFRA-OFFLINE')
+    // Sem duplicata: todos os relays guardaram o mesmo id.
+    const ids = new Set(SEEDS.flatMap((s) => [...net.cores[s].store.values()].filter((e) => e.content.includes('QA-INFRA-OFFLINE')).map((e) => e.id)))
+    expect(ids.size).toBe(1)
   })
 
   test('RECONCILIAÇÃO (INF-5 corrigido): após queda, a sync ao vivo volta sozinha e traz o que perdeu', async ({ page }) => {
