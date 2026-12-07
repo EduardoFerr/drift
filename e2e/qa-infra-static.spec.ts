@@ -37,13 +37,9 @@ test.describe('QA-Infra · build estático local (sem Vercel)', () => {
   test.describe('com Service Worker', () => {
     test.use({ serviceWorkers: 'allow' })
 
-    // ESPERADO (falha hoje): o precache do Workbox (vite.config.ts → globPatterns)
-    // não inclui assets/vendor-*.js, assets/nostr-extras-*.js nem assets/sqlite3-*.wasm,
-    // e não há runtimeCaching para eles. Offline, o SW entrega index.html mas os
-    // chunks modulepreload falham (ERR_INTERNET_DISCONNECTED) → tela preta.
-    // Quando corrigirem, este teste passa a "passar inesperadamente": tire o test.fail().
-    test('ESPERADO (falha hoje) offline-first: depois de 1 visita, o app abre SEM rede e mostra o que já tinha', async ({ page, context }) => {
-      test.fail()
+    // INF-4 corrigido (2026-12-07): o precache agora inclui vendor-*,
+    // nostr-extras-*, os chunks do boot e assets/sqlite3-*.wasm.
+    test('PROVA (INF-4 corrigido) offline-first: depois de 1 visita, o app abre SEM rede e mostra o que já tinha', async ({ page, context }) => {
       const logs: string[] = []
       page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(`${m.type()}: ${m.text().slice(0, 200)}`) })
       page.on('pageerror', (e) => logs.push(`pageerror: ${e.message.slice(0, 200)}`))
