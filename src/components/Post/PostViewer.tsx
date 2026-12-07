@@ -814,14 +814,18 @@ export function PostViewer({
                 !revealed ? 'pointer-events-none blur-xl' : ''
               }`}
             >
-              <ContagionViaContext.Provider value={setViaSheet}>
-                <SubpostCarousel
-                  subposts={post.subposts}
-                  index={subpostIdx}
-                  post={post}
-                  onSelect={setSubpostIdx}
-                />
-              </ContagionViaContext.Provider>
+              {/* Bloqueado: nem renderiza o conteúdo (só borrar deixava o
+                  texto no DOM até o feed se refazer). */}
+              {hint.modReason !== 'blocked' && (
+                <ContagionViaContext.Provider value={setViaSheet}>
+                  <SubpostCarousel
+                    subposts={post.subposts}
+                    index={subpostIdx}
+                    post={post}
+                    onSelect={setSubpostIdx}
+                  />
+                </ContagionViaContext.Provider>
+              )}
             </div>
 
             {!revealed && (
