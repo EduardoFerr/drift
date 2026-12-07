@@ -34,6 +34,7 @@
 
 import { db } from './db'
 import { pool } from './transport/wss'
+import { settleRelayPublish } from './transport/settle-publish'
 import type { SignedEvent } from '../types/nostr'
 
 const PUBLISH_GAP_MS = 20 // entre publishes pra não floodar
@@ -75,12 +76,15 @@ export async function rebroadcastToRelay(
       console.warn('[rebroadcast] timeout — parando após', sent, 'eventos')
       break
     }
-    try {
-      await pool.publish([relayUrl], event)
+    // `pool.publish` devolve um array de promises e falha de conexão
+    // resolve como string — `settleRelayPublish` separa ok de falha
+    // (antes `sent` subia sempre; QA INF-1).
+    const r = await settleRelayPublish(pool.publish([relayUrl], event))
+    if (r.ok) {
       sent++
-    } catch (err) {
+    } else {
       failed++
-      console.warn('[rebroadcast]', relayUrl, 'falhou:', err)
+      console.warn('[rebroadcast]', relayUrl, 'falhou:', r.error)
     }
     if (PUBLISH_GAP_MS > 0) {
       await sleep(PUBLISH_GAP_MS)

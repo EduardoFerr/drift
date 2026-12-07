@@ -321,7 +321,13 @@ export function ComposeOverlay({
       .map((d) => d.blobMeta)
       .filter((m): m is BlobMeta => m !== null)
 
-    await onPublish({ subposts, contentWarning, imetas, gpsScope, signWithNpub: chosenNpub })
+    try {
+      await onPublish({ subposts, contentWarning, imetas, gpsScope, signWithNpub: chosenNpub })
+    } catch {
+      // Falha ao publicar (o caller já avisou): mantém os drafts para o
+      // texto não se perder (QA-F1).
+      return
+    }
     // Reset interno (caller fecha o overlay).
     setDrafts([newDraft()])
     setCurrentIdx(0)

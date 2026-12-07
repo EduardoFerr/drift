@@ -29,7 +29,8 @@
  *    direto de `event.pubkey`).
  */
 
-import { signDriftEvent, publishToRelays } from './nostr'
+import { signDriftEvent, publishToRelays, isHermeticPublish } from './nostr'
+import type { PublishResult } from './transport'
 import { DRIFT_KIND, CLIENT_ID, DRIFT_VERSION } from '../config/constants'
 import { normalizeLayout } from '../types/drift'
 import { buildImetaTag } from './nip94'
@@ -89,6 +90,29 @@ export interface CreatePostInput {
  * só usa `d` em parameterized replaceable, faixa 30000..39999). Drift
  * usa `event.id` como identificador, igual qualquer evento Nostr.
  */
+/**
+ * Nenhum relay aceitou o evento (todos rejeitaram, caíram ou não há
+ * relay de escrita). O post NÃO está na rede — e, como o cliente só
+ * grava o próprio post quando ele volta pelo relay, também não está no
+ * SQLite local. O caller precisa avisar e preservar o texto (QA-F1/INF-2).
+ */
+export class PublishFailedError extends Error {
+  constructor(
+    readonly result: PublishResult,
+    readonly event: SignedEvent,
+  ) {
+    const motivos = result.perRelay
+      .map((r) => (r.ok ? null : `${r.url}: ${r.error ?? 'falhou'}`))
+      .filter((m): m is string => m !== null)
+    super(
+      result.perRelay.length === 0
+        ? 'nenhum relay de escrita configurado'
+        : `nenhum relay aceitou o post (${motivos.join('; ')})`,
+    )
+    this.name = 'PublishFailedError'
+  }
+}
+
 export async function createPost(input: CreatePostInput): Promise<SignedEvent> {
   const tags: string[][] = [
     ['drift-version', DRIFT_VERSION],
@@ -133,7 +157,11 @@ export async function createPost(input: CreatePostInput): Promise<SignedEvent> {
     },
     input.signWithNpub ? { signWithNpub: input.signWithNpub } : undefined,
   )
-  await publishToRelays(event)
+  const result = await publishToRelays(event)
+  // Dev-seed (hermetic) não publica de propósito: ok=0 ali não é falha.
+  if (result.ok === 0 && !isHermeticPublish()) {
+    throw new PublishFailedError(result, event)
+  }
   return event
 }
 

@@ -10,7 +10,8 @@ vi.mock('../src/lib/db', () => ({
 }))
 
 vi.mock('../src/lib/transport/wss', () => ({
-  pool: { publish: (...args: unknown[]) => publishMock(...args) },
+  // Como no nostr-tools: um array com uma promise por relay.
+  pool: { publish: (...args: unknown[]) => [publishMock(...args)] },
 }))
 
 import { rebroadcastToRelay } from '../src/lib/rebroadcast'

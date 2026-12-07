@@ -11,7 +11,7 @@ import {
 } from './lib/geolocation'
 import { rebuildIdentityHistory, restartSync, useSyncStore } from './lib/sync'
 import { parseDeepLinkSearch, cleanDeepLinkParams } from './lib/deep-link'
-import { createPost, spreadPost, buryPost } from './lib/protocol'
+import { createPost, spreadPost, buryPost, PublishFailedError } from './lib/protocol'
 import { getMyAction, markFeedSeen, refreshFeed, useFeedStore } from './lib/feed'
 import { useFollowsStore } from './lib/follows'
 import {
@@ -1051,9 +1051,13 @@ function App() {
     } catch (err) {
       console.error('publish failed', err)
       await dialog.alert(
-        `Falha ao publicar: ${err instanceof Error ? err.message : String(err)}`,
+        err instanceof PublishFailedError
+          ? `Seu post não foi publicado: ${err.message}. O texto continua no editor — tente de novo quando houver conexão.`
+          : `Falha ao publicar: ${err instanceof Error ? err.message : String(err)}`,
         { title: 'erro' },
       )
+      // Repassa ao compose para ele NÃO limpar os drafts (QA-F1).
+      throw err
     } finally {
       setPublishing(false)
       // Garante limpeza mesmo se getCurrentLocation throw (não deveria —

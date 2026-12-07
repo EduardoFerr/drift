@@ -61,41 +61,36 @@ test.describe('QA-Infra · relays no app real', () => {
     await expect.poll(() => feedText(page), { timeout: 30_000 }).toContain('QA-INFRA-PUB-PARCIAL')
   })
 
-  test('CONTRAPROVA: TODOS os relays rejeitam → app não avisa e o post some', async ({ page }) => {
+  test('CONTRAPROVA (INF-2 corrigido): TODOS os relays rejeitam → app avisa e o texto fica no compose', async ({ page }) => {
     const net = await fakeNet(page, { 'relay.damus.io': 'reject', 'nos.lol': 'reject', 'relay.nostr.band': 'reject' })
-    let dialogs = 0
-    page.on('dialog', () => dialogs++)
     await boot(page)
     await publishViaUi(page, 'QA-INFRA-PUB-REJEITADO')
     // Os 3 relays receberam o EVENT e responderam OK false…
     for (const s of SEEDS) {
       await expect.poll(() => receivedTexts(net.cores[s]).join('|'), { timeout: 20_000 }).toContain('QA-INFRA-PUB-REJEITADO')
     }
-    // …o compose fechou como sucesso (sem diálogo de erro)…
-    await expect(page.getByPlaceholder(/escreva o que vai derivar/)).toBeHidden({ timeout: 15_000 })
-    const alertVisible = await page.getByText(/falha ao publicar/i).isVisible().catch(() => false)
-    // …e o post nunca aparece (não é gravado localmente; depende do eco).
-    await page.waitForTimeout(8000)
+    // …o app avisa que não publicou…
+    await expect(page.getByText(/não foi publicado/i).first()).toBeVisible({ timeout: 20_000 })
+    // …e o texto continua no compose para tentar de novo.
+    await expect(page.getByPlaceholder(/escreva o que vai derivar/)).toHaveValue('QA-INFRA-PUB-REJEITADO')
     const body = await feedText(page)
-    test.info().annotations.push({ type: 'evidência', description: `alert=${alertVisible} dialogs=${dialogs} postNoFeed=${body.includes('QA-INFRA-PUB-REJEITADO')}` })
-    expect(alertVisible).toBe(false)
     expect(body).not.toContain('QA-INFRA-PUB-REJEITADO')
   })
 
-  test('OFFLINE: post criado sem rede é perdido; ao voltar não há reenvio', async ({ page }) => {
+  test('OFFLINE: post criado sem rede avisa e mantém o texto; ainda não há reenvio automático (outbox)', async ({ page }) => {
     const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'honest' })
     await boot(page)
     await expect.poll(() => net.sockets.length).toBeGreaterThanOrEqual(3)
     await net.cut()
     await publishViaUi(page, 'QA-INFRA-OFFLINE')
-    await expect(page.getByPlaceholder(/escreva o que vai derivar/)).toBeHidden({ timeout: 20_000 })
-    const alertVisible = await page.getByText(/falha ao publicar/i).isVisible().catch(() => false)
+    // Corrigido (QA-F1/INF-2): aviso + texto preservado no compose.
+    await expect(page.getByText(/não foi publicado/i).first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByPlaceholder(/escreva o que vai derivar/)).toHaveValue('QA-INFRA-OFFLINE')
     net.restore()
     await page.waitForTimeout(20_000)
     const got = SEEDS.flatMap((s) => receivedTexts(net.cores[s])).filter((t) => t.includes('QA-INFRA-OFFLINE'))
-    const body = await feedText(page)
-    test.info().annotations.push({ type: 'evidência', description: `alert=${alertVisible} relaysReceberam=${got.length} noFeed=${body.includes('QA-INFRA-OFFLINE')}` })
-    expect(alertVisible).toBe(false)
+    test.info().annotations.push({ type: 'evidência', description: `relaysReceberam=${got.length}` })
+    // INF-3 continua aberto: sem outbox, nada é reenviado sozinho.
     expect(got.length).toBe(0)
   })
 

@@ -110,50 +110,39 @@ describe('publish multi-relay', () => {
     expect(honestB.core.store.has(ev.id)).toBe(true)
   })
 
-  it('BUG CONFIRMADO (evidência): relay que REJEITA, relay MUDO e relay FORA DO AR contam como ok', async () => {
+  it('PROVA (INF-1 corrigido): relay que REJEITA, MUDO e FORA DO AR contam em failed; só o honesto conta ok', async () => {
     state.write = [honestA.url, rejecter.url, silent.url, dead]
     const ev = makePost('contraprova rejeição')
-    const t0 = Date.now()
     const res = await wssTransport.publish(ev)
-    const elapsed = Date.now() - t0
-    // Evidência impressa no relatório do vitest.
-    console.log('[qa-infra] publish result =', JSON.stringify(res), `em ${elapsed}ms`)
-    expect(res).toEqual({
-      ok: 4,
-      failed: 0,
-      perRelay: state.write.map((url) => ({ url, ok: true })),
-    })
-    // Resolve ANTES de qualquer relay responder: não espera nem o OK do honesto.
-    expect(elapsed).toBeLessThan(200)
-    // recordRelayOk roda para os 4 — inclusive o morto e o que rejeitou.
-    expect(state.okCalls.sort()).toEqual([...state.write].sort())
-    expect(state.errCalls).toEqual([])
-    await wait(600)
-    // O relay rejeitador recebeu o EVENT e disse "não" — o app não soube.
-    expect(rejecter.core.received.map((e) => e.id)).toContain(ev.id)
+    console.log('[qa-infra] publish result =', JSON.stringify(res))
+    expect(res.ok).toBe(1)
+    expect(res.failed).toBe(3)
+    expect(res.perRelay.find((p) => p.url === honestA.url)?.ok).toBe(true)
+    // recordRelayOk só para o honesto; erro para os outros 3.
+    expect(state.okCalls).toEqual([honestA.url])
+    expect([...state.errCalls].sort()).toEqual([rejecter.url, silent.url, dead].sort())
     expect(rejecter.core.store.has(ev.id)).toBe(false)
-  })
+  }, 20_000)
 
-  it.fails('ESPERADO (falha hoje): relay que rejeita deve contar em failed', async () => {
+  it('PROVA: relay que rejeita conta em failed', async () => {
     state.write = [honestA.url, rejecter.url]
     const res = await wssTransport.publish(makePost('esperado rejeita'))
     expect(res.failed).toBe(1)
   })
 
-  it.fails('ESPERADO (falha hoje): relay fora do ar deve contar em failed e chamar recordRelayError', async () => {
+  it('PROVA: relay fora do ar conta em failed e chama recordRelayError', async () => {
     state.write = [dead]
     const res = await wssTransport.publish(makePost('esperado morto'))
     expect(res.ok).toBe(0)
     expect(state.errCalls).toContain(dead)
   })
 
-  it('BUG CONFIRMADO: a rejeição do relay vira unhandledRejection (ninguém trata)', async () => {
+  it('CONTRAPROVA: a rejeição do relay é tratada (nenhum unhandledRejection)', async () => {
     state.write = [rejecter.url]
     await wssTransport.publish(makePost('unhandled'))
     await wait(800)
     const msgs = unhandled.map((u) => String(u instanceof Error ? u.message : u))
-    console.log('[qa-infra] unhandledRejection =', msgs)
-    expect(msgs.some((m) => m.includes('blocked: qa-infra reject'))).toBe(true)
+    expect(msgs.some((m) => m.includes('blocked: qa-infra reject'))).toBe(false)
   })
 
   it('CONTRAPROVA (prova que o conserto é viável): achatar o array e tratar "connection failure" separa ok de falha', async () => {
@@ -223,12 +212,12 @@ describe('subscribe multi-relay', () => {
 
 // ─── 3. Saúde de relay (consequência do bug de publish) ─────────────
 describe('relay-health', () => {
-  it('BUG CONFIRMADO: relay morto nunca acumula falha pelo publish → nunca é rebaixado', async () => {
+  it('PROVA (INF-6 corrigido): relay morto acumula falha pelo publish → pode ser rebaixado', async () => {
     state.write = [dead]
     for (let i = 0; i < 5; i++) await wssTransport.publish(makePost(`p${i}`))
-    expect(state.errCalls.length).toBe(0)
-    expect(state.okCalls.filter((u) => u === dead).length).toBe(5)
-  })
+    expect(state.errCalls.filter((u) => u === dead).length).toBe(5)
+    expect(state.okCalls.filter((u) => u === dead).length).toBe(0)
+  }, 30_000)
 
   it('CONTRAPROVA: o health() (caminho separado) detecta o relay morto e chama recordRelayError', async () => {
     state.read = [dead]
