@@ -1307,6 +1307,8 @@ function App() {
             Fade in/out via m.div keyed direto sob AnimatePresence (driver
             único de animação; reduced-motion suprime o slide-y). Todas as
             condições da IIFE original preservadas. */}
+        <MemoryStorageBanner />
+
         <AnimatePresence>
           {!slimMode &&
           locationGranularity !== 'off' &&
@@ -3269,3 +3271,44 @@ function Check({
 // em util compartilhado é trabalho separado (Lily débito).
 
 export default App
+
+/**
+ * Aviso fixo quando o banco caiu para memória (sem OPFS — ex.: webview
+ * Electron, alguns navegadores em modo privado). Antes só aparecia no
+ * painel de status; quem postava nesse modo perdia a chave no próximo
+ * reload sem saber (QA-F2). Dispensável por sessão.
+ */
+function MemoryStorageBanner() {
+  const storage = useBootStore((s) => s.storage)
+  const devSeed = useBootStore((s) => s.devSeedActive)
+  const [dismissed, setDismissed] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.sessionStorage.getItem('drift:memory-banner-dismissed') === '1',
+  )
+  if (storage !== 'memory' || devSeed || dismissed) return null
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-3 z-20 px-4">
+      <div
+        role="alert"
+        className="pointer-events-auto flex items-start gap-3 rounded-xl border border-drift-warning/60 bg-drift-surface px-4 py-3 font-mono text-[12px] text-drift-text"
+      >
+        <span className="flex-1">
+          ⚠ este navegador não guarda dados do drift: sua identidade e seus posts
+          locais somem ao recarregar. faça backup da chave em perfil antes de
+          postar, ou use outro navegador.
+        </span>
+        <button
+          onClick={() => {
+            setDismissed(true)
+            window.sessionStorage.setItem('drift:memory-banner-dismissed', '1')
+          }}
+          className="text-drift-muted hover:text-drift-text"
+          aria-label="dispensar aviso de armazenamento"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  )
+}
