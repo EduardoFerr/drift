@@ -167,3 +167,11 @@ describe('11a–d — contraprova', () => {
     expect(screen.getByRole('dialog').getAttribute('data-theme')).toBeNull()
   })
 })
+
+describe('Pular — contraprova de clique', () => {
+  it('a linha do "Pular" fica acima do conteúdo que sobe com -mt-10', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync('src/components/Onboarding/OnboardingOverlay.tsx', 'utf8')
+    expect(src).toMatch(/relative z-10 flex min-h-11 items-center justify-end/)
+  })
+})

@@ -298,7 +298,8 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
         <p className="sr-only">
           Passo {step + 1} de {applicableRules.length}
         </p>
-        <div className="flex min-h-11 items-center justify-end px-2 pt-1.5">
+        {/* relative z-10: o conteúdo de baixo sobe com -mt-10 e cobria o "Pular". */}
+        <div className="relative z-10 flex min-h-11 items-center justify-end px-2 pt-1.5">
           <button
             type="button"
             onClick={finish}
