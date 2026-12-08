@@ -14,8 +14,7 @@
  * ver `REPORT_CATEGORIES`.
  *
  * 13c aparece quando `onSubmit` termina sem erro e devolve algo
- * diferente de `false`. (O PostViewer precisa parar de fechar o modal
- * no sucesso para a 13c aparecer; ver relatório da leva 6.)
+ * diferente de `false` (o PostViewer devolve true no sucesso).
  */
 
 import { useState } from 'react'

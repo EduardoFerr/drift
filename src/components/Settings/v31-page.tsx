@@ -17,6 +17,7 @@ import { Icon } from '../Brand/Brand'
 import { useFocusTrap } from '../UI/useFocusTrap'
 import {
   FULL_PAGE_CARD_CONTAINER_CLASS,
+  FULL_PAGE_CARD_WITH_NAV_CLASS,
   fullPageCardMotionAnimate,
   fullPageCardMotionExit,
   fullPageCardMotionInitial,
@@ -150,7 +151,7 @@ export function V31Page({
       <section
         aria-label={ariaLabel}
         data-testid={testId}
-        className="fixed inset-x-0 bottom-[72px] top-0 z-20 mx-auto flex max-w-md flex-col border-drift-border bg-drift-bg sm:border-x"
+        className={FULL_PAGE_CARD_WITH_NAV_CLASS}
       >
         {header}
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>

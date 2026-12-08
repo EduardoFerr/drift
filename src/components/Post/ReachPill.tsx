@@ -34,6 +34,9 @@ export function ReachPill({ postId, spreads, overImage }: { postId: string; spre
       type="button"
       data-testid="reach-pill"
       data-no-longpress="true"
+      // o card é área de gesto (SwipeHandler): sem isto o toque vira
+      // arrasto e o clique nunca chega (mesmo cuidado do "Chegou por")
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()
         openPostPath(postId)

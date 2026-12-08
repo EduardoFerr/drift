@@ -1,8 +1,6 @@
 ﻿import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
 import { AnimatePresence, m, useReducedMotion } from 'framer-motion'
 import { OPTIMISTIC_TIMEOUT_MS, CLIENT_VERSION, FEED_SNAPSHOT_STALE_MS } from './config/constants'
-import { db } from './lib/db'
 import {
   getCurrentLocation,
   getLastFailureReason,
@@ -114,95 +112,37 @@ import { DriftSkeleton } from './components/UI/DriftSkeleton'
 //
 // SettingsCards exporta 6 componentes — `lazy()` precisa default export
 // shape, então wrapping individual via `.then(m => ({ default: m.X }))`.
-const FiltersCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.FiltersCard })),
-)
 const LocationCard = lazy(() =>
   import('./components/Settings/SettingsCards').then((m) => ({ default: m.LocationCard })),
-)
-const MapViewCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.MapViewCard })),
 )
 const NetworkModeCard = lazy(() =>
   import('./components/Settings/SettingsCards').then((m) => ({ default: m.NetworkModeCard })),
 )
-const BlobsCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.BlobsCard })),
-)
-const PeersCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.PeersCard })),
-)
-const DiagnosticCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.DiagnosticCard })),
-)
-const PermissionsCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.PermissionsCard })),
-)
-const SovereigntyCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.SovereigntyCard })),
-)
-const MenuDetailCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.MenuDetailCard })),
-)
 const GuideCard = lazy(() =>
   import('./components/Settings/GuideCard').then((m) => ({ default: m.GuideCard })),
-)
-const AppearanceCard = lazy(() =>
-  import('./components/Settings/AppearanceCard').then((m) => ({ default: m.AppearanceCard })),
-)
-const SuaLenteCard = lazy(() =>
-  import('./components/Settings/SuaLenteCard').then((m) => ({ default: m.SuaLenteCard })),
-)
-const RelaySettings = lazy(() =>
-  import('./components/Settings/RelaySettings').then((m) => ({ default: m.RelaySettings })),
-)
-const LocalListsSettings = lazy(() =>
-  import('./components/Settings/LocalListsSettings').then((m) => ({
-    default: m.LocalListsSettings,
-  })),
 )
 const OnboardingOverlay = lazy(() =>
   import('./components/Onboarding/OnboardingOverlay').then((m) => ({
     default: m.OnboardingOverlay,
   })),
 )
-const ProfileModal = lazy(() =>
-  import('./components/Profile/ProfileModal').then((m) => ({ default: m.ProfileModal })),
+const ProfileScreen = lazy(() =>
+  import('./components/Profile/ProfileModal').then((m) => ({ default: m.ProfileScreen })),
 )
 const IdentityPanel = lazy(() =>
   import('./components/Identity/IdentityPanel').then((m) => ({ default: m.IdentityPanel })),
-)
-const IdentitySwitcher = lazy(() =>
-  import('./components/Identity/IdentitySwitcher').then((m) => ({
-    default: m.IdentitySwitcher,
-  })),
 )
 const ComposeOverlay = lazy(() =>
   import('./components/Create/ComposeOverlay').then((m) => ({ default: m.ComposeOverlay })),
 )
 import {
-  MapIcon,
-  SlidersIcon,
-  KeyIcon,
-  UsersIcon,
-  ServerIcon,
-  GlobeIcon,
-  PinIcon,
-  ListIcon,
-  ActivityIcon,
-  BoxIcon,
-  RefreshIcon,
-  InfoIcon,
-  TrashIcon,
-  DownloadIcon,
-  ShieldIcon,
-  LinkIcon,
   ChevronDownIcon,
-  PaletteIcon,
-  EyeIcon,
 } from './components/UI/Icons'
 // v3.1 leva 5: Mapa (SVG local, sem tiles), Atividade e Caminho do post.
 const MapScreen = lazy(() => import('./components/Map/MapScreen').then((m) => ({ default: m.MapScreen })))
+const SettingsHome = lazy(() =>
+  import('./components/Settings/SettingsHome').then((m) => ({ default: m.SettingsHome })),
+)
 const ActivityScreen = lazy(() =>
   import('./components/Activity/ActivityScreen').then((m) => ({ default: m.ActivityScreen })),
 )
@@ -221,20 +161,6 @@ import type {
   Subpost,
   ContentWarning,
 } from './types/drift'
-
-async function handleClearLocal() {
-  const ok = await dialog.confirm(
-    'Apagar TODOS os posts/spreads/buries locais? (identidade preservada)',
-    { title: 'limpar local', dangerous: true, okLabel: 'apagar' },
-  )
-  if (!ok) return
-  await db.run(`DELETE FROM posts`)
-  await db.run(`DELETE FROM spreads`)
-  await db.run(`DELETE FROM buries`)
-  await db.run(`DELETE FROM reports`)
-  await db.run(`DELETE FROM sync_log`)
-  location.reload()
-}
 
 function StatusCardLayer({ onClose }: { onClose: () => void }) {
   const boot = useBootStore()
@@ -604,6 +530,22 @@ function App() {
   const [shortcutConfirm, setShortcutConfirm] = useState<'spread' | 'bury' | null>(null)
   const keyboardShortcuts = usePrefsStore((s) => s.keyboard_shortcuts)
   const layerCount = useLayerStack((s) => s.layers.length)
+  // v3.1 leva 6: Ajustes (09). Abre por cima do que estiver aberto.
+  function openSettings(): void {
+    pushLayer({
+      id: 'settings',
+      component: SettingsHome,
+      props: {
+        identity: boot.identity,
+        onOpenAbout: () => pushLayer({ id: 'about', component: AboutCardLayer, parent: 'settings' }),
+        onOpenStatus: () => pushLayer({ id: 'status', component: StatusCardLayer, parent: 'settings' }),
+        onOpenOutbox: openOutboxScreen,
+        onOpenInstall: () =>
+          pushLayer({ id: 'install', component: InstallSheet, props: { install: installPrompt }, parent: 'settings' }),
+        installAvailable: installPrompt.available,
+      },
+    })
+  }
   const navSection = useLayerStack((s) => activeSection(s.layers))
   // GPS capture pode demorar até 8s (timeout de getCurrentLocation). Sem
   // feedback, parece travado. Trackeamos quais postIds estão capturando
@@ -710,7 +652,7 @@ function App() {
     if (parsed.action === 'compose') {
       setShowCreate(true)
     } else if (parsed.action === 'settings') {
-      pushLayer({ id: 'settings', component: SettingsRoot })
+      openSettings()
     }
     // V9.20 / V10.9 — deep link `?p=<nevent>` gerado pelo share post.
     // Fluxo:
@@ -1401,14 +1343,9 @@ function App() {
         }}
         onOpenProfile={() => {
           if (!boot.identity) return
-          pushLayer({
-            id: 'profile',
-            component: ProfileModal,
-            props: { identity: boot.identity },
-          })
+          pushLayer({ id: 'profile', component: ProfileScreen, props: { identity: boot.identity } })
         }}
         onOpenGuide={() => pushLayer({ id: 'guia', component: GuideCard })}
-        onOpenSettings={() => pushLayer({ id: 'settings', component: SettingsRoot })}
         onActiveTabTap={() => setPostByIndex(0)}
       />
 
@@ -1462,7 +1399,7 @@ function App() {
           card faz um "settle" sutil (transform+opacity, ver abaixo) sem nunca
           redimensionar/repintar. Zero reflow animado. */}
       <main
-        className={`relative isolate min-h-0 flex-1 overflow-hidden ${
+        className={`relative min-h-0 flex-1 overflow-hidden ${
           slimMode ? 'p-0' : 'px-4 pt-3 pb-[88px]'
         }`}
       >
@@ -1561,7 +1498,7 @@ function App() {
                 `queue` (PostViewer.tsx:778-790). Shadow visual era
                 redundante. Pra restaurar pattern Tinder-like correto:
                 seguir DRIFT_CARD_SHADOW_BACK_CLASS em UI/DriftCard.tsx. */}
-            <div className="relative h-full w-full overflow-hidden rounded-2xl border border-drift-border/40 bg-drift-surface">
+            <div className="relative h-full w-full overflow-hidden rounded-[20px] bg-drift-surface">
               <AnimatePresence mode="wait" custom={exitDir}>
                 <PostViewer
                   key={currentPost.id}
@@ -1652,7 +1589,7 @@ function App() {
                   props: {
                     postId: currentPost?.id ?? null,
                     variant: 'section',
-                    onOpenLocationSettings: () => pushLayer({ id: 'settings', component: SettingsRoot }),
+                    onOpenLocationSettings: () => openSettings(),
                   },
                 }),
               // V_2026-05-22: long-press abre o explicador (vira legenda na leva 5).
@@ -1684,8 +1621,12 @@ function App() {
               active: navSection === 'profile',
               onClick: () =>
                 boot.identity
-                  ? openSection({ id: 'profile', component: ProfileModal, props: { identity: boot.identity } })
-                  : pushLayer({ id: 'settings', component: SettingsRoot }),
+                  ? openSection({
+                      id: 'profile',
+                      component: ProfileScreen,
+                      props: { identity: boot.identity, variant: 'tab', onOpenSettings: openSettings },
+                    })
+                  : openSettings(),
               ariaLabel: 'Perfil',
             },
           ]}
@@ -1741,7 +1682,6 @@ function HomeHeader({
   onOpenStatus,
   onOpenIdentity,
   onOpenProfile,
-  onOpenSettings,
   onActiveTabTap,
 }: {
   identity: DriftIdentity | null
@@ -1757,7 +1697,6 @@ function HomeHeader({
   onOpenStatus: () => void
   onOpenIdentity: () => void
   onOpenProfile: () => void
-  onOpenSettings: () => void
   /**
    * Abre o GuideCard (explicação dos algoritmos: score/DERIVA, weight,
    * threshold, PPR/decay). UX 2026-05-25 (item #1 fricção iniciante):
@@ -1810,15 +1749,6 @@ function HomeHeader({
             </span>
           )}
         </h1>
-        {/* PROVISÓRIO (até a leva 6 pôr Ajustes dentro do Perfil 07a). */}
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-label="Configurações"
-          className="flex h-11 w-11 items-center justify-center rounded-full text-drift-muted hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
-        >
-          <Icon name="ajustes" size={22} />
-        </button>
       </div>
       <div className="pb-0.5">
         <FeedTabs {...(onActiveTabTap ? { onActiveTabTap } : {})} />
@@ -2044,437 +1974,6 @@ function EndOfFeed({
         </div>
       </FeedState>
     </div>
-  )
-}
-
-// ─── SettingsRoot (V8) ───────────────────────────────────────────────
-
-/**
- * V8 — menu consolidador de configurações. Acionado pelo CONFIG da
- * NavBar, substitui os 7 botões soltos do header legado:
- *   chave (IdentityPanel) · identidades (IdentitySwitcher) ·
- *   relays (RelaySettings) · listas (LocalListsSettings) ·
- *   settings (ContentSettings) · status (toggle DiagnosticPanel) ·
- *   limpar local (handleClearLocal — destrutivo, confirma 2x)
- *
- * Cada item é um botão s-row; click fecha o root e abre o overlay
- * específico via onSelect. Pattern alinhado ao mockup v0.7 (.s-row).
- *
- * Track futura V10: virar tabbed sub-overlays (Identidade / Rede /
- * Conteúdo / Localização / Sobre) com toggles inline (mockup .toggle).
- * V8 entrega o intermediário simples — lista de routing, sem inline
- * state, ainda valioso pra desempenado o header.
- */
-type SettingsTarget =
-  | 'chave'
-  | 'identidades'
-  | 'relays'
-  | 'listas'
-  | 'filtros'
-  | 'location'
-  | 'mapa'
-  | 'rede'
-  | 'peers'
-  | 'blobs'
-  | 'diagnostico'
-  | 'status'
-  | 'sobre'
-  | 'permissoes'
-  | 'aparencia'
-  | 'sua-lente'
-  | 'soberania'
-  | 'menu-detalhado'
-  | 'guia'
-  | 'instalar'
-  | 'limpar'
-
-function SettingsRoot({ onClose }: { onClose: () => void }) {
-  const installPromptLocal = useInstallPrompt()
-  const identity = useBootStore((s) => s.identity)
-  const [expanded, setExpanded] = useState<number | null>(0)
-  function toggleSection(i: number) {
-    setExpanded((prev) => (prev === i ? null : i))
-  }
-
-  function handleSettingsSelect(target: SettingsTarget) {
-    const p = 'settings'
-    switch (target) {
-      case 'chave':
-        if (!identity) return
-        pushLayer({
-          id: 'identity',
-          component: IdentityPanel,
-          parent: p,
-          props: { identity },
-        })
-        break
-      case 'identidades':
-        pushLayer({
-          id: 'switcher', component: IdentitySwitcher, parent: p,
-          props: {
-            onRequestExport: () => {
-              if (!identity) return
-              popLayer({ id: 'switcher' })
-              pushLayer({
-                id: 'identity',
-                component: IdentityPanel,
-                parent: p,
-                props: { identity },
-              })
-            },
-          },
-        })
-        break
-      case 'relays':
-        pushLayer({ id: 'relays', component: RelaySettings, parent: p })
-        break
-      case 'listas':
-        pushLayer({ id: 'lists', component: LocalListsSettings, parent: p })
-        break
-      case 'filtros':
-        pushLayer({ id: 'filters', component: FiltersCard, parent: p })
-        break
-      case 'location':
-        pushLayer({ id: 'location', component: LocationCard, parent: p })
-        break
-      case 'mapa':
-        pushLayer({ id: 'mapview', component: MapViewCard, parent: p })
-        break
-      case 'rede':
-        pushLayer({ id: 'network', component: NetworkModeCard, parent: p })
-        break
-      case 'peers':
-        pushLayer({ id: 'peers', component: PeersCard, parent: p })
-        break
-      case 'blobs':
-        pushLayer({ id: 'blobs', component: BlobsCard, parent: p })
-        break
-      case 'permissoes':
-        pushLayer({ id: 'permissions', component: PermissionsCard, parent: p })
-        break
-      case 'aparencia':
-        pushLayer({ id: 'appearance', component: AppearanceCard, parent: p })
-        break
-      case 'sua-lente':
-        pushLayer({ id: 'sua-lente', component: SuaLenteCard, parent: p })
-        break
-      case 'diagnostico':
-        pushLayer({ id: 'diagnostic', component: DiagnosticCard, parent: p })
-        break
-      case 'soberania':
-        pushLayer({ id: 'sovereignty', component: SovereigntyCard, parent: p })
-        break
-      case 'menu-detalhado':
-        pushLayer({ id: 'menu-detail', component: MenuDetailCard, parent: p })
-        break
-      case 'guia':
-        pushLayer({ id: 'guia', component: GuideCard, parent: p })
-        break
-      case 'status':
-        pushLayer({ id: 'status', component: StatusCardLayer, parent: p })
-        break
-      case 'sobre':
-        pushLayer({ id: 'about', component: AboutCardLayer, parent: p })
-        break
-      case 'instalar':
-        installPromptLocal.setDismissed(false)
-        pushLayer({ id: 'install', component: InstallSheet, props: { install: installPromptLocal }, parent: p })
-        break
-      case 'limpar':
-        void handleClearLocal()
-        break
-    }
-  }
-
-  // V9: agrupado por categoria visual (mockup s-row pattern). Identidade
-  // primeiro pq é o caminho mais comum; Sistema (status/limpar) por
-  // último porque diagnostic + destrutivo. Cada categoria tem header
-  // muted small caps. Mantém UX previsível: idioma do label + hint
-  // explicativo + chevron à direita.
-  // V9.2c — cada seção da ContentSettings também aparece como entry
-  // direto no menu inicial (não nested). Click → scroll-to-section
-  // em ContentSettings (rota direta sem buscar na overlay grande).
-  type SettingsGroup = {
-    title: string
-    groupIcon: (props: { size?: number; className?: string }) => ReactElement
-    danger?: boolean
-    items: {
-      target: SettingsTarget
-      label: string
-      danger?: boolean
-      hint: string
-      icon: (props: { size?: number; className?: string }) => ReactElement
-    }[]
-  }
-
-  const groups: SettingsGroup[] = [
-    {
-      title: 'identidade',
-      groupIcon: KeyIcon,
-      items: [
-        {
-          target: 'chave',
-          label: 'chave',
-          hint: 'backup/import nsec',
-          icon: KeyIcon,
-        },
-        {
-          target: 'identidades',
-          label: 'identidades',
-          hint: 'múltiplas identidades',
-          icon: UsersIcon,
-        },
-      ],
-    },
-    {
-      title: 'rede',
-      groupIcon: ServerIcon,
-      items: [
-        {
-          target: 'relays',
-          label: 'relays',
-          hint: 'gerenciar relays + NIP-65',
-          icon: ServerIcon,
-        },
-        {
-          target: 'rede',
-          label: 'modo de rede',
-          hint: 'clearnet / tor / onion-only',
-          icon: GlobeIcon,
-        },
-        {
-          target: 'peers',
-          label: 'peers P2P',
-          hint: 'QR, link direto, bundle offline',
-          icon: LinkIcon,
-        },
-      ],
-    },
-    {
-      title: 'conteúdo',
-      groupIcon: SlidersIcon,
-      items: [
-        {
-          target: 'sua-lente',
-          label: 'sua lente',
-          hint: 'reordenamento local — feed na sua perspectiva',
-          icon: EyeIcon,
-        },
-        {
-          target: 'filtros',
-          label: 'filtros',
-          hint: 'NSFW / spoilers / anúncios',
-          icon: SlidersIcon,
-        },
-        {
-          target: 'location',
-          label: 'location',
-          hint: 'granularidade nos meus posts',
-          icon: PinIcon,
-        },
-        {
-          target: 'mapa',
-          label: 'mapa de spread',
-          hint: 'enquadramento fechado / aberto',
-          icon: MapIcon,
-        },
-        {
-          target: 'listas',
-          label: 'listas',
-          hint: 'fixados, bloqueados, silenciados, não trazem',
-          icon: ListIcon,
-        },
-        {
-          target: 'guia',
-          label: 'guia do drift',
-          hint: 'o que cada mapa, ação e algoritmo faz na rede',
-          icon: InfoIcon,
-        },
-        {
-          target: 'menu-detalhado',
-          label: 'menu detalhado',
-          hint: 'detalhes, manifesto, como funciona, algoritmo',
-          icon: SlidersIcon,
-        },
-      ],
-    },
-    {
-      title: 'sistema',
-      groupIcon: ShieldIcon,
-      items: [
-        {
-          target: 'permissoes',
-          label: 'permissões',
-          hint: 'GPS / câmera / áudio',
-          icon: ShieldIcon,
-        },
-        {
-          target: 'aparencia',
-          label: 'aparência',
-          hint: 'tema visual — cinder / rosenholz / velatura',
-          icon: PaletteIcon,
-        },
-        {
-          target: 'status',
-          label: 'status',
-          hint: 'diagnóstico em tempo real',
-          icon: ActivityIcon,
-        },
-        {
-          target: 'blobs',
-          label: 'blobs (ipfs)',
-          hint: 'servindo blobs a peers',
-          icon: BoxIcon,
-        },
-        {
-          target: 'soberania',
-          label: 'soberania',
-          hint: 'endpoints próprios — upload, mapa, moderação',
-          icon: ServerIcon,
-        },
-        {
-          target: 'diagnostico',
-          label: 'redefinir cache',
-          hint: 'reconstrói banco local',
-          icon: RefreshIcon,
-        },
-        {
-          target: 'sobre',
-          label: `versão ${CLIENT_VERSION}`,
-          hint: 'manifesto + licença',
-          icon: InfoIcon,
-        },
-        ...(installPromptLocal.available
-          ? [
-              {
-                target: 'instalar' as SettingsTarget,
-                label: 'instalar app',
-                hint: 'PWA na tela inicial',
-                icon: DownloadIcon,
-              },
-            ]
-          : []),
-      ],
-    },
-    {
-      title: 'limpar local',
-      groupIcon: TrashIcon,
-      danger: true,
-      items: [
-        {
-          target: 'limpar',
-          label: 'apagar dados locais',
-          danger: true,
-          hint: 'remove banco SQLite — identidade preservada',
-          icon: TrashIcon,
-        },
-      ],
-    },
-  ]
-
-  // Phase 6 (2026-05-19 user pivot): toggle binário removido. User
-  // controla DENSIDADE DE INFO via 4 flags granulares em 'menu
-  // detalhado' (CONTEÚDO group). Menu items TODOS visíveis sempre.
-  return (
-    <FullPageCard
-      onClose={onClose}
-      title="configurações"
-      ariaLabel="configurações"
-    >
-      <div className="space-y-3 px-4 py-5">
-        {groups.map((group, gi) => {
-          const isOpen = expanded === gi
-          const GroupIcon = group.groupIcon
-          return (
-            <section key={group.title} aria-labelledby={`settings-group-${gi}`}>
-              <button
-                id={`settings-group-${gi}`}
-                onClick={() => toggleSection(gi)}
-                aria-expanded={isOpen}
-                className={`flex w-full items-center gap-3 rounded-2xl border px-5 py-4 text-left transition-colors ${
-                  group.danger
-                    ? 'border-drift-danger/20 bg-drift-danger/5'
-                    : 'border-drift-border/40 bg-drift-surface/50'
-                }`}
-              >
-                <span className={`shrink-0 ${group.danger ? 'text-drift-danger' : 'text-drift-accent'}`}>
-                  <GroupIcon size={18} />
-                </span>
-                <span
-                  className={`flex-1 font-display text-[14px] font-bold uppercase tracking-tag ${
-                    group.danger ? 'text-drift-danger' : 'text-drift-accent'
-                  }`}
-                >
-                  {group.title}
-                </span>
-                <span
-                  className={`shrink-0 transition-transform duration-motion-emphasis ease-drift-inout ${isOpen ? 'rotate-180' : ''} ${
-                    group.danger ? 'text-drift-danger/40' : 'text-drift-muted/40'
-                  }`}
-                >
-                  <ChevronDownIcon size={16} />
-                </span>
-              </button>
-
-              <Collapse open={isOpen}>
-                <div className="mt-1.5 space-y-1.5 pl-3">
-                  {group.items.map((item) => {
-                    const Icon = item.icon
-                    return (
-                      <button
-                        key={item.target}
-                        onClick={() => handleSettingsSelect(item.target)}
-                        tabIndex={isOpen ? 0 : -1}
-                        className={`group flex w-full items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
-                          item.danger
-                            ? 'border-drift-danger/15 bg-drift-danger/5 hover:border-drift-danger/30'
-                            : 'border-drift-border/30 bg-drift-surface/30 hover:border-drift-accent2/25'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`shrink-0 ${item.danger ? 'text-drift-danger/60' : 'text-drift-accent2/70'}`}
-                        >
-                          <Icon size={16} />
-                        </span>
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span
-                            className={`font-sans text-[13px] ${
-                              item.danger ? 'text-drift-danger' : 'text-drift-text'
-                            }`}
-                          >
-                            {item.label}
-                          </span>
-                          <span
-                            className={`truncate font-sans text-[10px] ${
-                              item.danger ? 'text-drift-danger/30' : 'text-drift-muted/40'
-                            }`}
-                          >
-                            {item.hint}
-                          </span>
-                        </div>
-                        <span
-                          aria-hidden="true"
-                          className={`shrink-0 text-[14px] ${
-                            item.danger ? 'text-drift-danger/25' : 'text-drift-muted/20'
-                          }`}
-                        >
-                          ›
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </Collapse>
-            </section>
-          )
-        })}
-
-        <p className="px-2 pt-2 font-sans text-[10px] leading-relaxed text-drift-muted/60">
-          algumas alterações podem exigir reinicialização do app.
-        </p>
-      </div>
-    </FullPageCard>
   )
 }
 

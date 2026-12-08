@@ -114,6 +114,9 @@ describe('Card do post (01a/01b) — prova', () => {
 })
 
 describe('Card do post — contraprova', () => {
+  it('a pílula de alcance não deixa o toque vazar para o gesto do card', () => {
+    expect(PILL).toMatch(/onPointerDown=\{\(e\) => e\.stopPropagation\(\)\}/)
+  })
   it('nenhum número de sink na pílula de alcance', () => {
     expect(PILL).not.toMatch(/buries|sink/i)
   })
@@ -175,5 +178,14 @@ describe('Estados do feed — contraprova', () => {
   it('Atividade da barra é a tela da leva 5, como seção (barra visível)', () => {
     expect(APP).toMatch(/id: 'activity',\s*component: ActivityScreen,\s*props: \{ variant: 'section'/)
     expect(APP).not.toMatch(/function ActivityLayer/)
+  })
+})
+
+describe('Camadas — contraprova', () => {
+  it('<main> não cria contexto de empilhamento (prenderia a Conversa sob o cabeçalho)', () => {
+    expect(APP).not.toMatch(/relative isolate min-h-0 flex-1/)
+  })
+  it('seção da barra fica entre o trilho do card (z-30) e as telas cheias (z-40)', () => {
+    expect(readFileSync('src/components/UI/FullPageCard.tsx', 'utf8')).toMatch(/bottom-\[calc\(62px[^']*z-\[35\]/)
   })
 })
