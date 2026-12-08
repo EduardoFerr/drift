@@ -51,6 +51,11 @@ import { useFocusTrap } from './useFocusTrap'
 import { MOTION } from '../../lib/motion'
 
 export interface FullPageCardProps {
+  /**
+   * v3.1: seção da barra de navegação (Mapa, Atividade, Perfil). A tela
+   * para acima da barra (que segue visível) e não mostra o voltar.
+   */
+  withNav?: boolean
   /** Disparado pelo botão close, ESC, e (se habilitado) backdrop click. */
   onClose: () => void
   /** Texto do header (renderizado em h2 Syne 800 chartreuse). */
@@ -107,6 +112,10 @@ export function fullPageCardMotionExit() {
 export const FULL_PAGE_CARD_CONTAINER_CLASS =
   'fixed inset-0 z-40 mx-auto flex max-w-md flex-col border-drift-border bg-drift-bg sm:border-x'
 
+/** Variante de seção: para acima da barra de navegação (z abaixo dela). */
+export const FULL_PAGE_CARD_WITH_NAV_CLASS =
+  'fixed inset-x-0 top-0 bottom-[calc(62px+max(env(safe-area-inset-bottom),8px))] z-20 mx-auto flex max-w-md flex-col border-drift-border bg-drift-bg sm:border-x'
+
 export function FullPageCard({
   onClose,
   title,
@@ -116,6 +125,7 @@ export function FullPageCard({
   ariaLabel,
   escDismissible = true,
   clickOutToClose = false,
+  withNav = false,
 }: FullPageCardProps) {
   // ESC global handler. Cleanup quando overlay desmonta.
   useEffect(() => {
@@ -130,7 +140,7 @@ export function FullPageCard({
   // v3.1: voltar à esquerda (ícone, 44 px) quando não há ação própria
   // à direita; com headerRight (ex.: Compose "Cancelar"), ele manda.
   const right = headerRight ?? null
-  const showBack = headerRight === undefined
+  const showBack = headerRight === undefined && !withNav
 
   // v3.1 (F112/F115): foco preso na tela e devolvido a quem abriu.
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -154,7 +164,7 @@ export function FullPageCard({
       animate={fullPageCardMotionAnimate()}
       exit={reduced ? { opacity: 0 } : fullPageCardMotionExit()}
       transition={transition}
-      className={FULL_PAGE_CARD_CONTAINER_CLASS}
+      className={withNav ? FULL_PAGE_CARD_WITH_NAV_CLASS : FULL_PAGE_CARD_CONTAINER_CLASS}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel ?? title}
@@ -174,7 +184,11 @@ export function FullPageCard({
         ) : (
           <span className="w-2.5" />
         )}
-        <h2 className="tracking-head flex-1 truncate font-display text-[20px] font-bold leading-none text-drift-text">
+        <h2
+          className={`tracking-head flex-1 truncate font-display font-bold leading-none text-drift-text ${
+            withNav ? 'pl-1.5 pt-3 text-[28px]' : 'text-[20px]'
+          }`}
+        >
           {title}
         </h2>
         {right}

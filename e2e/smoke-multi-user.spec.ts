@@ -154,7 +154,7 @@ test.describe('smoke multi-user — baseline funcional', () => {
         ).toBeVisible({ timeout: 15_000 })
 
         // As 4 tabs existem e são clicáveis sem quebrar o app.
-        for (const label of ['global', 'seguindo', 'em alta', 'contágio']) {
+        for (const label of ['Global', 'Seguindo', 'Em alta', 'Boca a boca']) {
           const tab = s.page.getByRole('tab', { name: label })
           await expect(tab, `${s.name}: tab "${label}" deveria existir`).toBeVisible()
           await tab.click()
@@ -189,7 +189,7 @@ test.describe('smoke multi-user — baseline funcional', () => {
       try {
         // Alice abre compose, escreve, publica.
         const unique = `e2e-live-${Date.now()}`
-        await alice.page.getByRole('button', { name: 'criar post' }).click()
+        await alice.page.getByRole('button', { name: 'Novo drift' }).click()
         await alice.page.getByRole('textbox').first().fill(unique)
         await alice.page.getByRole('button', { name: /publicar/i }).click()
 

@@ -18,11 +18,15 @@ const TOAST = strip(readFileSync('src/components/Feed/UndoToast.tsx', 'utf8'))
 describe('Drift e Sink — prova', () => {
   it('botões com rótulo, 44 px e aria-pressed', () => {
     const bar = VIEWER.slice(VIEWER.indexOf('data-testid="drift-sink-bar"'))
-    expect(bar).toMatch(/aria-pressed=\{myAction === 'spread'\}/)
-    expect(bar).toMatch(/aria-pressed=\{myAction === 'bury'\}/)
+    expect(bar).toMatch(/pressed=\{myAction === 'spread'\}/)
+    expect(bar).toMatch(/pressed=\{myAction === 'bury'\}/)
+    expect(VIEWER).toMatch(/aria-pressed=\{pressed\}/)
     expect(bar).toMatch(/'Drift'/)
     expect(bar).toMatch(/'Sink'/)
-    expect((bar.match(/min-h-11/g) ?? []).length).toBeGreaterThanOrEqual(2)
+    // v3.1: trilho de círculos de 50 px (≥ 44 px), com rótulo visível
+    expect(bar).toMatch(/label="Drift"/)
+    expect(bar).toMatch(/label="Sink"/)
+    expect(VIEWER).toMatch(/h-\[50px\] w-\[50px\]/)
   })
 
   it('aviso "sai em 5 s · Desfazer" com role=status e aria-live', () => {

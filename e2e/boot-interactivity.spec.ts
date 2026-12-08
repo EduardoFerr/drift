@@ -36,7 +36,7 @@
  * ─── Marcadores de UI usados ──────────────────────────────────────────
  *   - CTA MAPA:   button[aria-label="abrir mapa de propagação"]
  *   - CTA CONFIG: button[aria-label="abrir config"]
- *   - CTA +:      button[aria-label="criar post"]
+ *   - CTA +:      button[aria-label="Novo drift"]
  *   - overlay MAPA aberto:   button[aria-label="fechar mapa"]
  *   - overlay CONFIG aberto: FullPageCard de SettingsRoot (heading config)
  *   - overlay + aberto:      textarea do ComposeOverlay (placeholder legenda)
@@ -144,7 +144,7 @@ test.describe('boot interactivity — bug #4 baseline (pré-fix)', () => {
       // botão aria-label="cancelar" (ComposeOverlay headerRight).
       const compose = await measureCta(
         page,
-        'criar post',
+        'Novo drift',
         () => page.getByRole('textbox').first(),
         'cancelar',
       )

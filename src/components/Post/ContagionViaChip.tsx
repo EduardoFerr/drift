@@ -15,6 +15,7 @@
 
 import { createContext, useContext } from 'react'
 import { useUserMetadata } from '../../lib/profiles'
+import { Icon } from '../Brand/Brand'
 
 /** Quem renderiza o card (PostViewer) abre a folha "chegou por". */
 export const ContagionViaContext = createContext<((vias: readonly string[]) => void) | null>(null)
@@ -68,8 +69,9 @@ export function PeopleNames({ pubs, withKey = false }: { pubs: readonly string[]
 }
 
 const SHOWN = 2
+// v3.1: "↳ Chegou por Iara ›" — pílula de 44 px, Inter 13 px, sem caixa alta.
 const PILL =
-  'inline-flex max-w-full items-center gap-1 rounded-full border border-drift-border bg-drift-surface/85 px-3 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-muted'
+  'inline-flex min-h-11 max-w-full items-center gap-2 rounded-full bg-drift-surf2 py-0 pl-2.5 pr-3.5 text-[13px] font-medium text-drift-text'
 
 export function ContagionViaChip({ vias }: { vias: readonly string[] }) {
   const open = useContext(ContagionViaContext)
@@ -78,18 +80,18 @@ export function ContagionViaChip({ vias }: { vias: readonly string[] }) {
   const more = vias.length - shown.length
   const body = (
     <>
-      <span aria-hidden="true">↪</span>
+      <Icon name="via" size={18} />
       {/* leitor de tela: a lista completa, sem abreviação */}
       <span className="sr-only">
         chegou por <PeopleNames pubs={vias} />
       </span>
       <span aria-hidden="true" className="truncate">
-        chegou por{' '}
+        Chegou por{' '}
         {shown.map((pub, i) => (
-          <span key={pub}>
+          <b key={pub} className="font-semibold">
             {i > 0 && ', '}
             <PersonName pub={pub} />
-          </span>
+          </b>
         ))}
         {more > 0 && ` +${more}`}
       </span>
@@ -112,7 +114,7 @@ export function ContagionViaChip({ vias }: { vias: readonly string[] }) {
           // pointer-events-auto: em post com imagem o texto do card vive
           // numa camada pointer-events-none (o toque vai para a imagem),
           // como o "ver mais" (SubpostLayout)
-          className={`${PILL} pointer-events-auto min-h-[28px] cursor-pointer transition-colors hover:border-drift-accent2 hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2`}
+          className={`${PILL} pointer-events-auto cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text`}
         >
           {body}
           <span aria-hidden="true" className="opacity-60">›</span>

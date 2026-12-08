@@ -191,7 +191,7 @@ async function advance(page: Page, times: number): Promise<void> {
  * ANTES do envio (manifesto §24: nenhum sinal escondido).
  */
 async function reportCurrentCard(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'abrir ações' }).first().click()
+  await page.getByRole('button', { name: 'menu do post' }).first().click()
   await page.getByRole('button', { name: 'moderar' }).click()
   await page.getByRole('dialog', { name: 'moderação' }).getByRole('button', { name: /^denunciar/ }).click()
   const modal = page.getByRole('dialog', { name: 'denunciar post' })
@@ -215,7 +215,7 @@ async function echoReport(page: Page, postId: string, author: string): Promise<v
   }, { postId, author })
 }
 
-const TAB_ID: Record<string, string> = { global: 'global', seguindo: 'following', 'em alta': 'trending', 'contágio': 'contagio' }
+const TAB_ID: Record<string, string> = { Global: 'global', Seguindo: 'following', 'Em alta': 'trending', 'Boca a boca': 'contagio' }
 
 async function openTab(page: Page, label: string): Promise<void> {
   await dismissOnboarding(page)
@@ -259,7 +259,7 @@ test.describe('aba Contágio', () => {
     const alice = await setupUser(browser, 'alice')
     try {
       expect(await follows(alice.page, await viewer(alice.page))).toEqual([])
-      await openTab(alice.page, 'contágio')
+      await openTab(alice.page, 'Boca a boca')
       expect(await tabIds(alice.page)).toEqual([])
       await expect(alice.page.getByText(/Você ainda não segue ninguém\. Aqui aparecem os posts de quem você segue e o que essas pessoas driftaram/)).toBeVisible()
     } finally {
@@ -285,7 +285,7 @@ test.describe('aba Contágio', () => {
       )
       expect(earned[0]!.n, 'Bob tem vínculo conquistado com a Alice').toBeGreaterThan(0)
 
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       const now = Math.floor(Date.now() / 1000)
       // Oráculo: posts recentes da Alice (≤ 72 h) + o que a Alice impulsionou
       // (≤ 48 h, sem SINK posterior dela), menos moderados e os do próprio Bob.
@@ -323,7 +323,7 @@ test.describe('aba Contágio', () => {
       try {
         const me = await viewer(s.page)
         const fs = new Set(await follows(s.page, me))
-        await openTab(s.page, 'contágio')
+        await openTab(s.page, 'Boca a boca')
         const now = Math.floor(Date.now() / 1000)
         for (const id of await tabIds(s.page)) {
           const [post] = await sql<{ author: string; created_at: number }>(s.page, `SELECT author_pub AS author, created_at FROM posts WHERE id = ?`, [id])
@@ -344,7 +344,7 @@ test.describe('aba Contágio', () => {
       const page = bob.page
       // o caso que importa: um post que chegou PELA Alice, com a pílula à vista
       const first = await aliceBringsOne(page)
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       await goToCard(page, first)
       const via = await arrivedVia(page, first)
       expect(via, 'o card enterrado chegou pela Alice').not.toBeNull()
@@ -373,7 +373,7 @@ test.describe('aba Contágio', () => {
       const alice = (await follows(page, me))[0]!
       const target = await aliceBringsOne(page)
       const elsewhere = await aliceBringsOne(page)
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       const ids = await tabIds(page)
       expect(ids, 'os posts que a Alice impulsionou chegaram ao Bob').toEqual(expect.arrayContaining([target, elsewhere]))
       expect(await arrivedVia(page, elsewhere)).toBe(alice)
@@ -381,7 +381,7 @@ test.describe('aba Contágio', () => {
       // 1) fora da aba não há "chegou por": denunciar no global um post que
       //    chegou pela Alice na aba pune só o autor — a regra é o lugar da
       //    denúncia (com a pílula à vista), não o post
-      await openTab(page, 'global')
+      await openTab(page, 'Global')
       await goToCard(page, elsewhere)
       await expect(page.getByTestId('contagion-via')).toHaveCount(0)
       const noteGlobal = await reportCurrentCard(page)
@@ -395,7 +395,7 @@ test.describe('aba Contágio', () => {
       expect(await strikesOf(page, authorElsewhere), 'o autor já perde, sem esperar o relay').toBe(1)
 
       // 2) na aba, com a pílula à vista, a denúncia avisa e registra quem trouxe
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       await goToCard(page, target)
       const via = (await arrivedVia(page, target))!
       const author = await authorOf(page, target)
@@ -456,7 +456,7 @@ test.describe('aba Contágio', () => {
         await e.recalcAllScores()
       }, { evs, frankPub: frank!.pub })
 
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       expect((await arrivedViaAll(page, alvo.id)).sort(), 'os dois empatados em 0,8').toEqual([alice!.pub, frank!.pub].sort())
       await goToCard(page, alvo.id)
       const pill = page.getByTestId('contagion-via').first()
@@ -478,7 +478,7 @@ test.describe('aba Contágio', () => {
     try {
       const page = bob.page
       const alice = (await follows(page, await viewer(page)))[0]!
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       // post direto da Alice (seguida): sem pílula, aviso só sobre o autor
       let direto: string | null = null
       for (const id of await tabIds(page)) if ((await authorOf(page, id)) === alice && (await arrivedVia(page, id)) === null) { direto = id; break }
@@ -502,7 +502,7 @@ test.describe('aba Contágio', () => {
       const me = await viewer(page)
       const alice = (await follows(page, me))[0]!
       const target = await aliceBringsOne(page)
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       await goToCard(page, target)
       await page.getByTestId('contagion-via').first().getByRole('button').click()
       const sheet = page.getByRole('dialog', { name: 'chegou por' })
@@ -561,7 +561,7 @@ test.describe('aba Contágio', () => {
       const page = bob.page
       const paisagem = await aliceBringsOne(page, 'landscape')
       const retrato = await aliceBringsOne(page, 'portrait')
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       for (const target of [paisagem, retrato]) {
         await goToCard(page, target)
         await page.getByTestId('contagion-via').first().getByRole('button').click({ timeout: 10_000 })
@@ -589,7 +589,7 @@ test.describe('aba Contágio', () => {
         expect(b!.x >= 0 && b!.x + b!.width <= 320, `${what} inteiro dentro dos 320 px`).toBe(true)
       }
       const target = await aliceBringsOne(page)
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       await goToCard(page, target)
       await page.getByTestId('contagion-via').first().getByRole('button').click({ timeout: 10_000 })
       const sheet = page.getByRole('dialog', { name: 'chegou por' })
@@ -617,7 +617,7 @@ test.describe('aba Contágio', () => {
     try {
       const page = bob.page
       await aliceBringsOne(page)
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       const ids = await tabIds(page)
       const pill = page.getByTestId('contagion-via')
       const seen = { via: false, direct: false }
@@ -639,7 +639,7 @@ test.describe('aba Contágio', () => {
       }
       expect(seen, 'a aba do Bob tem post direto da Alice e post que chegou por ela').toEqual({ via: true, direct: true })
       // fora da aba a pílula nunca aparece
-      await openTab(page, 'global')
+      await openTab(page, 'Global')
       await expect(pill).toHaveCount(0)
     } finally {
       await bob.context.close()
@@ -658,11 +658,11 @@ test.describe('aba Contágio', () => {
         for (const post of ['e2e-ruim-1', 'e2e-ruim-2'])
           await w.__driftDb.run(`INSERT OR IGNORE INTO contagion_bad_experiences (viewer_pub, subject_pub, post_id, created_at) VALUES (?, ?, ?, ?)`, [me, alice, post, Math.floor(Date.now() / 1000)])
       }, { alice, me })
-      await openTab(page, 'contágio')
+      await openTab(page, 'Boca a boca')
       expect(await tabIds(page)).toEqual([])
       await expect(page.getByText(/Nada novo chegou pelas pessoas que você segue/)).toBeVisible()
       // o global não depende das escolhas do leitor
-      await openTab(page, 'global')
+      await openTab(page, 'Global')
       expect((await tabIds(page)).length).toBeGreaterThan(0)
     } finally {
       await bob.context.close()
@@ -673,9 +673,9 @@ test.describe('aba Contágio', () => {
     const bob = await setupUser(browser, 'bob')
     try {
       const page = bob.page
-      await openTab(page, 'global')
+      await openTab(page, 'Global')
       const before = await tabIds(page)
-      for (const label of ['seguindo', 'em alta', 'contágio', 'global']) await openTab(page, label)
+      for (const label of ['Seguindo', 'Em alta', 'Boca a boca', 'Global']) await openTab(page, label)
       expect(await tabIds(page), 'trocar de aba não mexe no global').toEqual(before)
     } finally {
       await bob.context.close()

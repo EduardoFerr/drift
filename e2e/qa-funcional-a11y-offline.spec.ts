@@ -28,7 +28,7 @@ test('a11y: feed e compose sem violações axe críticas; teclado alcança açõ
   const s = await setupUser(browser, 'alice')
   try {
     const feed = await axe(s.page)
-    await s.page.getByRole('button', { name: 'criar post' }).click()
+    await s.page.getByRole('button', { name: 'Novo drift' }).click()
     await expect(s.page.getByRole('dialog').locator('textarea').first()).toBeVisible()
     const compose = await axe(s.page)
     test.info().annotations.push(
@@ -62,7 +62,7 @@ test('offline: app já carregado segue navegável sem rede; volta a funcionar on
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     // PROVA: as 4 abas trocam e o feed local (SQLite) continua com conteúdo.
-    for (const label of ['global', 'seguindo', 'em alta', 'contágio', 'global']) {
+    for (const label of ['Global', 'Seguindo', 'Em alta', 'Boca a boca', 'Global']) {
       const tab = page.getByRole('tab', { name: label })
       await tab.click()
       await expect(tab).toHaveAttribute('aria-selected', 'true')

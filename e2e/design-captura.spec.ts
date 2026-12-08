@@ -77,25 +77,25 @@ test('captura das superfícies com conteúdo realista', async ({ page }) => {
   await shot('01-feed')
   for (let i = 1; i <= 6; i++) await shot(`01-feed-${i}`, async () => { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(700) })
   await shot('02-subpost', async () => { await page.keyboard.press('ArrowRight') })
-  for (const t of ['seguindo', 'em alta', 'contágio', 'global']) await shot(`03-tab-${t.replace(/\W/g, '')}`, async () => { await tab(t).click(); await page.waitForTimeout(2000) })
+  for (const t of ['Seguindo', 'Em alta', 'Boca a boca', 'Global']) await shot(`03-tab-${t.replace(/\W/g, '')}`, async () => { await tab(t).click(); await page.waitForTimeout(2000) })
 
   const H: [string, string | RegExp][] = [
-    ['10-acoes', 'abrir ações'],
-    ['11-comentarios', 'abrir comentários'],
+    ['10-acoes', 'menu do post'],
+    ['11-comentarios', 'Conversa'],
     ['12-mapa', /abrir mapa de propagação/],
     ['20-perfil', 'abrir perfil'],
     ['21-rede', /abrir modo de rede/],
     ['22-gps', /abrir granularidade de gps/],
     ['24-status', /abrir painel de status/],
     ['25-guia', /abrir guia/],
-    ['30-compose', 'criar post'],
+    ['30-compose', 'Novo drift'],
     ['40-config', /abrir config/],
   ]
   for (const [n, label] of H) {
     await shot(n, async () => { await btn(label).click() })
     await esc()
   }
-  await shot('13-moderar', async () => { await btn('abrir ações').click(); await btn(/moderar/i).click() })
+  await shot('13-moderar', async () => { await btn('menu do post').click(); await btn(/moderar/i).click() })
   await esc()
   await shot('14-chegou-por', async () => { await page.getByTestId('contagion-via').first().click() })
   await esc()

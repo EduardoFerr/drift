@@ -85,7 +85,7 @@ test.describe('RS filtros locais', () => {
       await expect(page.getByText(text, { exact: true })).toBeVisible()
 
       // gesto do usuário: ⋮ → silenciar
-      await page.getByRole('button', { name: 'abrir ações' }).first().click()
+      await page.getByRole('button', { name: 'menu do post' }).first().click()
       await page.getByRole('button', { name: 'silenciar' }).click()
       await page.waitForTimeout(800)
       await page.screenshot({ path: test.info().outputPath('rs05-depois-silenciar.png') })
@@ -128,7 +128,7 @@ test.describe('RS filtros locais', () => {
 
       await goTop(page)
       await expect(page.getByText(text, { exact: true })).toBeVisible()
-      await page.getByRole('button', { name: 'abrir ações' }).first().click()
+      await page.getByRole('button', { name: 'menu do post' }).first().click()
       await page.getByRole('button', { name: 'moderar' }).click()
       await page.getByRole('dialog', { name: 'moderação' }).getByRole('button', { name: /^bloquear/ }).click()
       // confirmação explica o efeito antes

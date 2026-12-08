@@ -84,14 +84,14 @@ export async function boot(page: Page) {
 
 export async function dismissOnboarding(page: Page) {
   const skip = page.getByRole('dialog', { name: /onboarding/i }).getByRole('button', { name: 'pular' })
-  const create = page.getByRole('button', { name: 'criar post' })
+  const create = page.getByRole('button', { name: 'Novo drift' })
   await expect(skip.or(create).first()).toBeVisible({ timeout: 60_000 })
   if (await skip.isVisible().catch(() => false)) await skip.click()
   await expect(create).toBeVisible({ timeout: 30_000 })
 }
 
 export async function publishViaUi(page: Page, text: string) {
-  await page.getByRole('button', { name: 'criar post' }).click()
+  await page.getByRole('button', { name: 'Novo drift' }).click()
   await page.getByPlaceholder(/escreva o que vai derivar/).fill(text)
   await page.getByRole('button', { name: /^publicar/ }).first().click()
   // Pode existir passo de revisão/confirmação; clica de novo se aparecer.

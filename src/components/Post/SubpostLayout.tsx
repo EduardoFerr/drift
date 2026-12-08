@@ -45,9 +45,9 @@ import type { ReactNode } from 'react'
 import type { Subpost, Post, LayoutKind } from '../../types/drift'
 import { DEFAULT_LAYOUT } from '../../types/drift'
 import { Image } from '../UI/Image'
+import { ReachPill } from './ReachPill'
 import { AuthorChip } from '../UI/AuthorChip'
 import { ContagionViaChip } from './ContagionViaChip'
-import { getDecorativeLetters } from '../../lib/decorativeLetters'
 
 export interface SubpostLayoutProps {
   subpost: Subpost
@@ -111,13 +111,15 @@ function assertNever(x: never): never {
  *      "⚠ NSFW" (contentWarning), "DERIVA" (fallback).
  */
 export function synthesizeTag(post: Post): string {
+  // v3.1: "Notícias · Recife" — sem caixa alta, primeira letra maiúscula.
+  const cap = (t: string) => (t ? t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1) : t)
   const parts: string[] = []
-  if (post.category) parts.push(post.category.toUpperCase())
-  if (post.location?.city) parts.push(post.location.city.toUpperCase())
+  if (post.category) parts.push(cap(post.category))
+  if (post.location?.city) parts.push(cap(post.location.city))
   if (parts.length === 0 && post.contentWarning) {
-    return `⚠ ${String(post.contentWarning).toUpperCase()}`
+    return `⚠ ${cap(String(post.contentWarning))}`
   }
-  if (parts.length === 0) return 'DERIVA'
+  if (parts.length === 0) return 'Deriva'
   return parts.join(' · ')
 }
 
@@ -178,10 +180,11 @@ export function formatStat(n: number): string {
  */
 export function timeAgoCompact(unixSeconds: number, now = Math.floor(Date.now() / 1000)): string {
   const diff = now - unixSeconds
-  if (diff < 60) return `${diff}S`
-  if (diff < 3600) return `${Math.floor(diff / 60)}MIN`
-  if (diff < 86400) return `${Math.floor(diff / 3600)}H`
-  return `${Math.floor(diff / 86400)}D`
+  // v3.1: "há 6 h", "há 2 d" — minúsculas, com espaço.
+  if (diff < 60) return `${Math.max(0, diff)} s`
+  if (diff < 3600) return `${Math.floor(diff / 60)} min`
+  if (diff < 86400) return `${Math.floor(diff / 3600)} h`
+  return `${Math.floor(diff / 86400)} d`
 }
 
 // ─── Card pieces (compartilhadas pelos 3 layouts) ────────────────────
@@ -253,8 +256,6 @@ function CardText({
       cancelAnimationFrame(rafId)
     }
   }, [body, variant, expanded])
-  const drift = formatStat(post.spreads)
-  const subs = post.subposts.length
   const age = timeAgoCompact(post.createdAt)
 
   const wrapperBg = variant === 'overlay' ? '' : 'bg-drift-surface'
@@ -293,7 +294,7 @@ function CardText({
   //   visual sem romper grid. Pra titles legítimos curtos (1-2 sentenças
   //   pré-period split), display é generoso o suficiente.
   // - outros: text-xl (mantém)
-  const titleSize = variant === 'centered' ? 'text-fluid-display' : 'text-xl'
+  const titleSize = variant === 'centered' ? 'text-[30px]' : 'text-[24px]'
   const titleClamp = ''
 
   // User feedback 2026-05-17: texto sobre imagem ainda perde contraste
@@ -309,7 +310,7 @@ function CardText({
 
   return (
     <div className={`relative ${wrapperBg} ${padding} ${flex}`}>
-      <div className={`mb-[5px] font-sans text-[12px] uppercase tracking-tag text-drift-muted ${metaShadow}`}>
+      <div className={`mb-2 text-[13px] font-semibold ${overImage ? 'text-white/90' : 'text-drift-muted'} ${metaShadow}`}>
         {tag}
       </div>
       {/* Lily Sprint N+2 P2.11 — author header sutil. Aparece SÓ no
@@ -327,11 +328,12 @@ function CardText({
           picture={post.authorAvatar}
           size="sm"
           overlay={variant === 'overlay'}
+          when={`há ${age}`}
         />
       </div>
       {title && (
         <h2
-          className={`mb-2 font-display font-bold leading-title tracking-title text-drift-text ${titleSize} ${titleClamp} ${titleShadow}`}
+          className={`tracking-head mb-2 font-display font-bold leading-[1.12] ${overImage ? 'text-white' : 'text-drift-text'} ${titleSize} ${titleClamp} ${titleShadow}`}
         >
           {title}
         </h2>
@@ -339,7 +341,7 @@ function CardText({
       {body && (
         <p
           ref={bodyRef}
-          className={`mb-1 font-sans text-xs italic leading-body text-drift-body ${bodyClamp} ${bodyShadow}`}
+          className={`mb-2 text-[15px] leading-[1.45] ${overImage ? 'text-white/85' : 'text-drift-body'} ${bodyClamp} ${bodyShadow}`}
         >
           {body}
         </p>
@@ -357,7 +359,7 @@ function CardText({
           // imagem). Sem este override o botão herda none → não clica.
           // User report 2026-05-09. touch-action:none delega gestos
           // pro SwipeHandler pai (não bloqueia swipe nav).
-          className="pointer-events-auto mb-2 inline-flex items-center self-start font-sans text-[12px] uppercase tracking-meta text-drift-accent2 hover:text-drift-accent focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 rounded"
+          className={`pointer-events-auto mb-2 inline-flex min-h-11 items-center self-start rounded text-[14px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${overImage ? 'text-white' : 'text-drift-text'}`}
           style={{ touchAction: 'none' }}
           // V10.6 — opt-out de long-press (tap explícito pra expandir
           // texto não deve virar moderação).
@@ -372,19 +374,10 @@ function CardText({
           abreviações em três idiomas conceituais (verbo PT/EN, plural EN,
           advérbio PT). Agora: símbolos universais + número.
           Tooltips preservam significado pra screen readers. */}
-      <div className={`flex gap-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted ${metaShadow}`}>
-        <span title={`drifts: ${drift}`} aria-label={`${drift} drifts`}>
-          <span aria-hidden="true">↑</span>{' '}
-          <span className="text-drift-accent2">{drift}</span>
-        </span>
-        <span title={`${subs} subposts`} aria-label={`${subs} subposts`}>
-          <span aria-hidden="true">▣</span>{' '}
-          <span className="text-drift-accent2">{subs}</span>
-        </span>
-        <span title={`há ${age}`} aria-label={`há ${age}`}>
-          <span aria-hidden="true">⏱</span>{' '}
-          <span className="text-drift-accent2">{age}</span>
-        </span>
+      {/* v3.1: o alcance vira a pílula "N espalharam · M cidades ›",
+          que abre o caminho do post. Nenhum número de sink. */}
+      <div className="mt-1">
+        <ReachPill postId={post.id} spreads={post.spreads} overImage={overImage} />
       </div>
     </div>
   )
@@ -463,7 +456,7 @@ function PortraitLayout({
           Botão "ver mais" tem pointer-events-auto pra escapar. */}
       <div
         className="pointer-events-none absolute inset-0 z-[2]"
-        style={{ background: 'var(--card-overlay-gradient)' }}
+        style={{ background: 'var(--card-overlay-gradient-v31, var(--card-overlay-gradient))' }}
       >
         <div className="absolute inset-x-0 bottom-0">
           <CardText
@@ -543,7 +536,7 @@ function LandscapeLayout({
           PortraitLayout acima. */}
       <div
         className="pointer-events-none absolute inset-0 z-[2]"
-        style={{ background: 'var(--card-overlay-gradient)' }}
+        style={{ background: 'var(--card-overlay-gradient-v31, var(--card-overlay-gradient))' }}
       >
         {/* V9.2: CardDots saiu daqui pro SubpostCarousel (top bar). */}
         <div className="absolute inset-x-0 bottom-0">
@@ -560,7 +553,6 @@ function LandscapeLayout({
 }
 
 function TextLayout({ subpost, post }: SubpostLayoutProps) {
-  const letters = getDecorativeLetters(subpost.text)
 
   return (
     <div className="flex h-full w-full flex-col bg-drift-surface">
@@ -570,27 +562,8 @@ function TextLayout({ subpost, post }: SubpostLayoutProps) {
       <div className="relative flex flex-1 flex-col justify-center overflow-hidden">
         <CardText post={post} subpost={subpost} variant="centered" />
 
-        {/* Decorative letter — Syne 800 100px drift-border absolute
-            bottom-right. Round 4 Fase B (F-04 / Barney friction audit):
-            opacity bumpada de 0.55 → 0.85 — em 0.55 sobre drift-border
-            #2a2a2e contra bg drift-surface #15151a o resultado era quase
-            invisível, deixando ~70% do card vazio (TX-3 Ted UX spike).
-            getDecorativeLetters nunca retorna vazio (fallback '•••' em
-            decorativeLetters.ts:46) — defesa em depth. */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute select-none font-display font-extrabold uppercase text-drift-border"
-          style={{
-            fontSize: '100px',
-            letterSpacing: '-6px',
-            opacity: 0.85,
-            lineHeight: 1,
-            right: '-10px',
-            bottom: '-18px',
-          }}
-        >
-          {letters}
-        </span>
+        {/* v3.1 (01b): sem letra decorativa — o trilho de ações ocupa a
+            borda direita do card. */}
       </div>
     </div>
   )

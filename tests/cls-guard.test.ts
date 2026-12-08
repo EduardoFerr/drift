@@ -20,7 +20,7 @@ describe('CLS — prova', () => {
   it('a faixa fica num wrapper absolute abaixo do header (fora do fluxo)', () => {
     const app = strip(readFileSync('src/App.tsx', 'utf8'))
     expect(app).toMatch(/absolute inset-x-0 top-full[^"]*">\s*<StatusBand/)
-    expect(app).toMatch(/className="relative z-20 shrink-0 px-5 pt-4"/)
+    expect(app).toMatch(/className="relative z-20 shrink-0 pt-2"/)
   })
   it('o esqueleto das layers é fixed, como a própria layer', () => {
     const lr = readFileSync('src/components/UI/LayerRenderer.tsx', 'utf8')

@@ -62,11 +62,8 @@ describe('V-1 (2026-05-28) — mini-map close HintChip removido (colisão)', () 
     expect(stripped).not.toMatch(/<HintChip\b/)
   })
 
-  it('botão 🗺 segue sendo toggle auto-explicativo (aria-pressed + aria-label fechar)', () => {
-    // Substitui o chip: o estado de toggle é comunicado por a11y no
-    // próprio botão, sem chip flutuante colidindo.
-    expect(POSTVIEWER).toMatch(/aria-pressed=\{showMap\}/)
-    expect(POSTVIEWER).toMatch(/fechar mapa de spread/)
+  it('v3.1: sem botão 🗺 sobre o card (o Mapa fica na barra de baixo)', () => {
+    expect(POSTVIEWER).not.toMatch(/aria-pressed=\{showMap\}/)
   })
 
   it('anti-regressão: localStorage drift.minimap.openCount removido', () => {

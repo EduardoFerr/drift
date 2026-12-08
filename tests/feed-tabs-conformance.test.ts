@@ -61,9 +61,7 @@ describe('FeedTabs — a11y/visual conformance', () => {
     expect(FEED_TABS).not.toMatch(/focus-visible:ring-offset-1/)
   })
 
-  it('mantém um único indicador animado (m.span com bg-drift-accent2)', () => {
-    // Garantia de que o underline indicator permanece como único
-    // active-state visual no container.
-    expect(FEED_TABS).toMatch(/m\.span[\s\S]*?bg-drift-accent2/)
+  it('v3.1: um único indicador de aba ativa (sublinhado de 2 px em tinta)', () => {
+    expect((FEED_TABS.match(/bottom-1\.5 h-\[2px\] bg-drift-text/g) ?? []).length).toBe(1)
   })
 })

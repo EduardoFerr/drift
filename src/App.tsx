@@ -12,7 +12,7 @@ import {
 import { rebuildIdentityHistory, restartSync, useSyncStore } from './lib/sync'
 import { parseDeepLinkSearch, cleanDeepLinkParams } from './lib/deep-link'
 import { createPost, spreadPost, buryPost, PublishFailedError } from './lib/protocol'
-import { getMyAction, markFeedSeen, refreshFeed, useFeedStore } from './lib/feed'
+import { getMyAction, markFeedSeen, refreshFeed, setFeedTab, useFeedStore } from './lib/feed'
 import { useFollowsStore } from './lib/follows'
 import {
   advanceCursor,
@@ -39,6 +39,16 @@ import {
 import { decideShortcut, isTextField } from './lib/drift-shortcuts'
 import { UndoToast, ShortcutConfirmPopover } from './components/Feed/UndoToast'
 import { StatusBand } from './components/Feed/StatusBand'
+import { DriftSymbol, Icon, Wordmark } from './components/Brand/Brand'
+import {
+  DeepLinkWaiting,
+  FeedCardSkeleton,
+  FeedState,
+  FollowSuggestions,
+  PrimaryAction,
+  SecondaryAction,
+  TAB_LABEL,
+} from './components/Feed/FeedStates'
 import { useUserWeight } from './hooks/useUserWeight'
 import { useInstallPrompt } from './hooks/useInstallPrompt'
 import { setCompact, useViewModeStore } from './lib/view-mode'
@@ -79,7 +89,8 @@ const DiscoverNudgeBanner = lazy(() =>
   })),
 )
 import { dialog } from './lib/dialog'
-import { pushLayer, popLayer, useLayerStack } from './lib/layer-stack'
+import { pushLayer, popLayer, replaceLayer, useLayerStack } from './lib/layer-stack'
+import { activeSection, goHome, openSection } from './lib/nav-sections'
 import { NavBar } from './components/UI/NavBar'
 import { HintChip } from './components/UI/HintChip'
 import { getHintRule } from './lib/guidance'
@@ -169,7 +180,6 @@ const ComposeOverlay = lazy(() =>
 import {
   MapIcon,
   SlidersIcon,
-  UserIcon,
   KeyIcon,
   UsersIcon,
   ServerIcon,
@@ -220,6 +230,34 @@ async function handleClearLocal() {
   await db.run(`DELETE FROM reports`)
   await db.run(`DELETE FROM sync_log`)
   location.reload()
+}
+
+/**
+ * Atividade (08b vazia) — provisória da leva 1. A tela completa (08a:
+ * "Seu post pegou", quem levou para onde) vem na leva 5.
+ */
+function ActivityLayer({ onClose }: { onClose: () => void }) {
+  return (
+    <FullPageCard title="Atividade" onClose={onClose} withNav>
+      <div className="flex min-h-full flex-col items-center justify-center px-6 pb-16 text-center">
+        <DriftSymbol size={56} ink="var(--drift-text)" />
+        <h3 className="tracking-head mt-4 font-display text-[22px] font-bold text-drift-text">Ainda só com você.</h3>
+        <p className="mt-2 text-[15px] leading-[1.45] text-drift-body">
+          Quando alguém der drift ou responder um post seu, aparece aqui.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            onClose()
+            window.dispatchEvent(new CustomEvent('drift:compose'))
+          }}
+          className="mt-6 min-h-12 w-full rounded-[14px] bg-drift-surface text-[15px] font-semibold text-drift-text shadow-[inset_0_0_0_1.5px_var(--drift-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+        >
+          Escrever um drift
+        </button>
+      </div>
+    </FullPageCard>
+  )
 }
 
 function StatusCardLayer({ onClose }: { onClose: () => void }) {
@@ -558,7 +596,11 @@ function App() {
   // confundia itens internos do modal "location" com bottom-nav).
   // Tirar NavBar de cena quando overlay aberto remove a ambiguidade:
   // só há uma "lista de ações" visível por vez.
-  const overlayOpen = useLayerStack((s) => s.layers.length > 0)
+  // v3.1: uma seção da barra (Mapa/Atividade/Perfil) sozinha deixa a barra
+  // visível; qualquer camada por cima dela (folha, tela cheia) esconde.
+  const overlayOpen = useLayerStack(
+    (s) => s.layers.length > 0 && !(s.layers.length === 1 && activeSection(s.layers) !== 'home'),
+  )
 
   const [publishing, setPublishing] = useState(false)
   const [pending, setPending] = useState<Record<string, 'spread' | 'bury'>>({})
@@ -588,6 +630,7 @@ function App() {
   const [shortcutConfirm, setShortcutConfirm] = useState<'spread' | 'bury' | null>(null)
   const keyboardShortcuts = usePrefsStore((s) => s.keyboard_shortcuts)
   const layerCount = useLayerStack((s) => s.layers.length)
+  const navSection = useLayerStack((s) => activeSection(s.layers))
   // GPS capture pode demorar até 8s (timeout de getCurrentLocation). Sem
   // feedback, parece travado. Trackeamos quais postIds estão capturando
   // pra UI mostrar "📍 capturando…" ao lado do ↑/↓ pendente. Set ao invés
@@ -666,6 +709,13 @@ function App() {
     void startBoot()
   }, [])
 
+  // v3.1: telas internas (Atividade vazia, etc.) pedem o Novo drift por evento.
+  useEffect(() => {
+    const open = () => setShowCreate(true)
+    window.addEventListener('drift:compose', open)
+    return () => window.removeEventListener('drift:compose', open)
+  }, [])
+
   // PWA shortcuts: manifest declara `/?action=compose` e `/?action=settings`
   // (long-press no ícone do app). Lemos o param no mount e abrimos o estado
   // certo, depois limpamos a URL pra não disparar de novo num refresh.
@@ -696,6 +746,8 @@ function App() {
           const { getPostById } = await import('./lib/feed')
           let post = await getPostById(eventId)
           if (!post) {
+            // 01i: enquanto pede aos relays, diz isso em vez de nada.
+            pushLayer({ id: 'deep-link-wait', component: DeepLinkWaiting, props: { status: 'waiting' } })
             const { pool } = await import('./lib/nostr')
             const { activeReadRelays } = await import('./lib/relays')
             const { onNostrEvent } = await import('./lib/events')
@@ -707,6 +759,7 @@ function App() {
             }
           }
           if (post) {
+            popLayer({ id: 'deep-link-wait' })
             // V10.9 dedup: snapshot atual do feed pode já conter o post
             // (re-share na mesma sessão, ou autor é alguém que o user
             // segue). Reposicionar cursor evita overlay+feed showing
@@ -722,9 +775,18 @@ function App() {
             } else {
               setDeepLinkedPost(post)
             }
-          } else console.warn('[deep-link] evento não encontrado:', eventId)
+          } else {
+            console.warn('[deep-link] evento não encontrado:', eventId)
+            // Se a pessoa ainda está esperando, troca para "não achamos".
+            replaceLayer('deep-link-wait', {
+              id: 'deep-link-wait',
+              component: DeepLinkWaiting,
+              props: { status: 'missing' },
+            })
+          }
         } catch (err) {
           console.warn('[deep-link] falha ao resolver ?p=', err)
+          replaceLayer('deep-link-wait', { id: 'deep-link-wait', component: DeepLinkWaiting, props: { status: 'missing' } })
         }
       })()
     }
@@ -1359,6 +1421,7 @@ function App() {
           })
         }}
         onOpenGuide={() => pushLayer({ id: 'guia', component: GuideCard })}
+        onOpenSettings={() => pushLayer({ id: 'settings', component: SettingsRoot })}
         onActiveTabTap={() => setPostByIndex(0)}
       />
 
@@ -1415,7 +1478,7 @@ function App() {
           card faz um "settle" sutil (transform+opacity, ver abaixo) sem nunca
           redimensionar/repintar. Zero reflow animado. */}
       <main
-        className={`relative min-h-0 flex-1 overflow-hidden ${
+        className={`relative isolate min-h-0 flex-1 overflow-hidden ${
           slimMode ? 'p-0' : 'px-4 pt-3 pb-[88px]'
         }`}
       >
@@ -1484,11 +1547,9 @@ function App() {
           // "carregando" enquanto sync inicial roda. Feed vazio REAL
           // (sem posts após boot ready) cai no HomeEmpty.
           !feedLoaded ? (
-            <div className="h-full">
-              <DriftSkeleton variant="card" />
-            </div>
+            <FeedCardSkeleton />
           ) : (
-            <HomeEmpty tab={useFeedStore.getState().tab} />
+            <HomeEmpty tab={useFeedStore.getState().tab} me={boot.identity?.npub ?? null} />
           )
         ) : atEnd ? (
           <EndOfFeed
@@ -1583,32 +1644,55 @@ function App() {
           modais fullscreen). */}
       {!showCreate && !overlayOpen && (
         <NavBar
+          // v3.1: barra de 5 — Início, Mapa, Novo, Atividade, Perfil.
+          // Mapa/Atividade/Perfil são seções (src/lib/nav-sections.ts).
           left={[
             {
-              icon: <MapIcon size={18} />,
-              label: 'mapa',
-              onClick: () => pushLayer({ id: 'map', component: MapOverlay, props: { currentPost } }),
-              // V_2026-05-22 (user pedido): long-press 3s abre explainer
-              // user descobre o que cada mapa significa sem ter que abrir.
+              icon: <Icon name="inicio" size={22} />,
+              label: 'Início',
+              active: navSection === 'home',
+              // No feed, tocar em Início volta ao primeiro post da aba.
+              onClick: () => {
+                if (goHome(layerCount)) setPostByIndex(0)
+              },
+              ariaLabel: 'Início',
+            },
+            {
+              icon: <Icon name="mapa" size={22} />,
+              label: 'Mapa',
+              active: navSection === 'map',
+              onClick: () => openSection({ id: 'map', component: MapOverlay, props: { currentPost } }),
+              // V_2026-05-22: long-press abre o explicador (vira legenda na leva 5).
               onLongPress: () =>
                 pushLayer({
                   id: 'map-explainer-default',
                   component: MapExplainerCard,
                   props: { context: 'overlay-default' as MapExplainerContext },
                 }),
-              ariaLabel: 'abrir mapa de propagação',
+              ariaLabel: 'Mapa',
             },
           ]}
           right={[
             {
-              icon: <SlidersIcon size={18} />,
-              label: 'config',
-              onClick: () => pushLayer({ id: 'settings', component: SettingsRoot }),
-              ariaLabel: 'abrir config',
+              icon: <Icon name="atividade" size={22} />,
+              label: 'Atividade',
+              active: navSection === 'activity',
+              onClick: () => openSection({ id: 'activity', component: ActivityLayer }),
+              ariaLabel: 'Atividade',
+            },
+            {
+              icon: <Icon name="perfil" size={22} />,
+              label: 'Perfil',
+              active: navSection === 'profile',
+              onClick: () =>
+                boot.identity
+                  ? openSection({ id: 'profile', component: ProfileModal, props: { identity: boot.identity } })
+                  : pushLayer({ id: 'settings', component: SettingsRoot }),
+              ariaLabel: 'Perfil',
             },
           ]}
           onCompose={() => setShowCreate(true)}
-          composeAriaLabel="criar post"
+          composeAriaLabel="Novo drift"
           slim={slimMode}
         />
       )}
@@ -1659,6 +1743,7 @@ function HomeHeader({
   onOpenStatus,
   onOpenIdentity,
   onOpenProfile,
+  onOpenSettings,
   onActiveTabTap,
 }: {
   identity: DriftIdentity | null
@@ -1674,6 +1759,7 @@ function HomeHeader({
   onOpenStatus: () => void
   onOpenIdentity: () => void
   onOpenProfile: () => void
+  onOpenSettings: () => void
   /**
    * Abre o GuideCard (explicação dos algoritmos: score/DERIVA, weight,
    * threshold, PPR/decay). UX 2026-05-25 (item #1 fricção iniciante):
@@ -1690,6 +1776,7 @@ function HomeHeader({
   void identity
   void userWeight
   void onOpenIdentity
+  void onOpenProfile
   void locationGranularity
 
   // Slim mode: header inteiro (logo + status + FeedTabs) some via slide-up.
@@ -1697,7 +1784,7 @@ function HomeHeader({
   const slim = useViewModeStore((s) => s.slim)
   return (
     <m.header
-      className="relative z-20 shrink-0 px-5 pt-4"
+      className="relative z-20 shrink-0 pt-2"
       animate={{ y: slim ? '-110%' : '0%', opacity: slim ? 0 : 1 }}
       transition={{ type: 'spring', stiffness: 260, damping: 30, mass: 0.8 }}
       aria-hidden={slim || undefined}
@@ -1710,40 +1797,32 @@ function HomeHeader({
         ...(slim ? { position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none' } : {}),
       }}
     >
-      <div className="mb-[14px] flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h1 className="font-display text-[25px] font-extrabold leading-none tracking-[-0.5px] text-drift-text">
-            dri<em className="not-italic text-drift-accent">ft</em>
-          </h1>
-          {/* DEV SEED badge (Sprint N+5): só aparece quando o banco foi
-              populado por fixtures determinísticos (?dev-seed=1, DEV-only).
+      {/* v3.1: só a marca nominal; perfil e ajustes estão na barra de baixo. */}
+      <div className="flex h-11 items-center justify-between gap-3 px-4">
+        <h1 className="flex items-center gap-2 text-drift-text">
+          <Wordmark size={26} />
+          {/* DEV SEED badge (Sprint N+5): só com ?dev-seed=1 (DEV-only).
               Sinaliza pro dev/QA que os dados NÃO são reais. */}
           {devSeedActive && (
             <span
-              className="rounded-full border border-drift-warning/40 bg-drift-warning/15 px-2 py-[2px] font-sans text-[9px] font-medium uppercase tracking-meta text-drift-warning"
+              className="rounded-full px-2 py-[2px] text-[11px] font-semibold text-drift-warning shadow-[inset_0_0_0_1px_var(--drift-warning)]"
               title="Banco populado por fixtures de teste (dev-seed). Estes dados não são reais."
             >
-              dev seed
+              dados de teste
             </span>
           )}
-        </div>
-        <div className="flex items-center gap-3">
-          {/* De-para v3.1: rede, GPS, eventos e DERIVA saíram do topo.
-              Status só aparece como faixa quando algo muda (StatusBand);
-              o painel completo segue em Ajustes. O score final não é
-              mostrado (com ele daria para calcular o sink) — a explicação
-              da ordem fica em "Como este post foi ordenado" no menu. */}
-          <button
-            type="button"
-            onClick={onOpenProfile}
-            className="flex h-11 w-11 items-center justify-center text-drift-muted transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-            aria-label="abrir perfil"
-          >
-            <UserIcon size={20} />
-          </button>
-        </div>
+        </h1>
+        {/* PROVISÓRIO (até a leva 6 pôr Ajustes dentro do Perfil 07a). */}
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-label="Configurações"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-drift-muted hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+        >
+          <Icon name="ajustes" size={22} />
+        </button>
       </div>
-      <div className="border-b border-drift-border">
+      <div className="pb-0.5">
         <FeedTabs {...(onActiveTabTap ? { onActiveTabTap } : {})} />
       </div>
       {/* Fora do fluxo (CLS): a faixa flutua logo abaixo das abas, sobre o
@@ -1799,44 +1878,63 @@ function FeedSnapshotAgeBadge() {
   )
 }
 
-function HomeEmpty({ tab }: { tab: FeedTab }) {
+function HomeEmpty({ tab, me }: { tab: FeedTab; me: string | null }) {
   const followsSomeone = useFollowsStore((s) => s.following.size > 0)
   const failed = useFeedStore((s) => s.failed)
   if (failed) {
     // A carga desta aba falhou (ex.: um arquivo do app mudou com um deploy
     // novo). Melhor dizer isso do que mostrar a lista de outra aba.
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 px-8" role="alert">
-        <p className="max-w-prose text-center font-sans text-[12px] leading-relaxed text-drift-muted">
-          Não deu para carregar esta aba agora. Se o Drift acabou de ser atualizado, recarregar traz a
-          versão nova — seus dados continuam aqui.
-        </p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="rounded-lg border border-drift-accent2/60 px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+      <FeedState
+        role="alert"
+        title="Não deu para carregar esta aba."
+        text="Se o Drift acabou de ser atualizado, recarregar traz a versão nova. Seus dados continuam aqui."
+      >
+        <PrimaryAction onClick={() => window.location.reload()}>Recarregar</PrimaryAction>
+      </FeedState>
+    )
+  }
+  if (tab === 'following') {
+    // 01c: Seguindo vazio — sugere quem já passou posts para você.
+    return (
+      <div className="h-full overflow-y-auto" data-testid="following-empty">
+        <FeedState
+          title="Você ainda não segue ninguém."
+          text="Seguindo mostra só quem você escolheu. Comece por quem já passou posts para você."
         >
-          ↻ recarregar
-        </button>
+          <FollowSuggestions me={me} />
+          <SecondaryAction onClick={() => void setFeedTab('global')}>Ver Global ›</SecondaryAction>
+        </FeedState>
       </div>
     )
   }
-  const msg =
-    tab === 'following'
-      ? 'Você não segue ninguém ainda. Toque ➕ pra criar seu primeiro post — depois siga autores ao abrir os posts deles.'
-      : tab === 'contagio'
-      ? followsSomeone
-        ? 'Nada novo chegou pelas pessoas que você segue. Quando você drifta um post de alguém que segue, o que essa pessoa driftar passa a chegar aqui. Quem você denunciou traz menos — ou nada.'
-        : 'Você ainda não segue ninguém. Aqui aparecem os posts de quem você segue e o que essas pessoas driftaram — siga autores ao abrir os posts deles.'
-      : tab === 'trending'
-      ? 'Nada em alta nas últimas 24h. Driftar um post recente vai puxar ele pro trending.'
-      : 'Nenhum post no feed ainda. Toque ➕ pra publicar o primeiro — ele vai dar a volta pelos relays e voltar.'
+  if (tab === 'contagio') {
+    return (
+      <FeedState
+        title={followsSomeone ? 'Nada novo chegou por quem você segue.' : 'Você ainda não segue ninguém.'}
+        text={
+          followsSomeone
+            ? 'Nada novo chegou pelas pessoas que você segue. Quando você drifta um post de alguém que segue, o que essa pessoa driftar passa a chegar aqui. Quem você denunciou traz menos — ou nada.'
+            : 'Você ainda não segue ninguém. Aqui aparecem os posts de quem você segue e o que essas pessoas driftaram — siga autores ao abrir os posts deles.'
+        }
+      >
+        <SecondaryAction onClick={() => void setFeedTab('global')}>Ver Global ›</SecondaryAction>
+      </FeedState>
+    )
+  }
   return (
-    <div className="flex h-full items-center justify-center px-8">
-      <p className="max-w-prose text-center font-sans text-[12px] leading-relaxed text-drift-muted">
-        {msg}
-      </p>
-    </div>
+    <FeedState
+      title={tab === 'trending' ? 'Nada em alta agora.' : 'Ainda não chegou nenhum post.'}
+      text={
+        tab === 'trending'
+          ? 'Em alta mostra posts das últimas 48 h que mais receberam drift.'
+          : 'Escreva o primeiro: ele dá a volta pelos relays e volta para cá.'
+      }
+    >
+      <PrimaryAction onClick={() => window.dispatchEvent(new CustomEvent('drift:compose'))}>
+        Escrever um drift
+      </PrimaryAction>
+    </FeedState>
   )
 }
 
@@ -1865,8 +1963,6 @@ function EndOfFeed({
   /** Jump explícito pra idx=0 (instant, sem network). */
   onJumpToTop: () => void
 }) {
-  const tabLabel =
-    tab === 'following' ? 'seguindo' : tab === 'trending' ? 'em alta' : tab === 'contagio' ? 'contágio' : 'global'
   const [refreshing, setRefreshing] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
@@ -1903,27 +1999,37 @@ function EndOfFeed({
     }
   }
 
+  // 01h: fim da aba sugere a próxima (Boca a boca; dali, Global).
+  const nextTab: FeedTab = tab === 'contagio' ? 'global' : 'contagio'
   return (
-    <div className="relative h-full w-full overflow-hidden rounded border border-drift-border bg-drift-surface">
-      <div className="flex h-full flex-col items-center justify-center gap-6 px-8 text-center">
-        <div className="font-sans text-[10px] uppercase tracking-tag text-drift-muted">
-          fim do feed · {tabLabel}
-        </div>
-        <h2 className="font-display text-xl font-bold leading-title tracking-title text-drift-text">
-          Você viu tudo por aqui.
-        </h2>
-        <p className="max-w-prose font-sans text-[12px] leading-relaxed text-drift-muted">
-          Posts novos chegam continuamente via relays. Atualize pra
-          checar agora, ou volte pro topo pra reler o feed atual —
-          manifesto §6 (verdade por eventos).
-        </p>
-        {/* Lily Tinder-audit 2026-05-21 (Item 3): mostra age do snapshot
-            quando >10min. Resolve user feedback 2026-05-08 ("atualizar
-            vs voltar ao topo são diferentes") tornando age visível. */}
+    <div className="relative h-full w-full overflow-y-auto" data-testid="end-of-feed">
+      <FeedState
+        title={`Você viu tudo de ${TAB_LABEL[tab]}.`}
+        text={
+          tab === 'trending'
+            ? 'Posts das últimas 48 h. Os próximos chegam conforme as pessoas dão drift.'
+            : 'Os próximos chegam pelos relays conforme as pessoas postam e dão drift.'
+        }
+      >
+        <PrimaryAction onClick={() => void setFeedTab(nextTab)}>Ver {TAB_LABEL[nextTab]}</PrimaryAction>
+        <SecondaryAction onClick={onJumpToTop}>Voltar ao topo</SecondaryAction>
+        <button
+          type="button"
+          onClick={() => void handleRefresh()}
+          disabled={refreshing}
+          className="min-h-11 rounded-xl px-4 text-[14px] text-drift-muted hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text disabled:cursor-wait"
+        >
+          {refreshing ? 'Procurando…' : 'Procurar posts novos'}
+        </button>
+        <button
+          type="button"
+          onClick={onBack}
+          className="min-h-11 rounded-xl px-4 text-[14px] text-drift-muted hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+        >
+          Voltar 1 post
+        </button>
+        {/* Lily Tinder-audit 2026-05-21: idade do snapshot quando >10 min. */}
         <FeedSnapshotAgeBadge />
-        {/* DAOP Phase 2 PR3 (2026-05-20) — hint contextual ambient.
-            HintChip auto-gates via capabilities (hasFirstPost &&
-            !hasBackup) e some quando user faz backup OU dispensa. */}
         {(() => {
           const backupRule = getHintRule('backup-after-post')
           if (!backupRule) return null
@@ -1931,43 +2037,14 @@ function EndOfFeed({
             <HintChip
               rule={backupRule}
               label="⚠ faça backup do nsec"
-              onActivate={() =>
-                pushLayer({ id: 'identity', component: IdentityPanel })
-              }
+              onActivate={() => pushLayer({ id: 'identity', component: IdentityPanel })}
             />
           )
         })()}
-        <div className="flex w-full max-w-xs flex-col gap-2">
-          <button
-            onClick={() => void handleRefresh()}
-            disabled={refreshing}
-            className="rounded bg-drift-accent px-4 py-2.5 font-sans text-[12px] font-bold uppercase tracking-meta text-drift-bg transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2 focus-visible:ring-offset-2 focus-visible:ring-offset-drift-bg"
-          >
-            {refreshing ? '⟳ verificando…' : '↻ atualizar feed'}
-          </button>
-          <button
-            onClick={onJumpToTop}
-            className="rounded border border-drift-border px-4 py-2.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-text hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-          >
-            ↑ voltar pro topo
-          </button>
-          <button
-            onClick={onBack}
-            className="font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-          >
-            ← voltar 1 post
-          </button>
-        </div>
-        {/* Feedback inline pós-refresh — diferencia visualmente
-            "atualizar" de "voltar pro topo" mesmo quando posts
-            não mudou. h-4 fixo evita layout shift. */}
-        <div
-          className="h-4 font-sans text-[10px] tracking-meta text-drift-accent2"
-          aria-live="polite"
-        >
+        <div className="h-5 text-[13px] text-drift-muted" aria-live="polite">
           {statusMsg ?? ''}
         </div>
-      </div>
+      </FeedState>
     </div>
   )
 }
