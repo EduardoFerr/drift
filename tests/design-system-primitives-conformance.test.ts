@@ -72,15 +72,14 @@ function fileImportsPrimitive(content: string, primitives: string[]): boolean {
  *
  * Migrações concluídas (removidas):
  *   - OnboardingOverlay [7fa7280] → SlideUpOverlay com boost prop
+ *   - ThreadView (v3.1 leva 4) → FullPageCard "Conversa"
  *   - ReplySheet [pending-commit] → SlideUpOverlay variant=bottom-sheet
  *     + dragToDismiss + dragHandleVisible (primitive extension)
  *
  * Migrações pendentes:
  */
-const OVERLAY_LEGACY_ALLOWLIST = new Set([
-  // ThreadView role="tree" + bg semi-transparent — exceção documentada
-  'src/components/Post/ThreadView.tsx',
-])
+// ThreadView saiu (v3.1 leva 4): a Conversa agora é FullPageCard.
+const OVERLAY_LEGACY_ALLOWLIST = new Set<string>([])
 
 describe('Design system primitives — modal/overlay usage', () => {
   // ENFORCE (2026-05-17 pós-migrations OnboardingOverlay [7fa7280] +

@@ -113,30 +113,28 @@ describe('Profile picture render — Sprint N+2 P2.11 LOCK_VIA_TEST', () => {
     })
   })
 
-  describe('CommentCard renderiza AuthorChip (card + list variants)', () => {
+  // v3.1 (leva 4): o comentário usa avatar próprio (iniciais ou foto,
+  // 32/26 px) em vez do AuthorChip (rótulo em maiúsculas do estilo antigo).
+  // O que este teste protege continua: foto opt-in via metadata, só de
+  // origem segura e sem Referer (§28).
+  describe('CommentCard renderiza a foto opt-in do autor (v3.1)', () => {
     const card = readFileSync('src/components/Post/CommentCard.tsx', 'utf8')
-
-    it('importa AuthorChip', () => {
-      expect(card).toMatch(/from\s+['"]\.\.\/UI\/AuthorChip['"]/)
-    })
 
     it('fetcha metadata via useUserMetadata(node.author_pub)', () => {
       expect(card).toMatch(/useUserMetadata\(node\.author_pub\)/)
     })
 
-    it('passa picture/alias opt-in pro AuthorChip', () => {
-      // Pelo menos 2 ocorrências (card variant + list variant)
-      const matches = card.match(/<AuthorChip\b[\s\S]*?authorPub=\{node\.author_pub\}/g) ?? []
-      expect(matches.length).toBeGreaterThanOrEqual(1)
-      // Card variant header não usa mais o span legacy "anon{truncate(...)}"
-      // no JSX (truncate permanece em ariaLabel fallback)
+    it('passa picture/alias opt-in pro avatar', () => {
+      expect(card).toMatch(/<Avatar\b[\s\S]*?pub=\{node\.author_pub\}[\s\S]*?picture=\{authorPicture\}/)
       const legacySpanCount = (
         card.match(/<span[^>]*font-display[^>]*>\s*anon\{truncate/g) ?? []
       ).length
-      expect(
-        legacySpanCount,
-        'Header "anon{truncate(node.author_pub)}" legacy substituído por <AuthorChip>',
-      ).toBe(0)
+      expect(legacySpanCount).toBe(0)
+    })
+
+    it('foto só de origem segura e sem Referer (§28)', () => {
+      expect(card).toMatch(/picture && isSafeAvatarUrl\(picture\)/)
+      expect(card).toMatch(/referrerPolicy="no-referrer"/)
     })
   })
 
