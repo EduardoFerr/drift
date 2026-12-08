@@ -78,16 +78,19 @@ const DialogHost = lazy(() =>
     default: m.DialogHost,
   })),
 )
-const LensNudgeBanner = lazy(() =>
-  import('./components/Settings/LensNudgeBanner').then((m) => ({
-    default: m.LensNudgeBanner,
+// v3.1 leva 3 (17b): uma sugestão por vez (instalar → relays → lente).
+const SuggestionSlot = lazy(() =>
+  import('./components/Suggest/SuggestionSlot').then((m) => ({
+    default: m.SuggestionSlot,
   })),
 )
-const DiscoverNudgeBanner = lazy(() =>
-  import('./components/Settings/DiscoverNudgeBanner').then((m) => ({
-    default: m.DiscoverNudgeBanner,
+const InstallSheet = lazy(() =>
+  import('./components/Suggest/InstallSheet').then((m) => ({
+    default: m.InstallSheet,
   })),
 )
+import { BootScreen } from './components/Boot/BootScreen'
+import { listenForTabTakeover } from './components/Boot/tab-takeover'
 import { dialog } from './lib/dialog'
 import { pushLayer, popLayer, replaceLayer, useLayerStack } from './lib/layer-stack'
 import { activeSection, goHome, openSection } from './lib/nav-sections'
@@ -95,9 +98,6 @@ import { NavBar } from './components/UI/NavBar'
 import { HintChip } from './components/UI/HintChip'
 import { getHintRule } from './lib/guidance'
 import { FullPageCard } from './components/UI/FullPageCard'
-import { SlideUpOverlay } from './components/UI/SlideUpOverlay'
-import { ModalHeader } from './components/UI/ModalHeader'
-import { DriftButton } from './components/UI/DriftButton'
 import { LayerRenderer } from './components/UI/LayerRenderer'
 import { LazyBoundary } from './components/UI/LazyBoundary'
 import { Collapse } from './components/UI/Collapse'
@@ -580,10 +580,8 @@ function App() {
   // (WCAG 2.3.3 — suprime slide-y, mantém opacity curta).
   const gpsBannerReducedMotion = useReducedMotion() ?? false
 
-  // V10b — install vira modal. Auto-abre 1x quando disponível (ainda
-  // não dismissed nem instalado). User dispensa via X ou via botão
-  // "instalar"; reaparece via item dedicado em SettingsRoot.
-  const installAutoOpenedRef = useRef(false)
+  // v3.1 leva 3 (14b): "Abrir sem conexão" com banco e chave prontos.
+  const [openedOffline, setOpenedOffline] = useState(false)
 
   const onboardingDone = usePrefsStore((s) => s.onboarding_done)
   const locationGranularity = usePrefsStore((s) => s.location_granularity)
@@ -639,12 +637,11 @@ function App() {
   const [gpsCapturing, setGpsCapturing] = useState<Set<string>>(new Set())
   const [showCreate, setShowCreate] = useState(false)
 
+  // v3.1 leva 3 (14d): "Usar aqui" em outra aba pede para esta parar.
   useEffect(() => {
-    if (installPrompt.available && !installAutoOpenedRef.current) {
-      installAutoOpenedRef.current = true
-      pushLayer({ id: 'install', component: InstallModal })
-    }
-  }, [installPrompt.available])
+    if (boot.step !== 'ready') return
+    return listenForTabTakeover()
+  }, [boot.step])
   // V9.20 / V10.9 — post linkado via `?p=<nevent>`. Compartilhamento
   // (share menu → URL ?p=) faz user chegar nesse post como CARD ATUAL
   // do home view (V8 embedded UX). Antes (V9.20-V10.8) renderizava em
@@ -1381,8 +1378,8 @@ function App() {
     return <MultiTabModal />
   }
 
-  if (boot.step !== 'ready') {
-    return <BootView state={boot} />
+  if (boot.step !== 'ready' && !(openedOffline && boot.identity && boot.storage)) {
+    return <BootScreen state={boot} onOpenOffline={() => setOpenedOffline(true)} />
   }
 
   // V8 paradigm shift: layout vertical h-screen flex column.
@@ -1449,10 +1446,7 @@ function App() {
         <DialogHost />
       </LazyBoundary>
       <LazyBoundary fallback={null}>
-        <DiscoverNudgeBanner />
-      </LazyBoundary>
-      <LazyBoundary fallback={null}>
-        <LensNudgeBanner />
+        <SuggestionSlot install={installPrompt} />
       </LazyBoundary>
 
 
@@ -2289,7 +2283,7 @@ function SettingsRoot({ onClose }: { onClose: () => void }) {
         break
       case 'instalar':
         installPromptLocal.setDismissed(false)
-        pushLayer({ id: 'install', component: InstallModal, parent: p })
+        pushLayer({ id: 'install', component: InstallSheet, props: { install: installPromptLocal }, parent: p })
         break
       case 'limpar':
         void handleClearLocal()
@@ -2589,469 +2583,6 @@ function SettingsRoot({ onClose }: { onClose: () => void }) {
   )
 }
 
-// ─── Install Banner ──────────────────────────────────────────────────
-
-function InstallModal({ onClose }: { onClose: () => void }) {
-  const ip = useInstallPrompt()
-  const kind = ip.kind === 'unavailable' ? 'ios-safari' : ip.kind
-  const [showIosHelp, setShowIosHelp] = useState(kind === 'ios-safari')
-
-  return (
-    <SlideUpOverlay onClose={onClose} maxWidth="sm" ariaLabel="instalar Drift">
-      <ModalHeader
-        title="instalar Drift"
-        subtitle={
-          kind === 'ios-safari'
-            ? 'Safari iOS não tem botão de instalar — segue o passo a passo abaixo.'
-            : 'PWA — instala sem app store. Manifesto §1 (existência autônoma).'
-        }
-        onClose={onClose}
-      />
-
-      {kind === 'ios-safari' ? (
-        <>
-          {showIosHelp && (
-            <ol className="mb-4 list-decimal space-y-2 pl-5 text-[12px] text-drift-text">
-              <li>
-                Toque no botão <strong>Compartilhar</strong> (quadrado com
-                seta) na barra do Safari
-              </li>
-              <li>
-                Role e toque em{' '}
-                <strong>&ldquo;Adicionar à Tela de Início&rdquo;</strong>
-              </li>
-              <li>Confirme em &ldquo;Adicionar&rdquo;</li>
-              <li>
-                Drift aparece na tela inicial — abre fullscreen, sem barra
-                do Safari
-              </li>
-            </ol>
-          )}
-          {!showIosHelp && (
-            <DriftButton
-              variant="ghost"
-              size="lg"
-              onClick={() => setShowIosHelp(true)}
-              className="mb-3 w-full"
-            >
-              como instalar
-            </DriftButton>
-          )}
-        </>
-      ) : (
-        <DriftButton
-          variant="primary"
-          size="lg"
-          onClick={async () => {
-            await ip.install()
-            onClose()
-          }}
-          className="mb-3 inline-flex w-full items-center justify-center gap-2"
-        >
-          <DownloadIcon size={16} />
-          instalar agora
-        </DriftButton>
-      )}
-
-      <DriftButton
-        variant="cancel"
-        size="md"
-        onClick={() => {
-          ip.setDismissed(true)
-          onClose()
-        }}
-        className="w-full"
-      >
-        não mostrar de novo
-      </DriftButton>
-    </SlideUpOverlay>
-  )
-}
-
-// ─── Bootstrap view ─────────────────────────────────────────────────
-
-function BootView({ state }: { state: BootState }) {
-  // User feedback 2026-05-09: bootstrap errors precisam de recovery
-  // actions inline. Cada Check ganha botão discreto na própria etapa
-  // que falhou — usuário comum encontra mitigação no contexto.
-  const reloadPage = () => window.location.reload()
-
-  // Bug #4 (loading honesto): em vez de uma tela estática durante o
-  // catch-up de eventos, mostramos o que está acontecendo. `syncEvents`
-  // é o contador live do subscribe; `bootBusy` indica trabalho em curso
-  // (qualquer step antes de 'ready'/'error') pra animar o indicador.
-  const syncEvents = useSyncStore((s) => s.eventsReceived)
-  const bootBusy = state.step !== 'ready' && state.step !== 'error'
-  const phaseLabel =
-    state.step === 'error'
-      ? 'interrompido'
-      : state.step === 'seed'
-      ? state.seedProgress && state.seedProgress.done < state.seedProgress.total
-        ? `sincronizando ${state.seedProgress.done}/${state.seedProgress.total} eventos…`
-        : 'preparando dados locais…'
-      : state.step === 'sync'
-      ? syncEvents > 0
-        ? `sincronizando ${syncEvents} eventos…`
-        : 'conectando aos relays…'
-      : 'iniciando…'
-
-  /**
-   * Force-update path: bootstrap interrompido frequentemente é causado
-   * por **service worker stale** — o SW serve `index.html` em cache que
-   * referencia um chunk JS antigo (e.g. `passkey-B2ccoolv.js`) que sumiu
-   * após deploy novo no Vercel. Reload simples só re-instala o mesmo
-   * HTML cacheado, loop infinito.
-   *
-   * Solução: desregistrar TODOS os SWs + apagar todos os Cache Storage
-   * antes do reload. Próximo load pega o `index.html` fresh do server
-   * com os hashes atuais.
-   *
-   * Best-effort: cada operação falha silenciosamente; pior caso o user
-   * cai no reload normal sem cleanup (= comportamento atual quebrado,
-   * mas pelo menos não trava).
-   */
-  const forceUpdateAndReload = async () => {
-    try {
-      // 1. Unregister TODOS os service workers no scope atual.
-      if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations()
-        await Promise.all(regs.map((r) => r.unregister().catch(() => false)))
-      }
-    } catch {
-      /* SW unregister best-effort */
-    }
-    try {
-      // 2. Apaga TODOS os Cache Storage (Workbox precaches, runtime caches).
-      if ('caches' in window) {
-        const keys = await caches.keys()
-        await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)))
-      }
-    } catch {
-      /* Cache delete best-effort */
-    }
-    // 3. Reload com query bust pra forçar bypass de qualquer HTTP cache
-    //    intermediário que ainda esteja servindo HTML stale.
-    const url = new URL(window.location.href)
-    url.searchParams.set('_drift_force_reload', String(Date.now()))
-    window.location.replace(url.toString())
-  }
-
-  const clearLocalAndReload = async () => {
-    try {
-      // Limpa OPFS storage (sqlite-wasm) + IndexedDB (master key) +
-      // localStorage. Identity é recriada no próximo boot — backup
-      // export antes é responsabilidade do user (warning no UI).
-      const ok = await dialog.confirm(
-        'isso vai apagar todos os dados locais (cache de posts, feed, configurações). identidade nsec será regenerada — exporta antes se quiser preservar. continuar?',
-        { title: 'limpar local + recarregar', dangerous: true, okLabel: 'limpar' },
-      )
-      if (!ok) return
-      try {
-        // OPFS root.remove() — não-tipado em todos os browsers; cast pra
-        // any pra contornar lib.dom.d.ts incompleta. Best-effort.
-        const root = await navigator.storage?.getDirectory?.()
-        if (root) {
-          // Itera entries e apaga tudo (mais portável que root.remove inexistente).
-          // @ts-expect-error: FileSystemDirectoryHandle async iteration é nova
-          for await (const [name] of root.entries()) {
-            try {
-              await root.removeEntry(name, { recursive: true })
-            } catch {
-              /* ignore individual entry failures */
-            }
-          }
-        }
-      } catch {
-        /* OPFS clean best-effort */
-      }
-      try {
-        const dbs = await indexedDB.databases?.()
-        for (const d of dbs ?? []) if (d.name) indexedDB.deleteDatabase(d.name)
-      } catch {
-        /* IDB clean best-effort */
-      }
-      try {
-        localStorage.clear()
-      } catch {
-        /* localStorage clean best-effort */
-      }
-      // Crítico: clearLocal sem unregister SW + clear caches deixa o
-      // SW servindo `index.html` cacheado → loop bootstrap error.
-      // forceUpdateAndReload já faz reload (com query bust), não chama
-      // window.location.reload() depois.
-      await forceUpdateAndReload()
-    } catch (err) {
-      console.error('clearLocalAndReload falhou:', err)
-      await forceUpdateAndReload()
-    }
-  }
-
-  return (
-    <main className="min-h-full p-6 font-sans text-sm sm:p-10">
-      <div className="mx-auto max-w-2xl">
-        <header className="mb-10">
-          <h1 className="font-display text-[25px] font-extrabold leading-none tracking-[-0.5px] text-drift-text">
-            dri<em className="not-italic text-drift-accent">ft</em>
-          </h1>
-          <p className="mt-2 flex items-center gap-2 text-xs uppercase tracking-widest text-drift-muted">
-            {bootBusy && (
-              <span
-                aria-hidden
-                className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-drift-accent"
-              />
-            )}
-            <span>Bootstrap · {state.step}</span>
-          </p>
-          {/* Bug #4: loading honesto — comunica o que está acontecendo em
-              vez de deixar o user diante de uma tela aparentemente morta.
-              A verify-storm de eventos é trabalho real; mostramos o
-              progresso (contagem live) pra que a espera tenha contexto. */}
-          {bootBusy && (
-            <p
-              className="mt-3 text-[13px] text-drift-text"
-              role="status"
-              aria-live="polite"
-            >
-              {phaseLabel}
-            </p>
-          )}
-        </header>
-
-        <Check
-          label="cross-origin isolation"
-          state={state.isolated === null ? 'pending' : state.isolated ? 'ok' : 'fail'}
-          detail={
-            state.isolated === null
-              ? 'verificando…'
-              : state.isolated
-              ? 'COOP/COEP ativos · OPFS disponível'
-              : 'COOP/COEP inativos · recarregue a página ou tente em outro navegador'
-          }
-          action={
-            state.isolated === false
-              ? {
-                  label: '↻ recarregar',
-                  onClick: reloadPage,
-                  title: 'recarrega a página — COOP/COEP costumam vir em segundo load',
-                }
-              : undefined
-          }
-        />
-        <Check
-          label="sqlite wasm"
-          state={
-            state.storage === null
-              ? state.step === 'db'
-                ? 'pending'
-                : 'idle'
-              : state.storage === 'memory'
-              ? 'partial'
-              : 'ok'
-          }
-          detail={
-            state.storage === null
-              ? state.step === 'db'
-                ? state.dbSlow
-                  ? 'ainda trabalhando nos dados deste aparelho — pode esperar ou recarregar, sem perder nada'
-                  : state.dbProgress ?? 'abrindo os dados deste aparelho…'
-                : 'aguardando'
-              : state.storage === 'opfs'
-              ? 'storage: OPFS (persistente)'
-              : state.storage === 'kvvfs'
-              ? 'storage: localStorage (~5MB · Safari < 17 ou contexto sem OPFS)'
-              : 'storage: memória — banco NÃO persiste após reload'
-          }
-          action={
-            state.storage === 'memory'
-              ? {
-                  label: '↻ recarregar',
-                  onClick: reloadPage,
-                  title: 'tenta abrir OPFS de novo — modo memória é fallback temporário',
-                }
-              : state.storage === null && state.step === 'db' && state.dbSlow
-              ? {
-                  label: '↻ recarregar',
-                  onClick: reloadPage,
-                  title: 'recarregar é seguro: o banco desfaz o trabalho pela metade e retoma',
-                }
-              : undefined
-          }
-        />
-        {/* Dev-seed progress (bug #4): só aparece sob ?dev-seed=1. Mostra
-            catch-up honesto ("sincronizando N/M eventos…") em vez de
-            deixar o user olhando "inicializando worker…" por segundos. */}
-        {(state.step === 'seed' || state.seedProgress) && (
-          <Check
-            label="dev seed → sqlite"
-            state={
-              state.step === 'seed' && state.seedProgress?.done !== state.seedProgress?.total
-                ? 'pending'
-                : state.seedProgress
-                ? 'ok'
-                : 'idle'
-            }
-            detail={
-              state.seedProgress
-                ? state.seedProgress.done >= state.seedProgress.total
-                  ? `${state.seedProgress.total} eventos processados (fixtures)`
-                  : `sincronizando ${state.seedProgress.done}/${state.seedProgress.total} eventos…`
-                : 'preparando fixtures…'
-            }
-          />
-        )}
-        <Check
-          label="identidade nostr"
-          state={state.identity ? 'ok' : state.step === 'identity' ? 'pending' : 'idle'}
-          detail={
-            state.identity
-              ? `${state.identity.npubBech32}\ncriada: ${new Date(state.identity.createdAt).toLocaleString()}`
-              : state.step === 'identity'
-              ? 'gerando ou carregando…'
-              : 'aguardando'
-          }
-        />
-        <Check
-          label="sync nostr → sqlite"
-          state={
-            ['relays', 'ready'].includes(state.step)
-              ? 'ok'
-              : state.step === 'sync'
-              ? 'pending'
-              : 'idle'
-          }
-          detail={
-            ['relays', 'ready'].includes(state.step)
-              ? syncEvents > 0
-                ? `subscribe ativo · ${syncEvents} eventos recebidos`
-                : 'subscribe ativo'
-              : state.step === 'sync'
-              ? syncEvents > 0
-                ? `recebendo eventos (${syncEvents})…`
-                : 'iniciando…'
-              : 'aguardando'
-          }
-        />
-        <Check
-          label="relays nostr"
-          state={
-            state.relays
-              ? state.relays.every((r) => r.ok)
-                ? 'ok'
-                : state.relays.some((r) => r.ok)
-                ? 'partial'
-                : 'fail'
-              : state.step === 'relays'
-              ? 'pending'
-              : 'idle'
-          }
-          detail={
-            state.relays
-              ? state.relays
-                  .map(
-                    (r) =>
-                      `${r.ok ? '✓' : '✗'} ${r.url}${
-                        r.latencyMs !== null ? `  ${r.latencyMs}ms` : ''
-                      }`,
-                  )
-                  .join('\n')
-              : state.step === 'relays'
-              ? 'verificando…'
-              : 'aguardando'
-          }
-          action={
-            state.relays && !state.relays.every((r) => r.ok)
-              ? {
-                  label: '↻ tentar de novo',
-                  onClick: reloadPage,
-                  title: 'recarrega — relays podem estar passageiramente offline',
-                }
-              : undefined
-          }
-        />
-
-        {state.step === 'error' && state.error && (
-          <div className="mt-6 rounded-lg border border-drift-bury/60 bg-drift-bury/10 p-5 text-drift-bury">
-            <div className="mb-1 text-[12px] font-bold uppercase tracking-widest">
-              erro · bootstrap interrompido
-            </div>
-            <p className="mb-3 text-[12px] text-drift-muted">
-              Erro na etapa{' '}
-              <span className="font-bold text-drift-bury">
-                {
-                  ({
-                    idle: '0/5 · inicialização',
-                    isolation: '1/5 · cross-origin isolation',
-                    db: '2/5 · sqlite wasm',
-                    seed: '2/5 · dev seed',
-                    identity: '3/5 · identidade nostr',
-                    sync: '4/5 · sync nostr',
-                    relays: '5/5 · relays nostr',
-                    ready: '—',
-                    error: '—',
-                  } as Record<string, string>)[state.error === 'MULTI_TAB_CONFLICT' ? 'db' : (
-                    // Infer failed step: last step before error. The error string
-                    // itself doesn't encode the step, but we can approximate from
-                    // the check states visible above.
-                    state.isolated === false ? 'isolation'
-                    : state.storage === null ? 'db'
-                    : !state.identity ? 'identity'
-                    : !state.relays ? 'sync'
-                    : 'relays'
-                  )]
-                }
-              </span>
-            </p>
-            <pre className="mb-4 whitespace-pre-wrap break-words rounded border border-drift-border bg-drift-bg/60 p-3 text-[12px] text-drift-muted">
-              {state.error}
-            </pre>
-
-            {/* Primary CTA: limpar local — most likely to fix persistent errors */}
-            <div className="mb-4 flex flex-col gap-3">
-              <button
-                type="button"
-                onClick={() => void clearLocalAndReload()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-drift-bury bg-drift-bury/15 px-4 py-3 font-sans text-[13px] font-bold uppercase tracking-[2px] text-drift-bury transition-colors hover:bg-drift-bury/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-bury"
-                title="apaga OPFS + IndexedDB + localStorage e recarrega — destrói dados locais"
-              >
-                <span className="text-base">🗑️</span>
-                limpar local + recarregar
-              </button>
-              <p className="text-center text-[12px] leading-relaxed text-drift-muted">
-                Remove o cache local (posts, feed, configurações).
-                <br />
-                Apaga também a sua identidade neste aparelho: só dá para
-                recuperá-la se você a exportou antes.
-              </p>
-            </div>
-
-            {/* Secondary CTA: força atualização (SW unregister + caches
-                clear + reload). Em estado de erro, reload simples
-                geralmente não resolve — SW continua servindo HTML stale
-                que referencia chunks JS antigos (deploy novo Vercel
-                quebrou cache). forceUpdateAndReload mata o SW + caches
-                antes do reload. */}
-            <div className="flex flex-col items-center gap-2 border-t border-drift-border pt-4">
-              <button
-                type="button"
-                onClick={() => void forceUpdateAndReload()}
-                className="rounded border border-drift-accent/60 bg-drift-bg/40 px-4 py-2 font-sans text-[12px] uppercase tracking-[2px] text-drift-accent transition-colors hover:border-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-                title="desregistra service worker + limpa caches + recarrega — resolve deploy stale"
-              >
-                ↻ forçar atualização
-              </button>
-              <p className="text-[12px] text-drift-muted">
-                Desregistra service worker + limpa caches.
-                <br />
-                Útil quando deploy novo quebrou o cache antigo.
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-    </main>
-  )
-}
-
 // ─── Diagnostic panel ───────────────────────────────────────────────
 
 function DiagnosticPanel({ boot }: { boot: BootState }) {
@@ -3242,64 +2773,6 @@ function kindColor(kind: number): string {
 
 // ─── Helpers de UI ──────────────────────────────────────────────────
 
-type CheckState = 'idle' | 'pending' | 'ok' | 'fail' | 'partial'
-
-function Check({
-  label,
-  state,
-  detail,
-  action,
-}: {
-  label: string
-  state: CheckState
-  detail: string
-  /**
-   * User feedback 2026-05-09: "em casos de erro do bootstrap, devemos
-   * apresentar botões de ações para mitigar o erro e retomar". Cada
-   * Check renderiza botão discreto na própria etapa quando state=fail
-   * ou partial — user encontra mitigação no contexto, não precisa
-   * navegar até DiagnosticPanel.
-   */
-  action?: {
-    label: string
-    onClick: () => void
-    title?: string
-  }
-}) {
-  const dot =
-    state === 'pending' ? '◌' : state === 'ok' ? '✓' : state === 'partial' ? '◐' : state === 'fail' ? '✗' : '·'
-  const color =
-    state === 'pending'
-      ? 'text-yellow-400'
-      : state === 'ok'
-      ? 'text-drift-spread'
-      : state === 'partial'
-      ? 'text-yellow-400'
-      : state === 'fail'
-      ? 'text-drift-bury'
-      : 'text-drift-muted'
-  return (
-    <div className="mb-3 rounded border border-drift-border bg-drift-surface p-4">
-      <div className="mb-2 flex items-center gap-3">
-        <span className={`text-base ${color}`}>{dot}</span>
-        <span className="text-[12px] uppercase tracking-[0.2em] text-drift-muted">{label}</span>
-      </div>
-      <pre className="ml-6 whitespace-pre-wrap break-all text-xs text-drift-muted">{detail}</pre>
-      {action && (state === 'fail' || state === 'partial') && (
-        <div className="ml-6 mt-3">
-          <button
-            type="button"
-            onClick={action.onClick}
-            title={action.title}
-            className="rounded border border-drift-accent/60 bg-drift-bg/40 px-3 py-1.5 font-sans text-[10px] uppercase tracking-[2px] text-drift-accent transition-colors hover:border-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-          >
-            {action.label}
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
 
 // `timeAgo` removido em V_pre0 — vive em components/Feed/PostCard.tsx.
 // Outros consumidores (PostViewer, LocalListsSettings) têm cópias
