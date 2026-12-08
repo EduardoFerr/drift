@@ -33,6 +33,8 @@ export interface FanHandlers {
   onShareImage: () => void
   /** Abre ModerationModal (block / mute / report). Só em posts de terceiros. */
   onOpenModeration: () => void
+  /** Abre "Como este post foi ordenado" (de-para v3.1 F18). Opcional. */
+  onOpenOrder?: () => void
 }
 
 export interface BuildFanItemsInput {
@@ -88,6 +90,15 @@ export function buildFanItems(input: BuildFanItemsInput): FanItem[] {
       disabled: pinned === null,
     },
   )
+  if (handlers.onOpenOrder) {
+    items.push({
+      key: 'ordem',
+      icon: '≡',
+      label: 'como foi ordenado',
+      hint: 'a fórmula pública com drift, conversa e idade; sem o valor final',
+      onClick: handlers.onOpenOrder,
+    })
+  }
   if (!isMine) {
     items.push(
       {

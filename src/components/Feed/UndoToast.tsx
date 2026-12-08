@@ -19,7 +19,7 @@ export function UndoToast({ pending, onUndo }: { pending: PendingDeferred | null
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[92px] z-50 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-[168px] z-50 flex justify-center px-4"
     >
       {pending && (
         <div
@@ -46,7 +46,7 @@ export function UndoToast({ pending, onUndo }: { pending: PendingDeferred | null
 /** Pergunta do teclado: "Dar drift? Enter confirma · Esc cancela" (tela 15). */
 export function ShortcutConfirmPopover({ kind }: { kind: 'spread' | 'bury' | null }) {
   return (
-    <div role="status" aria-live="assertive" className="pointer-events-none fixed inset-x-0 bottom-[150px] z-50 flex justify-center px-4">
+    <div role="status" aria-live="assertive" className="pointer-events-none fixed inset-x-0 bottom-[232px] z-50 flex justify-center px-4">
       {kind && (
         <div className="rounded-xl border border-drift-border bg-drift-surface px-4 py-3 text-[14px] text-drift-text shadow-drift-lg" data-testid="shortcut-confirm">
           <span className="font-semibold">{kind === 'spread' ? 'Dar drift?' : 'Dar sink?'}</span>{' '}

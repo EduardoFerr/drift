@@ -33,6 +33,7 @@ import {
 // (que ainda vive inline em PostViewer). Quando ModerationModal sair daqui
 // também, este import pode ir junto.
 import ActionsFan, { FanIcon } from './ActionsFan'
+import { OrderSheet } from './OrderSheet'
 import { useLongPress, LONG_PRESS_MS as MAP_EXPLAINER_LONG_PRESS_MS } from '../../hooks/useLongPress'
 import { useLiquidRipple } from '../../hooks/useLiquidRipple'
 import { MapExplainerCard } from '../Feed/MapExplainerCard'
@@ -198,6 +199,7 @@ export function PostViewer({
   const [pressing, setPressing] = useState(false)
   const [pressOrigin, setPressOrigin] = useState<{ x: number; y: number } | null>(null)
   const [moderationOpen, setModerationOpen] = useState(false)
+  const [orderOpen, setOrderOpen] = useState(false)
   // V_2026-05-29 (user pedido): refração líquida real no toque. O
   // long-press já é o gesto mais significativo do card; reaproveitamos
   // o epicentro pra nascer a onda no dedo. Gate por setting
@@ -697,7 +699,22 @@ export function PostViewer({
                 setModerationOpen(true)
                 setShowActionsMenu(false)
               }}
+              onOpenOrder={() => {
+                setOrderOpen(true)
+                setShowActionsMenu(false)
+              }}
             />
+            {orderOpen && (
+              <OrderSheet
+                terms={{
+                  spreads: post.spreads,
+                  comments: commentCount,
+                  createdAt: post.createdAt,
+                  now: Math.floor(Date.now() / 1000),
+                }}
+                onClose={() => setOrderOpen(false)}
+              />
+            )}
             {/* Track C.4.2 — trigger pra ThreadView (comments). Round
                 CWV-4 a11y 2026-05-09: bumped h-7→h-11 (WCAG 2.5.5 AA
                 tap target 44px). min-w mantém pílula expansível pro

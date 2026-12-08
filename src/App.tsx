@@ -12,7 +12,6 @@ import {
 import { rebuildIdentityHistory, restartSync, useSyncStore } from './lib/sync'
 import { parseDeepLinkSearch, cleanDeepLinkParams } from './lib/deep-link'
 import { createPost, spreadPost, buryPost, PublishFailedError } from './lib/protocol'
-import { OutboxIndicator } from './components/Outbox/OutboxIndicator'
 import { getMyAction, markFeedSeen, refreshFeed, useFeedStore } from './lib/feed'
 import { useFollowsStore } from './lib/follows'
 import {
@@ -39,6 +38,7 @@ import {
 } from './lib/deferred-action'
 import { decideShortcut, isTextField } from './lib/drift-shortcuts'
 import { UndoToast, ShortcutConfirmPopover } from './components/Feed/UndoToast'
+import { StatusBand } from './components/Feed/StatusBand'
 import { useUserWeight } from './hooks/useUserWeight'
 import { useInstallPrompt } from './hooks/useInstallPrompt'
 import { setCompact, useViewModeStore } from './lib/view-mode'
@@ -170,7 +170,6 @@ import {
   MapIcon,
   SlidersIcon,
   UserIcon,
-  WarningIcon,
   KeyIcon,
   UsersIcon,
   ServerIcon,
@@ -183,9 +182,7 @@ import {
   InfoIcon,
   TrashIcon,
   DownloadIcon,
-  OnionIcon,
   ShieldIcon,
-  PinOffIcon,
   LinkIcon,
   ChevronDownIcon,
   PaletteIcon,
@@ -1654,158 +1651,14 @@ function App() {
  * futuras integrações — long-press do logo abre IdentityPanel, etc.
  * Em V8, esses callbacks NÃO são consumidos — apenas tipados.
  */
-/**
- * V10a — StatusIndicators. Restaura os indicadores de status que viviam
- * no Header pré-V8 (📍 location, 🌐/🧅/🛡 network mode, ● events count).
- *
- * Layout compacto inline na linha do logo. Cada ícone é botão clicável:
- *   - 📍 → LocationCard (granularidade GPS)
- *   - 🌐/🧅/🛡 → NetworkModeCard (clearnet/tor/onion-only)
- *   - ● <N> ev → StatusCard (DiagnosticPanel)
- *
- * Estado visual:
- *   - location off (default privacidade) = ícone muted; ativa = âmbar
- *   - network = ícone reflete modo atual; PWA não-Tauri com tor → muted
- *   - events count = atualiza em tempo real do syncStore
- *   - active dot = verde quando subscribe ativo, cinza quando offline
- *
- * Manifesto §28 (privacidade visível) + §15 (anti-censura auditável)
- * exige que user veja o estado real da rede a qualquer momento. Esses
- * indicadores garantem isso sem precisar abrir Settings.
- */
-function StatusIndicators({
-  onOpenStatus,
-  onOpenProfile,
-  onOpenNetworkMode,
-  onOpenLocation,
-}: {
-  onOpenStatus: () => void
-  onOpenProfile: () => void
-  onOpenNetworkMode: () => void
-  onOpenLocation: () => void
-}) {
-  const events = useSyncStore((s) => s.eventsReceived)
-  const active = useSyncStore((s) => s.active)
-  const degradedCount = useBootStore((s) => s.degradedReasons.length)
-  const networkMode = usePrefsStore((s) => s.network_mode)
-  const locationGranularity = usePrefsStore((s) => s.location_granularity)
-
-  // Network icon reflete modo ativo (clearnet/tor/onion-only).
-  // Manifesto §15 — anti-censura auditável (user vê transporte ativo).
-  const NetIcon =
-    networkMode === 'tor'
-      ? OnionIcon
-      : networkMode === 'onion-only'
-      ? ShieldIcon
-      : GlobeIcon
-  const netLabel =
-    networkMode === 'tor'
-      ? 'rede: tor'
-      : networkMode === 'onion-only'
-      ? 'rede: onion-only'
-      : 'rede: clearnet'
-
-  // GPS icon reflete granularidade (off = riscado).
-  // Manifesto §28 — privacidade visível.
-  const gpsOff = locationGranularity === 'off'
-  const GpsIcon = gpsOff ? PinOffIcon : PinIcon
-  const gpsLabel = gpsOff
-    ? 'gps: desativado'
-    : `gps: ${locationGranularity}`
-
-  return (
-    <div className="flex items-center gap-[10px] text-[12px] leading-none">
-      {/* Profile indicator */}
-      <button
-        onClick={onOpenProfile}
-        className="text-drift-muted transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-        title="perfil"
-        aria-label="abrir perfil"
-      >
-        <UserIcon size={14} />
-      </button>
-
-      {/* Network indicator — abre NetworkModeCard. Cor reflete status:
-          clearnet muted, tor/onion-only chartreuse pra destacar
-          transporte protegido. Manifesto §15. */}
-      <button
-        onClick={onOpenNetworkMode}
-        className={`transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 ${
-          networkMode === 'clearnet' ? 'text-drift-muted' : 'text-drift-accent'
-        }`}
-        title={netLabel}
-        aria-label={`${netLabel} — abrir modo de rede`}
-      >
-        <NetIcon size={14} />
-      </button>
-
-      {/* GPS indicator — abre LocationCard. Riscado quando off
-          (default privacidade). Manifesto §28. */}
-      <button
-        onClick={onOpenLocation}
-        className={`transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 ${
-          gpsOff ? 'text-drift-muted' : 'text-drift-accent'
-        }`}
-        title={gpsLabel}
-        aria-label={`${gpsLabel} — abrir granularidade de gps`}
-      >
-        <GpsIcon size={14} />
-      </button>
-
-      {/* Degraded badge — reserva espaço sempre (invisible) pra não
-          causar layout shift quando aparece. Sinal forte de atenção. */}
-      <button
-        onClick={onOpenStatus}
-        className={`text-drift-warning transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 ${
-          degradedCount > 0 ? 'visible' : 'invisible pointer-events-none'
-        }`}
-        title={`Modo degradado — ${degradedCount} feature${degradedCount > 1 ? 's' : ''} indisponível${degradedCount > 1 ? 'is' : ''}`}
-        aria-label="modo degradado"
-        aria-hidden={degradedCount === 0}
-      >
-        <WarningIcon size={14} />
-      </button>
-
-      {/* Posts pendentes de reenvio (issue #5) — só aparece com fila. */}
-      <OutboxIndicator />
-
-      {/* Events counter — abre StatusCard.
-          UX 2026-05-25 (item #2 fricção iniciante): EV é tappable mas
-          affordance visual era fraca (text muted indistinto). Adicionado
-          underline pontilhado on hover/focus + tooltip já existente
-          comunica "N eventos recebidos do Nostr". */}
-      <button
-        onClick={onOpenStatus}
-        className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[1px] text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-        title={`${events} eventos recebidos do Nostr · subscribe ${active ? 'ativo' : 'offline'} · toque pra detalhes`}
-        // WCAG 2.5.3 — aria-label inclui o número visível "ev" pra
-        // bater com o texto que voice control users veem.
-        aria-label={`${events} eventos recebidos — abrir painel de status`}
-      >
-        <span
-          className={active ? 'text-drift-spread' : 'text-drift-muted'}
-          aria-hidden="true"
-        >
-          ●
-        </span>
-        <span className="inline-block w-[52px] underline decoration-dotted decoration-drift-muted/30 underline-offset-2 transition-colors hover:decoration-drift-accent2">{events > 9999 ? '9999+' : events} ev</span>
-      </button>
-    </div>
-  )
-}
-
 function HomeHeader({
   identity,
   userWeight,
   devSeedActive,
-  currentScore,
   locationGranularity,
-  onOpenLocation,
-  onOpenNetworkMode,
   onOpenStatus,
   onOpenIdentity,
   onOpenProfile,
-  onOpenGuide,
   onActiveTabTap,
 }: {
   identity: DriftIdentity | null
@@ -1875,44 +1728,25 @@ function HomeHeader({
           )}
         </div>
         <div className="flex items-center gap-3">
-          <StatusIndicators
-            onOpenStatus={onOpenStatus}
-            onOpenProfile={onOpenProfile}
-            onOpenNetworkMode={onOpenNetworkMode}
-            onOpenLocation={onOpenLocation}
-          />
-          {/* DERIVA — score do post atualmente visível (manifesto §22).
-              UX 2026-05-25 (item #1 fricção iniciante): wrap em <button>
-              clicável que abre GuideCard. Antes era display estático;
-              user iniciante via "deriva 0.810" mudar sem saber o que
-              era. Title tooltip cobre hover desktop; tap mobile abre
-              Guide direto pra "score · weight · threshold · …". */}
+          {/* De-para v3.1: rede, GPS, eventos e DERIVA saíram do topo.
+              Status só aparece como faixa quando algo muda (StatusBand);
+              o painel completo segue em Ajustes. O score final não é
+              mostrado (com ele daria para calcular o sink) — a explicação
+              da ordem fica em "Como este post foi ordenado" no menu. */}
           <button
             type="button"
-            onClick={onOpenGuide}
-            disabled={!onOpenGuide}
-            title="DERIVA é o score do post atual (manifesto §22). Toque pra abrir o guia."
-            aria-label={`deriva ${formatScore(currentScore ?? 0)} — abrir guia`}
-            className="font-mono text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 disabled:cursor-default disabled:hover:text-drift-muted"
+            onClick={onOpenProfile}
+            className="flex h-11 w-11 items-center justify-center text-drift-muted transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+            aria-label="abrir perfil"
           >
-            deriva{' '}
-            <b className="inline-block w-[44px] font-medium text-drift-accent2 underline decoration-dotted decoration-drift-accent2/30 underline-offset-2">
-              {/* B5 fix 2026-05-22: consistência de DERIVA entre tabs.
-                  Antes: tab `global` com post mostrava '0.000' / tab
-                  `seguindo` vazia mostrava '—' — mesma "ausência de
-                  valor" com copy diferente, confundia user. Agora:
-                  sempre '0.000' quando não há post (null) — semântica
-                  "score zero" uniforme. Em-dash reservada pra casos de
-                  boot indefinido (não chega aqui, currentPost?.score
-                  default null → 0 via ??). */}
-              {formatScore(currentScore ?? 0)}
-            </b>
+            <UserIcon size={20} />
           </button>
         </div>
       </div>
       <div className="border-b border-drift-border">
         <FeedTabs {...(onActiveTabTap ? { onActiveTabTap } : {})} />
       </div>
+      <StatusBand onOpenStatus={onOpenStatus} />
       {/* Removido 2026-05-28 (bug #2 excesso de hints no boot): o chip
           "○ = posts novos" era permanente no topo do feed (sem auto-
           dismiss, ocupando espaço). Os dots já têm aria-label nas abas
@@ -1921,15 +1755,6 @@ function HomeHeader({
   )
 }
 
-/**
- * Format do score determinístico (manifesto §22) pra exibição no header.
- * `post.score` é float arbitrário; o mockup mostra "3.241" — formato com
- * separador de milhar PT-BR pra inteiros, 3 decimais pra fracionários.
- */
-function formatScore(score: number): string {
-  if (Math.abs(score) >= 1000) return Math.round(score).toLocaleString('pt-BR')
-  return score.toFixed(3)
-}
 
 // ─── HomeEmpty (V8) ──────────────────────────────────────────────────
 
