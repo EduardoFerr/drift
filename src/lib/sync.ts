@@ -26,6 +26,7 @@ import { activeReadRelays } from './relays'
 import { orchestrator } from './transport/orchestrator'
 import { BOOT_BATCH_SIZE, yieldToMain } from './scheduler'
 import type { Unsubscribe } from './transport'
+import { createProfileFetcher } from './profile-fetch'
 import type { SignedEvent } from '../types/nostr'
 
 const NAMESPACE = 'global'
@@ -178,8 +179,15 @@ async function drainEventQueue(): Promise<void> {
   }
 }
 
+// Kind 0 dos autores vistos (bug de-para: nomes "anon…"). Lotes, sem repetir.
+export const profileFetcher = createProfileFetcher({
+  subscribe: (filter, handlers) => orchestrator.subscribe(filter, handlers),
+  ingest: (e) => enqueueEvent(e),
+})
+
 function enqueueEvent(event: SignedEvent): void {
   eventQueue.push(event)
+  if (event.kind !== 0) profileFetcher.note(event.pubkey)
   // Fire-and-forget: o guard `draining` garante um único loop ativo. Novos
   // pushes durante o drain são consumidos pelo while sem reiniciar o loop.
   void drainEventQueue()
