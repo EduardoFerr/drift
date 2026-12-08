@@ -47,7 +47,6 @@ import type { Post, RenderHint, ReportReason } from '../../types/drift'
 import { dialog } from '../../lib/dialog'
 import { applyContentFilters, invalidateFeed } from '../../lib/feed'
 import { usePrefsStore } from '../../lib/prefs'
-import { toggleSlim, useViewModeStore } from '../../lib/view-mode'
 import { reportPost } from '../../lib/protocol'
 import { ContagionViaContext } from './ContagionViaChip'
 import { pinPost, unpinPost } from '../../lib/cache'
@@ -117,8 +116,19 @@ export interface PostViewerProps {
    * sem isso, user via texto sem caminho de saída.
    */
   onOpenLocationSettings?: () => void
+  /** Toque no botão Drift (agenda com Desfazer — App.tsx). */
   onSpread: () => void
+  /** Toque no botão Sink (agenda com Desfazer — App.tsx). */
   onBury: () => void
+  /**
+   * Ação do usuário neste post (pendente na janela de Desfazer ou já
+   * confirmada). Liga o `aria-pressed` do botão. De-para v3.1 F25–F26.
+   */
+  myAction?: 'spread' | 'bury' | null
+  /** Arrastar ↑ (ou seta ↓): próximo post. Arrastar só navega. */
+  onNextPost?: () => void
+  /** Arrastar ↓ (ou seta ↑): post anterior. */
+  onPrevPost?: () => void
   onClose: () => void
 }
 
@@ -131,6 +141,9 @@ export function PostViewer({
   onOpenLocationSettings,
   onSpread,
   onBury,
+  myAction = null,
+  onNextPost,
+  onPrevPost,
   onClose,
 }: PostViewerProps) {
   const prefs = usePrefsStore()
@@ -195,11 +208,11 @@ export function PostViewer({
   const liquid = useLiquidRipple({ disabled: !prefs.liquid_ripple })
   const pressTimerRef = useRef<number | null>(null)
   const pressStartRef = useRef<{ x: number; y: number } | null>(null)
-  const LONG_PRESS_MS = 2000
-  const LONG_PRESS_SLOP_PX = 20
-  // Acompanha slim mode pra label do progress bar feedback (mostra
-  // "modo slim" quando entrando ou "modo padrão" quando saindo).
-  const isSlim = useViewModeStore((s) => s.slim)
+  // De-para v3.1 F29–F30: segurar 500 ms abre o menu do post (tela 02a).
+  // O gesto de 2 s que alternava o "modo slim" saiu; o modo virou
+  // "Modo compacto" em Ajustes › Aparência. Mexer > 10 px cancela.
+  const LONG_PRESS_MS = 500
+  const LONG_PRESS_SLOP_PX = 10
   function cancelLongPress() {
     if (pressTimerRef.current !== null) {
       window.clearTimeout(pressTimerRef.current)
@@ -251,8 +264,8 @@ export function PostViewer({
       setPressing(false)
       setPressOrigin(null)
       pressStartRef.current = null
-      navigator.vibrate?.(50)
-      toggleSlim()
+      navigator.vibrate?.(20)
+      setShowActionsMenu(true)
     }, LONG_PRESS_MS)
   }
   function handleCardPointerMove(e: React.PointerEvent) {
@@ -595,7 +608,7 @@ export function PostViewer({
 
             Pure CSS (sem framer-motion overhead) — keyframes inline via
             style prop pra animation-duration parametrizada dinamicamente. */}
-        {pressing && pressOrigin && (
+        {pressing && pressOrigin && !reducedMotion && (
           <div
             className="pointer-events-none absolute inset-0 z-[15] overflow-hidden"
             aria-hidden="true"
@@ -608,7 +621,7 @@ export function PostViewer({
                   left: pressOrigin.x,
                   top: pressOrigin.y,
                   animationDuration: `${LONG_PRESS_MS}ms`,
-                  animationDelay: `${i * 0.4}s`,
+                  animationDelay: `${i * 0.1}s`,
                 }}
               />
             ))}
@@ -619,7 +632,7 @@ export function PostViewer({
             modo slim" quando pressing começa; visual user vê só ondas. */}
         {pressing && (
           <span className="sr-only" aria-live="polite">
-            {isSlim ? 'soltando para sair do modo slim' : 'soltando para entrar no modo slim'}
+            segure para abrir o menu do post
           </span>
         )}
         {/* V11 — botões do header (⋮ ações + 💬 comments + 🗺 mapa).
@@ -758,6 +771,49 @@ export function PostViewer({
             {/* Trust Lens inspector chip — bottom-right do card.
                 Aparece só quando lens strength > 0 E post foi tocado. */}
             <LensInspector postId={post.id} authorPub={post.authorPub} />
+            {/* De-para v3.1 F25–F26: Drift (vermelho) e Sink sempre com
+                rótulo, 44 px, aria-pressed. O toque agenda com Desfazer
+                de 5 s (UndoToast); nada é assinado antes disso. */}
+            <div
+              className="absolute inset-x-4 bottom-4 z-30 flex justify-center gap-2"
+              data-no-longpress="true"
+              data-testid="drift-sink-bar"
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onSpread()
+                }}
+                disabled={pendingAction !== null}
+                aria-pressed={myAction === 'spread'}
+                className={`min-h-11 rounded-full px-5 text-[15px] font-semibold shadow-drift-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text disabled:opacity-60 ${
+                  myAction === 'spread'
+                    ? 'bg-drift-text text-drift-bg'
+                    : 'bg-drift-accent text-drift-bg'
+                }`}
+                style={{ touchAction: 'manipulation' }}
+              >
+                {myAction === 'spread' ? 'Drift dado' : 'Drift'}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onBury()
+                }}
+                disabled={pendingAction !== null}
+                aria-pressed={myAction === 'bury'}
+                className={`min-h-11 rounded-full border px-5 text-[15px] font-semibold shadow-drift-md backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text disabled:opacity-60 ${
+                  myAction === 'bury'
+                    ? 'border-drift-text bg-drift-text text-drift-bg'
+                    : 'border-drift-border bg-drift-surface/80 text-drift-text'
+                }`}
+                style={{ touchAction: 'manipulation' }}
+              >
+                {myAction === 'bury' ? 'Sink dado' : 'Sink'}
+              </button>
+            </div>
         </>
         {queue && queue.next && (
           <>
@@ -779,8 +835,10 @@ export function PostViewer({
           </>
         )}
         <SwipeHandler
-          onSpread={pendingAction === null ? onSpread : undefined}
-          onBury={pendingAction === null ? onBury : undefined}
+          // De-para v3.1 F25–F26: arrastar ↑ ↓ só navega entre posts.
+          // Drift e Sink saem só pelos botões com rótulo (abaixo).
+          onUp={onNextPost}
+          onDown={onPrevPost}
           onPrev={total > 1 ? prev : undefined}
           onNext={total > 1 ? next : undefined}
           // V9.13 (user feedback 2026-05-09: "swipe é o que avança, não

@@ -17,6 +17,7 @@ import { getMyAction, markFeedSeen, refreshFeed, useFeedStore } from './lib/feed
 import { useFollowsStore } from './lib/follows'
 import {
   advanceCursor,
+  retreatCursor,
   exitAtEnd,
   initialAnchor,
   resolveCursorIdx,
@@ -30,9 +31,17 @@ import {
   type BootState,
 } from './lib/bootstrap'
 import { getPrefs, usePrefsStore } from './lib/prefs'
+import {
+  createDeferredAction,
+  type DeferredAction,
+  type DeferredKind,
+  type PendingDeferred,
+} from './lib/deferred-action'
+import { decideShortcut, isTextField } from './lib/drift-shortcuts'
+import { UndoToast, ShortcutConfirmPopover } from './components/Feed/UndoToast'
 import { useUserWeight } from './hooks/useUserWeight'
 import { useInstallPrompt } from './hooks/useInstallPrompt'
-import { useViewModeStore } from './lib/view-mode'
+import { setCompact, useViewModeStore } from './lib/view-mode'
 import { PostViewer } from './components/Post/PostViewer'
 // V10.10 — GpsErrorBanner lazy (Lighthouse unused-js audit). Banner só
 // renderiza quando getCurrentLocation falha durante spread/bury. Boot
@@ -530,6 +539,8 @@ function App() {
   // Slim mode (2026-05-17): toggled via long-press 5s no PostViewer.
   // Esconde NavBar bottom + HomeHeader top, card ocupa toda viewport.
   const slimMode = useViewModeStore((s) => s.slim)
+  const compactMode = usePrefsStore((s) => s.compact_mode)
+  useEffect(() => setCompact(compactMode), [compactMode])
   // V-6 (2026-05-29): reduced-motion pro fade do GpsErrorBanner flutuante
   // (WCAG 2.3.3 — suprime slide-y, mantém opacity curta).
   const gpsBannerReducedMotion = useReducedMotion() ?? false
@@ -563,6 +574,23 @@ function App() {
   // Não impede ação oposta — user PODE mudar de opinião; scoring atualizado
   // (src/lib/scoring.ts) só considera a última ação líquida.
   const [myActions, setMyActions] = useState<Record<string, 'spread' | 'bury' | null>>({})
+  // De-para v3.1 F25–F26: Drift e Sink só por botão, com Desfazer de 5 s.
+  // O toque agenda; a assinatura só sai depois da janela (deferred-action).
+  const deferredPostsRef = useRef(new Map<string, Post>())
+  const deferredRunRef = useRef<(kind: DeferredKind, postId: string) => void>(() => {})
+  const [pendingDeferred, setPendingDeferred] = useState<PendingDeferred | null>(null)
+  const deferredRef = useRef<DeferredAction | null>(null)
+  if (!deferredRef.current) {
+    deferredRef.current = createDeferredAction({
+      run: (kind, postId) => deferredRunRef.current(kind, postId),
+      onUndo: (p) => deferredPostsRef.current.delete(p.postId),
+      onChange: setPendingDeferred,
+    })
+  }
+  // F113–F114: D/S abrem "Dar drift? Enter confirma · Esc cancela".
+  const [shortcutConfirm, setShortcutConfirm] = useState<'spread' | 'bury' | null>(null)
+  const keyboardShortcuts = usePrefsStore((s) => s.keyboard_shortcuts)
+  const layerCount = useLayerStack((s) => s.layers.length)
   // GPS capture pode demorar até 8s (timeout de getCurrentLocation). Sem
   // feedback, parece travado. Trackeamos quais postIds estão capturando
   // pra UI mostrar "📍 capturando…" ao lado do ↑/↓ pendente. Set ao invés
@@ -906,6 +934,47 @@ function App() {
       nextHomePost: safeIdx + 1 < posts.length ? posts[safeIdx + 1]! : null,
     }
   }, [currentIdx, posts, atEnd, deepLinkedPost])
+
+  // Atalhos D/S (+ Enter). Re-registra a cada render para ler o estado atual.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const r = decideShortcut(
+        e.key,
+        {
+          enabled: keyboardShortcuts,
+          inTextField: isTextField(e.target),
+          layerOpen: layerCount > 0 || showCreate,
+          confirm: shortcutConfirm,
+        },
+        { ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey },
+      )
+      if (r.type === 'none') return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (r.type === 'ask') setShortcutConfirm(r.kind)
+      else if (r.type === 'cancel') setShortcutConfirm(null)
+      else {
+        setShortcutConfirm(null)
+        if (currentPost && !atEnd) requestDriftAction(r.kind, currentPost)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  })
+
+  // Página escondida: a ação pendente sai (o pedido não se perde).
+  useEffect(() => {
+    const flush = () => deferredRef.current?.flush()
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [])
   // Inicialização lazy — quando posts carrega pela primeira vez E o
   // user ainda não tem post selecionado naquela tab, ancora em posts[0].
   // Ancorar em ID (em vez de deixar `null` permanente) é importante:
@@ -959,6 +1028,21 @@ function App() {
    * renderiza EndOfFeed em vez de travar no último post). User
    * feedback 2026-05-08: travar gera ambiguidade ("acabou? travou?").
    */
+  /** Volta um post (arrastar ↓ / seta ↑). De-para v3.1: arrastar só navega. */
+  function retreatHome() {
+    setExitDir('down')
+    if (deepLinkedPost) {
+      setDeepLinkedPost(null)
+      return
+    }
+    const snapshot = posts
+    const idxAtSwipe = currentIdx
+    setCursorByTab((prev) => ({
+      ...prev,
+      [feedTab]: retreatCursor(prev[feedTab], snapshot, idxAtSwipe),
+    }))
+  }
+
   function advanceHome(dir: 'up' | 'down') {
     setExitDir(dir)
     // V10.9: deep-link overlay tem cursor próprio. Swipe SÓ limpa o
@@ -1214,6 +1298,24 @@ function App() {
     }
   }
 
+  deferredRunRef.current = (kind, postId) => {
+    const p = deferredPostsRef.current.get(postId)
+    deferredPostsRef.current.delete(postId)
+    if (!p) return
+    if (kind === 'spread') void handleSpread(p)
+    else void handleBury(p)
+  }
+
+  /** Toque em Drift/Sink (ou D/S + Enter): agenda com Desfazer de 5 s. */
+  function requestDriftAction(kind: DeferredKind, post: Post) {
+    if (pending[post.id]) return
+    if (myActions[post.id] === kind) return
+    const cur = deferredRef.current!.pending
+    if (cur && cur.postId === post.id && cur.kind === kind) return
+    deferredPostsRef.current.set(post.id, post)
+    deferredRef.current!.schedule(kind, post.id)
+  }
+
   // Render ─────────────────────────────────────────────────────────────
 
   if (boot.step === 'error' && boot.error === 'MULTI_TAB_CONFLICT') {
@@ -1436,14 +1538,15 @@ function App() {
                   onOpenLocationSettings={() => {
                     pushLayer({ id: 'location', component: LocationCard })
                   }}
-                  onSpread={() => {
-                    handleSpread(currentPost)
-                    advanceHome('up')
-                  }}
-                  onBury={() => {
-                    handleBury(currentPost)
-                    advanceHome('down')
-                  }}
+                  myAction={
+                    pendingDeferred?.postId === currentPost.id
+                      ? pendingDeferred.kind
+                      : (myActions[currentPost.id] ?? null)
+                  }
+                  onSpread={() => requestDriftAction('spread', currentPost)}
+                  onBury={() => requestDriftAction('bury', currentPost)}
+                  onNextPost={() => advanceHome('up')}
+                  onPrevPost={() => retreatHome()}
                   onClose={() => {
                     /* home view — não há "fechar" (modal removido em V8) */
                   }}
@@ -1453,6 +1556,8 @@ function App() {
           </>
         ) : null}
       </main>
+      <UndoToast pending={pendingDeferred} onUndo={() => deferredRef.current?.undo()} />
+      <ShortcutConfirmPopover kind={shortcutConfirm} />
 
       {/* V9 — Compose overlay full-page (substitui o modal V7).
           Mockup v0.7: header "novo drift" + CANCELAR, csub dots

@@ -43,3 +43,11 @@ export function toggleSlim(): void {
 export function exitSlim(): void {
   useViewModeStore.setState({ slim: false })
 }
+
+/**
+ * Modo compacto (de-para v3.1 F29–F30): o estado vem da preferência
+ * `compact_mode` em Ajustes › Aparência. App.tsx sincroniza aqui.
+ */
+export function setCompact(on: boolean): void {
+  useViewModeStore.setState({ slim: on })
+}

@@ -150,6 +150,12 @@ function applyRow(target: UserPrefs, key: string, value: string): void {
       // pra user power que aceita custo de storage IPFS.
       target.auto_pin_enabled = value === '1'
       return
+    case 'keyboard_shortcuts':
+      target.keyboard_shortcuts = value === '1'
+      return
+    case 'compact_mode':
+      target.compact_mode = value === '1'
+      return
     case 'liquid_ripple':
       // Refração líquida real no long-press (useLiquidRipple). Default
       // ON; bypass automático via prefers-reduced-motion no hook (não
