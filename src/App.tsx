@@ -90,6 +90,8 @@ const InstallSheet = lazy(() =>
   })),
 )
 import { BootScreen } from './components/Boot/BootScreen'
+import { openOutboxScreen } from './components/Outbox/OutboxScreen'
+import { useOutboxStore } from './lib/outbox'
 import { listenForTabTakeover } from './components/Boot/tab-takeover'
 import { dialog } from './lib/dialog'
 import { pushLayer, popLayer, replaceLayer, useLayerStack } from './lib/layer-stack'
@@ -1200,10 +1202,10 @@ function App() {
           const { enqueue } = await import('./lib/outbox')
           await enqueue(err.event, err.message)
           setShowCreate(false)
-          await dialog.alert(
-            'Nenhum relay aceitou o post agora. Ele ficou na fila de reenvio (↻ no topo) e será publicado automaticamente quando a conexão voltar.',
-            { title: 'post pendente' },
-          )
+          // v3.1 leva 4: a faixa e a tela Fila mostram o item; um aviso curto basta.
+          await dialog.alert('O post ficou na fila de reenvio e sai sozinho quando a conexão voltar.', {
+            title: 'Post na fila',
+          })
           return
         } catch (queueErr) {
           // Fila indisponível: cai no caminho antigo (aviso + texto no compose).
@@ -1400,7 +1402,11 @@ function App() {
         locationGranularity={locationGranularity}
         onOpenLocation={() => pushLayer({ id: 'location', component: LocationCard })}
         onOpenNetworkMode={() => pushLayer({ id: 'network', component: NetworkModeCard })}
-        onOpenStatus={() => pushLayer({ id: 'status', component: StatusCardLayer })}
+        onOpenStatus={() => {
+          // v3.1 leva 4: com itens na fila, o "Ver" da faixa abre a Fila.
+          if (useOutboxStore.getState().items.length > 0) openOutboxScreen()
+          else pushLayer({ id: 'status', component: StatusCardLayer })
+        }}
         onOpenIdentity={() => {
           if (!boot.identity) return
           pushLayer({
