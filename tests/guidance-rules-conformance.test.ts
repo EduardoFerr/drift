@@ -93,8 +93,14 @@ describe('OnboardingOverlay.tsx — consumer puro de ONBOARDING_RULES', () => {
     expect(stripped).not.toMatch(/interface\s+Step\s*\{/)
   })
 
-  it('renderiza currentRule.body(ruleContext) — não duplicar inline JSX', () => {
-    expect(PANEL).toMatch(/currentRule\?\.body\s*\(\s*ruleContext\s*\)/)
+  // v3.1 (leva 3, design 11a–d): o texto de cada tela vem do design, não
+  // de `rule.body`. A ordem e o filtro continuam vindo das regras: a tela
+  // é escolhida por `currentRule.id` (switch), nunca por lista própria.
+  it('escolhe a tela por currentRule.id (regras continuam a fonte da ordem)', () => {
+    expect(PANEL).toMatch(/switch\s*\(\s*currentRule\.id\s*\)/)
+    for (const id of ['welcome', 'swipes', 'identity', 'location']) {
+      expect(PANEL).toMatch(new RegExp(`case '${id}'`))
+    }
   })
 
   it('itera applicableRules.map pra progress bar (PR2: filtered por capabilities)', () => {

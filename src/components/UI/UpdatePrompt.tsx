@@ -14,7 +14,7 @@
  *
  * UX guidelines:
  *   - Banner só aparece quando `needRefresh === true` (SW novo waiting)
- *   - Botão "Atualizar agora" → `updateServiceWorker(true)` (skipWaiting
+ *   - Botão "Atualizar" → `updateServiceWorker(true)` (skipWaiting
  *     + reload)
  *   - Botão "Mais tarde" → `setNeedRefresh(false)` (some até próximo
  *     reload onde o SW novo ainda estará waiting). Não persistimos
@@ -22,13 +22,16 @@
  *   - Se browser não suporta SW (Tauri WebView dev sem certain flags,
  *     iframes restritos): hook fica silencioso, banner nunca aparece.
  *     Sem ruído no console.
+ *
+ * v3.1 (design 14e): cartão acima da barra de navegação, mesmo lugar e
+ * desenho do cartão de sugestões (17b). Enquanto está na tela, as
+ * sugestões se recolhem (um cartão por vez — Suggest/suggest-store.ts).
  */
 
-// `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
-import { m, AnimatePresence } from 'framer-motion'
 import { useEffect, useRef } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { DriftButton } from './DriftButton'
+import { UpdateCard } from '../Suggest/UpdateCard'
+import { setUpdateVisible } from '../Suggest/suggest-store'
 
 // Lily memory-leak audit 2026-05-15: timer global, idempotente. Guarda
 // fora do componente porque `onRegisteredSW` pode ser chamado mais de uma
@@ -90,53 +93,12 @@ export function UpdatePrompt() {
     }
   }, [])
 
-  // V5 polish: toast slide-up bottom com border-left accent + paleta v0.7
-  // (drift-surface/border/accent), font-sans, AnimatePresence pra entrada/saída
-  // suave em vez de pop in/out direto.
-  return (
-    <AnimatePresence>
-      {needRefresh && (
-        <m.div
-          role="status"
-          aria-live="polite"
-          initial={{ y: 80, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 80, opacity: 0 }}
-          transition={{ duration: 0.25, ease: 'easeOut' }}
-          className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-md rounded-2xl border border-drift-border/40 border-l-[3px] border-l-drift-accent bg-drift-surface/95 px-4 py-3.5 shadow-lg backdrop-blur"
-        >
-          <div className="flex items-start gap-3">
-            <div className="flex-1 font-sans">
-              <p className="text-[12px] font-medium text-drift-text">
-                Nova versão do Drift disponível
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-drift-muted/50">
-                Atualização propaga fixes de segurança e features. Você decide
-                quando aplicar — manifesto §17 (sem update silencioso).
-              </p>
-            </div>
-          </div>
-          <div className="mt-3 flex gap-2">
-            <DriftButton
-              variant="primary"
-              size="lg"
-              onClick={() => {
-                void updateServiceWorker(true)
-              }}
-              className="flex-1"
-            >
-              Atualizar agora
-            </DriftButton>
-            <DriftButton
-              variant="cancel"
-              size="lg"
-              onClick={() => setNeedRefresh(false)}
-            >
-              Mais tarde
-            </DriftButton>
-          </div>
-        </m.div>
-      )}
-    </AnimatePresence>
-  )
+  // Avisa o espaço de sugestões (um cartão por vez).
+  useEffect(() => {
+    setUpdateVisible(needRefresh)
+    return () => setUpdateVisible(false)
+  }, [needRefresh])
+
+  return <UpdateCard visible={needRefresh} onUpdate={() => void updateServiceWorker(true)} onLater={() => setNeedRefresh(false)} />
 }
+

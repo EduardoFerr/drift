@@ -44,43 +44,27 @@ describe('AppErrorBoundary custom modal — B-UX-3 P0 threat fix', () => {
     if (describedBy) expect(src).toMatch(new RegExp(`id=["']${describedBy[1]}["']`))
   })
 
-  it('contém as 3 frases-warning do manifesto §3', () => {
-    expect(src).toMatch(/apaga sua identidade Drift local/i)
-    expect(src).toMatch(/você perde a conta/i)
-    expect(src).toMatch(/Manifesto §3.*dispositivo descartável.*identidade não/i)
+  // v3.1 (design 14f, leva 3): as frases e a hierarquia visual do modal
+  // antigo foram trocadas pelo texto do design. O aviso de §3 continua:
+  // apagar remove a chave e a conta se perde sem backup. O comportamento
+  // (passo 1 exige marcar a caixa; Cancelar é o caminho seguro) é provado
+  // por render em tests/v31-leva-3-erro.test.ts.
+  it('avisa (manifesto §3) que apagar remove a chave e perde a conta', () => {
+    expect(src).toMatch(/Apagar tudo remove também a chave deste aparelho/)
+    expect(src).toMatch(/você perde esta conta para sempre/i)
+    expect(src).toMatch(/Apagar tudo, inclusive a chave/)
   })
 
-  it('backdrop opaco — bg-drift-bg sem /opacity suffix', () => {
-    // Match modal container line(s) — devem usar bg-drift-bg puro
-    // (não bg-drift-bg/N nem bg-black/M)
-    const modalBackdrop = src.match(/fixed inset-0[^"`]*bg-drift-bg(?!\/)/)
-    expect(
-      modalBackdrop,
-      'backdrop precisa ser bg-drift-bg opaco (sem /opacity)',
-    ).not.toBeNull()
+  it('o fundo do 14f não tem ação de toque (só Cancelar fecha)', () => {
+    const backdrop = src.match(/<div className="fixed inset-0[^"]*"(\s+onClick)?/)
+    expect(backdrop).not.toBeNull()
+    expect(backdrop?.[1]).toBeUndefined()
   })
 
-  it('botão "voltar (não apagar)" é CTA primário (border-drift-accent)', () => {
-    // Captura bloco do botão "voltar" e checa border-drift-accent
-    const voltarBtn = src.match(
-      /onClick=\{this\.closeWipeModal\}[^>]*className=["']([^"']+)["']/,
-    )
-    expect(voltarBtn).not.toBeNull()
-    if (voltarBtn) {
-      expect(voltarBtn[1]).toMatch(/border-drift-accent\b/)
-    }
-  })
-
-  it('botão "apagar tudo mesmo assim" é secundário (border-drift-border)', () => {
-    const apagarBtn = src.match(
-      /onClick=\{this\.proceedToFinal\}[^>]*className=["']([^"']+)["']/,
-    )
-    expect(apagarBtn).not.toBeNull()
-    if (apagarBtn) {
-      // Secundário: NÃO usa border-drift-accent puro como border principal
-      expect(apagarBtn[1]).toMatch(/border-drift-border\b/)
-      expect(apagarBtn[1]).not.toMatch(/\bborder-drift-accent\b/)
-    }
+  it('Cancelar fecha sem apagar; Continuar exige "Guardei minha chave"', () => {
+    expect(src).toMatch(/onCancel=\{this\.closeWipe\}/)
+    expect(src).toMatch(/onClick=\{onContinue\}\s+disabled=\{!savedKey\}/)
+    expect(src).toMatch(/Guardei minha chave em outro lugar/)
   })
 
   it('NÃO importa Zustand / Framer Motion / dialog-host (standalone pre-provider)', () => {
