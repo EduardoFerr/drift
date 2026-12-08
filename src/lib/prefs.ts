@@ -18,6 +18,7 @@
 
 import { create } from 'zustand'
 import { db } from './db'
+import { migrateThemeId } from './theme'
 import {
   DEFAULT_USER_PREFS,
   type UserPrefs,
@@ -98,8 +99,10 @@ function applyRow(target: UserPrefs, key: string, value: string): void {
       // 3 paletas com identidade editorial (2026-05-17). Valor inválido
       // → mantém default. Aplicação visual ocorre em `lib/theme.ts:applyTheme`
       // disparado pelo subscriber no boot + setPref.
-      if (value === 'cinder' || value === 'rosenholz' || value === 'velatura') {
-        target.theme_id = value
+      // v3.1: Sistema/Claro/Escuro; Cinder/Rosenholz/Velatura migram.
+      {
+        const migrated = migrateThemeId(value)
+        if (migrated) target.theme_id = migrated
       }
       return
     case 'discover_nudge_dismissed':

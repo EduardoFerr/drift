@@ -637,7 +637,7 @@ export interface UserPrefs {
  * `types/drift` → `lib/theme` → `types/drift`. THEME_IDS canônico
  * em `lib/theme.ts`; este type é só pra schema do UserPrefs.
  */
-export type ThemeIdPref = 'cinder' | 'rosenholz' | 'velatura'
+export type ThemeIdPref = 'sistema' | 'claro' | 'escuro'
 
 /** Modo de renderização do `<ThreadView>` — list (default) ou cards (opt-in). */
 
@@ -666,7 +666,7 @@ export const DEFAULT_USER_PREFS: UserPrefs = {
   thread_coach_seen: false,
   use_ipfs: false,
   p2p_auto_follows: false,
-  theme_id: 'cinder',
+  theme_id: 'sistema',
   discover_nudge_dismissed: false,
   lens_nudge_dismissed: false,
   multi_id_correlation_notice_dismissed: false,
