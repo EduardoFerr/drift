@@ -630,6 +630,16 @@ export interface UserPrefs {
    * Owner: `hooks/useLiquidRipple.tsx`. Manifesto §28: local-only.
    */
   liquid_ripple: boolean
+  /**
+   * Atalhos de teclado do feed (D/S com Enter, ↑ ↓). Desligáveis
+   * (WCAG 2.1.4). De-para v3.1 F113–F114. Local-only.
+   */
+  keyboard_shortcuts: boolean
+  /**
+   * Modo compacto: esconde topo e barra de navegação no feed. Substitui o
+   * "modo slim" do gesto de segurar 2 s (de-para v3.1 F29–F30). Local-only.
+   */
+  compact_mode: boolean
 }
 
 /**
@@ -637,7 +647,7 @@ export interface UserPrefs {
  * `types/drift` → `lib/theme` → `types/drift`. THEME_IDS canônico
  * em `lib/theme.ts`; este type é só pra schema do UserPrefs.
  */
-export type ThemeIdPref = 'cinder' | 'rosenholz' | 'velatura'
+export type ThemeIdPref = 'sistema' | 'claro' | 'escuro'
 
 /** Modo de renderização do `<ThreadView>` — list (default) ou cards (opt-in). */
 
@@ -666,7 +676,7 @@ export const DEFAULT_USER_PREFS: UserPrefs = {
   thread_coach_seen: false,
   use_ipfs: false,
   p2p_auto_follows: false,
-  theme_id: 'cinder',
+  theme_id: 'sistema',
   discover_nudge_dismissed: false,
   lens_nudge_dismissed: false,
   multi_id_correlation_notice_dismissed: false,
@@ -682,6 +692,8 @@ export const DEFAULT_USER_PREFS: UserPrefs = {
   menu_detail_show_action_labels: true,
   auto_pin_enabled: false,
   liquid_ripple: true,
+  keyboard_shortcuts: true,
+  compact_mode: false,
 }
 
 // ─── Trust Lens (Phase 1 — manifesto §24 view-layer carve-out) ────

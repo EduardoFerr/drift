@@ -92,7 +92,7 @@ const ALL_REQUIRED = [
   ...REQUIRED_MOTION_TOKENS,
 ]
 
-const THEMES = ['cinder', 'rosenholz', 'velatura'] as const
+const THEMES = ['cinder', 'rosenholz', 'velatura', 'claro', 'escuro'] as const
 
 /** Extrai bloco de um tema do themes.css. */
 function extractThemeBlock(themeName: string): string {

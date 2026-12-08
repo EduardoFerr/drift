@@ -530,7 +530,9 @@ export function SwipeHandler({
     springBack()
   }
 
-  // Suporte a teclado — acessibilidade básica.
+  // Suporte a teclado — acessibilidade básica. Só setas: atalhos de uma
+  // letra (k/j/h/l) saíram — D/S com Enter ficam em App.tsx (WCAG 2.1.4,
+  // de-para v3.1 F113–F114).
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
       // Não interferir em inputs.
@@ -542,8 +544,6 @@ export function SwipeHandler({
       }
       switch (e.key) {
         case 'ArrowUp':
-        case 'k':
-        case 'K':
           if (!disableVertical && fireUp) {
             e.preventDefault()
             if (onSpread) showHint('spread')
@@ -551,8 +551,6 @@ export function SwipeHandler({
           }
           break
         case 'ArrowDown':
-        case 'j':
-        case 'J':
           if (!disableVertical && fireDown) {
             e.preventDefault()
             if (onBury) showHint('bury')
@@ -560,8 +558,6 @@ export function SwipeHandler({
           }
           break
         case 'ArrowLeft':
-        case 'h':
-        case 'H':
           if (!disableHorizontal && onPrev) {
             e.preventDefault()
             showHint('prev')
@@ -569,8 +565,6 @@ export function SwipeHandler({
           }
           break
         case 'ArrowRight':
-        case 'l':
-        case 'L':
           if (!disableHorizontal && onNext) {
             e.preventDefault()
             showHint('next')

@@ -115,6 +115,21 @@ export function setCursorByIndex(
 }
 
 /**
+ * Volta um post (de-para v3.1: arrastar ↓ só navega). No primeiro post
+ * fica onde está; em `atEnd` volta para o último visto.
+ */
+export function retreatCursor(
+  cursor: FeedCursor,
+  posts: readonly CursorPost[],
+  currentIdx: number,
+): FeedCursor {
+  if (posts.length === 0) return cursor
+  if (cursor.atEnd) return { postId: cursor.postId, atEnd: false }
+  const prevIdx = Math.max(0, currentIdx - 1)
+  return { postId: posts[prevIdx]!.id, atEnd: false }
+}
+
+/**
  * Sai do estado `atEnd` mantendo o `postId` (volta pro último visto).
  * Usado por EndOfFeed.onBack.
  */

@@ -16,30 +16,37 @@ import { readFileSync } from 'node:fs'
 const POST_VIEWER = readFileSync('src/components/Post/PostViewer.tsx', 'utf8')
 const ACTIONS_FAN = readFileSync('src/lib/actions-fan.ts', 'utf8')
 
-describe('Long-press 5s no PostViewer — semantics nova (slim toggle)', () => {
-  it('handler do setTimeout LONG_PRESS_MS chama toggleSlim, NÃO setModerationOpen', () => {
-    // Strip comments
-    const stripped = POST_VIEWER
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '')
-    // Capture o bloco setTimeout LONG_PRESS_MS — heurística: bloco
-    // entre `pressTimerRef.current = window.setTimeout` e o `, LONG_PRESS_MS)`.
-    const m = stripped.match(
-      /pressTimerRef\.current\s*=\s*window\.setTimeout\(([^]*?),\s*LONG_PRESS_MS\)/,
-    )
+describe('Segurar o post — de-para v3.1 F29–F30', () => {
+  const stripped = POST_VIEWER.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  const m = stripped.match(/pressTimerRef\.current\s*=\s*window\.setTimeout\(([^]*?),\s*LONG_PRESS_MS\)/)
+
+  it('prova: segurar 500 ms abre o menu do post', () => {
+    expect(stripped).toMatch(/const LONG_PRESS_MS = 500\b/)
     expect(m, 'bloco setTimeout LONG_PRESS_MS não encontrado').not.toBeNull()
-    const block = m![1]
-    // Deve chamar toggleSlim
-    expect(block, 'long-press 5s deve chamar toggleSlim()').toMatch(/toggleSlim\(\)/)
-    // NÃO deve chamar setModerationOpen (regressão da semantics antiga)
-    expect(block, 'long-press 5s NÃO deve abrir moderação (use ActionsFan item moderar)').not.toMatch(
-      /setModerationOpen\s*\(\s*true\s*\)/,
-    )
+    expect(m![1]).toMatch(/setShowActionsMenu\(true\)/)
   })
 
-  it('useViewModeStore importado em PostViewer', () => {
-    expect(POST_VIEWER).toMatch(/from\s+['"]\.\.\/\.\.\/lib\/view-mode['"]/)
-    expect(POST_VIEWER).toMatch(/toggleSlim/)
+  it('contraprova: o gesto não alterna mais o modo slim nem abre moderação', () => {
+    expect(m![1]).not.toMatch(/toggleSlim/)
+    expect(m![1]).not.toMatch(/setModerationOpen\s*\(\s*true\s*\)/)
+    expect(POST_VIEWER).not.toMatch(/toggleSlim/)
+  })
+
+  it('contraprova: mexer mais de 10 px cancela', () => {
+    expect(stripped).toMatch(/const LONG_PRESS_SLOP_PX = 10\b/)
+    expect(stripped).toMatch(/Math\.hypot\(dx, dy\) > LONG_PRESS_SLOP_PX\) cancelLongPress\(\)/)
+  })
+
+  it('contraprova: com reduced-motion não há ondas no toque', () => {
+    expect(stripped).toMatch(/pressing && pressOrigin && !reducedMotion &&/)
+  })
+
+  it('prova: Modo compacto vem da preferência compact_mode', () => {
+    const APP = readFileSync('src/App.tsx', 'utf8')
+    expect(APP).toMatch(/usePrefsStore\(\(s\) => s\.compact_mode\)/)
+    expect(APP).toMatch(/setCompact\(compactMode\)/)
+    const CARD = readFileSync('src/components/Settings/AppearanceCard.tsx', 'utf8')
+    expect(CARD).toMatch(/Modo compacto/)
   })
 })
 
@@ -55,7 +62,7 @@ describe('ActionsFan — item moderar shipped', () => {
 })
 
 describe('useViewModeStore — exports esperados', () => {
-  it('view-mode.ts exporta toggleSlim + exitSlim + useViewModeStore', () => {
+  it('view-mode.ts exporta toggleSlim + exitSlim + setCompact + useViewModeStore', () => {
     const src = readFileSync('src/lib/view-mode.ts', 'utf8')
     expect(src).toMatch(/export\s+(?:const|function)\s+useViewModeStore/)
     expect(src).toMatch(/export\s+function\s+toggleSlim/)

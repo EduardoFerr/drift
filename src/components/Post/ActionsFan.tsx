@@ -73,6 +73,7 @@ import {
   CheckIcon,
   ShareIcon,
   ImageIcon,
+  ListIcon,
 } from '../UI/Icons'
 import { m, AnimatePresence } from 'framer-motion'
 import { buildFanItems, type FanItem } from '../../lib/actions-fan'
@@ -120,6 +121,8 @@ export function FanIcon({
     case '🖼':
     case '🖼️':
       return <ImageIcon size={size} strokeWidth={sw} />
+    case '≡':
+      return <ListIcon size={size} strokeWidth={sw} />
     default:
       return <span aria-hidden="true">{icon}</span>
   }
@@ -138,6 +141,7 @@ export interface ActionsFanProps {
   onSharePost: () => void
   onShareImage: () => void
   onOpenModeration: () => void
+  onOpenOrder?: () => void
 }
 
 export default function ActionsFan({
@@ -152,6 +156,7 @@ export default function ActionsFan({
   onSharePost,
   onShareImage,
   onOpenModeration,
+  onOpenOrder,
 }: ActionsFanProps) {
   const items: FanItem[] = buildFanItems({
     isMine,
@@ -165,6 +170,7 @@ export default function ActionsFan({
       onSharePost,
       onShareImage,
       onOpenModeration,
+      ...(onOpenOrder ? { onOpenOrder } : {}),
     },
   })
   // Phase 6.1 (2026-05-20): labels textuais à esquerda dos ícones

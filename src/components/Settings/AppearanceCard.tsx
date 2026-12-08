@@ -17,7 +17,7 @@
  */
 
 import { setPref, usePrefsStore } from '../../lib/prefs'
-import { applyTheme, THEME_IDS, THEME_META, type ThemeId } from '../../lib/theme'
+import { applyTheme, resolveTheme, THEME_IDS, THEME_META, type ThemeId } from '../../lib/theme'
 import { FullPageCard } from '../UI/FullPageCard'
 import { SectionHeader } from '../UI/SectionHeader'
 
@@ -28,6 +28,8 @@ interface CardProps {
 export function AppearanceCard({ onClose }: CardProps) {
   const current = usePrefsStore((s) => s.theme_id)
   const liquidRipple = usePrefsStore((s) => s.liquid_ripple)
+  const compactMode = usePrefsStore((s) => s.compact_mode)
+  const keyboardShortcuts = usePrefsStore((s) => s.keyboard_shortcuts)
 
   function handleSelect(id: ThemeId) {
     if (id === current) return
@@ -129,8 +131,47 @@ export function AppearanceCard({ onClose }: CardProps) {
             </div>
           </button>
         </div>
+
+        {/* De-para v3.1 F29–F30 e F113–F114. */}
+        <div className="pt-2">
+          <SectionHeader title="tela e teclado" />
+          <SwitchRow
+            label="Modo compacto"
+            hint="Esconde o topo e a barra de baixo no feed. Antes era o gesto de segurar o post."
+            on={compactMode}
+            onToggle={() => void setPref('compact_mode', !compactMode)}
+          />
+          <SwitchRow
+            label="Atalhos de teclado"
+            hint="D dá drift e S dá sink, sempre com Enter para confirmar. Setas navegam."
+            on={keyboardShortcuts}
+            onToggle={() => void setPref('keyboard_shortcuts', !keyboardShortcuts)}
+          />
+        </div>
       </div>
     </FullPageCard>
+  )
+}
+
+function SwitchRow({ label, hint, on, onToggle }: { label: string; hint: string; on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      onClick={onToggle}
+      role="switch"
+      aria-checked={on}
+      className="mt-1 flex min-h-11 w-full items-start justify-between gap-3.5 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 text-left transition-colors hover:border-drift-accent2/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="text-[15px] text-drift-text">{label}</div>
+        <div className="mt-0.5 text-[13px] leading-relaxed text-drift-muted">{hint}</div>
+      </div>
+      <div
+        className={`mt-1 flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${on ? 'bg-drift-accent/25' : 'bg-drift-border/60'}`}
+        aria-hidden="true"
+      >
+        <div className={`h-5 w-5 rounded-full shadow-sm transition-transform ${on ? 'translate-x-5 bg-drift-accent' : 'translate-x-0.5 bg-drift-muted'}`} />
+      </div>
+    </button>
   )
 }
 
@@ -146,7 +187,7 @@ export function AppearanceCard({ onClose }: CardProps) {
 function ThemePreview({ themeId }: { themeId: ThemeId }) {
   return (
     <div
-      data-theme={themeId}
+      data-theme={resolveTheme(themeId)}
       className="flex h-12 w-full overflow-hidden"
       aria-hidden="true"
     >

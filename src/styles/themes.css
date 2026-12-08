@@ -385,3 +385,240 @@
   --text-on-image-meta-shadow:
     0 1px 1px rgba(243, 238, 230, 1);
 }
+
+/* ============================================================
+ * CLARO e ESCURO — sistema de identidade Contágio v3.1 (2026-12).
+ * Substituem Cinder/Rosenholz/Velatura; os blocos antigos ficam só
+ * para a migração (lib/theme.ts: cinder/rosenholz → escuro, velatura → claro).
+ * Base e elevação v3.1; gradientes, sombras e gestos herdados do tema
+ * de mesma luminância.
+ * ============================================================ */
+[data-theme='claro'] {
+  /* Base — HIMYM R1 rebalance 2026-05-17:
+   *   accent: café #6e4e3f → rosé-warm Morandi #a87870 (Robin nudge —
+   *     café era "carimbo agressivo"; Morandi usa rosé pálido, não marrom).
+   *   accent2: oliva #5a5040 → verde-oliva mais distinto #7a8055 (Marshall
+   *     nudge — colidia com muted no valor tonal).
+   *   bury: tijolo #9a4434 → terracotta dessaturado #b8685a (Barney —
+   *     tijolo "gritava ferida" em papel claro).
+   */
+  --drift-bg: #f5f4f0;
+  --drift-surface: #ffffff;
+  --drift-border: #858279;
+  --drift-accent: #c9281a;
+  --drift-accent2: #5f6570;
+  --drift-text: #0e0e0e;
+  --drift-muted: #5e5e5a;
+  --drift-body: #3a3935;
+  --drift-spread: #c9281a;
+  --drift-bury: #5f6570;
+  --drift-warning: #9a5b00;
+  --drift-danger: #a3201a;
+
+  /* Elevation — inverte: surface sobe em luminance */
+  --drift-surface-1: #f7f6f3;
+  --drift-surface-2: #faf9f7;
+  --drift-surface-3: #fcfcfa;
+  --drift-surface-4: #ffffff;
+
+  /* Gradientes */
+  --gradient-canvas: linear-gradient(
+    in oklab,
+    180deg,
+    oklch(0.939 0.016 75) 0%,
+    oklch(0.948 0.014 70) 50%,
+    oklch(0.957 0.012 65) 100%
+  );
+  --gradient-accent-soft: radial-gradient(
+    circle at 50% 50%,
+    oklch(0.58 0.050 30 / 0.14) 0%,
+    oklch(0.58 0.050 30 / 0.06) 45%,
+    oklch(0.58 0.050 30 / 0) 80%
+  );
+  --gradient-edge: linear-gradient(
+    180deg,
+    oklch(0.939 0.016 75 / 1) 0%,
+    oklch(0.939 0.016 75 / 0) 100%
+  );
+  --gradient-signature: linear-gradient(
+    in oklab,
+    135deg,
+    oklch(0.957 0.014 75) 0%,
+    oklch(0.85 0.030 80) 50%,
+    oklch(0.62 0.040 60) 100%
+  );
+  --gradient-hairline: linear-gradient(
+    90deg,
+    oklch(0.58 0.025 70 / 0) 0%,
+    oklch(0.58 0.025 70 / 0.45) 50%,
+    oklch(0.58 0.025 70 / 0) 100%
+  );
+
+  /* Shadows — warm tint (hsl 30), não preto frio */
+  --shadow-sm: 0 1px 2px 0 hsl(30 30% 25% / 0.06),
+    0 1px 1px 0 hsl(30 25% 20% / 0.04);
+  --shadow-md: 0 4px 12px -2px hsl(30 35% 22% / 0.10),
+    0 2px 6px -1px hsl(30 30% 25% / 0.07),
+    0 0 0 1px hsl(35 20% 55% / 0.08);
+  --shadow-lg: 0 20px 48px -12px hsl(30 40% 20% / 0.15),
+    0 10px 24px -6px hsl(30 35% 22% / 0.10),
+    0 0 0 1px hsl(35 20% 55% / 0.12);
+  --shadow-glow: 0 0 0 1.5px oklch(0.58 0.050 30 / 0.55),
+    0 0 10px 2px oklch(0.58 0.050 30 / 0.20),
+    0 0 28px 8px oklch(0.58 0.050 30 / 0.10);
+
+  /* Gesture tokens */
+  --hover-overlay: oklch(0.58 0.050 30 / 0.06);
+  --active-press: oklch(0.15 0.020 70 / 0.08);
+  --focus-ring: oklch(0.58 0.060 30 / 0.95);
+  --drag-shadow: 0 14px 36px -10px oklch(0.58 0.050 30 / 0.18),
+    0 6px 16px -4px hsl(30 35% 22% / 0.12);
+  --selected-bg: oklch(0.58 0.050 30 / 0.08);
+  --divider-soft: oklch(0.58 0.025 70 / 0.45);
+  --highlight-flash: oklch(0.58 0.050 30 / 0.12);
+  --scrim-modal: oklch(0.15 0.025 65 / 0.32);
+
+  /* Motion — sentimento Velatura: tato físico, papel afundando */
+  --ease-signature: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Card overlay — INVERTIDO pra light theme: papel claro semi-opaco
+     sobre imagem, faz texto escuro contrastar. (bg rgb 243, 238, 230).
+     User feedback 2026-05-17 (round 2): só perto da borda inferior em
+     degradê leve — não cobrir meio nem topo. */
+  --card-overlay-gradient: linear-gradient(
+    to top,
+    rgba(243, 238, 230, 0.70) 0%,
+    rgba(243, 238, 230, 0.25) 22%,
+    transparent 38%
+  );
+
+  /* Text-on-image shadows — VELATURA INVERTIDA: glyphs ESCUROS sobre
+     imagem clara → halo CLARO (papel rgb 243, 238, 230) atrás do glyph
+     escuro cria efeito "letra recortada sobre papel" (editorial). Halo
+     escuro aqui pioraria (escuro sobre escuro = mancha).
+
+     User feedback 2026-05-18 (round 3 — light theme tuning): halo
+     blur amplo (8px/4px) dispersava demais, virava nuvem ao redor do
+     texto em vez de recortar. Apertado pra blur 1-2px com alpha=1 =
+     paint-stroke tight (efeito 'recorte sobre papel' nítido, sem
+     dispersão). Mesma fórmula em offset (1-2px) + halo (1-2px) cria
+     outline crisp. */
+  --text-on-image-title-shadow:
+    0 1px 2px rgba(243, 238, 230, 1),
+    0 0 2px rgba(243, 238, 230, 1);
+  --text-on-image-body-shadow:
+    0 1px 1.5px rgba(243, 238, 230, 1),
+    0 0 1.5px rgba(243, 238, 230, 1);
+  --text-on-image-meta-shadow:
+    0 1px 1px rgba(243, 238, 230, 1);
+}
+[data-theme='escuro'] {
+  /* Base — HIMYM R1 adjustments 2026-05-17:
+   *   accent: dessaturado #d96452 → #c4604f (Soulages outrenoir restraint)
+   *   accent2: sienna rebaixado #d4a27f → #8a6f5a (quase-muted, Barney nudge)
+   *   muted: subido #9a9aad → #a8a8bb (fecha gap pra meta info, Marshall)
+   *   bury: dessaturado 15% #c97c7c → #b87474 (cross-tema)
+   */
+  --drift-bg: #131312;
+  --drift-surface: #1c1c1b;
+  --drift-border: #6a6863;
+  --drift-accent: #ff6a55;
+  --drift-accent2: #8a8f98;
+  --drift-text: #f5f4f0;
+  --drift-muted: #9a988f;
+  --drift-body: #cfcdc6;
+  --drift-spread: #ff6a55;
+  --drift-bury: #8a8f98;
+  --drift-warning: #e8a33d;
+  --drift-danger: #ff7a66;
+
+  /* Elevation — luminance steps ~0.04 OKLCH */
+  --drift-surface-1: #1c1c1b;
+  --drift-surface-2: #232322;
+  --drift-surface-3: #2a2a28;
+  --drift-surface-4: #31312e;
+
+  /* Gradientes — OKLCH interpolation pra evitar zona cinza morta */
+  --gradient-canvas: linear-gradient(
+    in oklab,
+    180deg,
+    oklch(0.143 0.005 285) 0%,
+    oklch(0.180 0.008 280) 60%,
+    oklch(0.218 0.010 280) 100%
+  );
+  --gradient-accent-soft: radial-gradient(
+    circle at 50% 50%,
+    oklch(0.66 0.16 31 / 0.22) 0%,
+    oklch(0.66 0.16 31 / 0.10) 35%,
+    oklch(0.66 0.16 31 / 0) 70%
+  );
+  --gradient-edge: linear-gradient(
+    180deg,
+    oklch(0.143 0.005 285 / 1) 0%,
+    oklch(0.143 0.005 285 / 0) 100%
+  );
+  --gradient-signature: linear-gradient(
+    in oklab,
+    135deg,
+    oklch(0.20 0.012 280) 0%,
+    oklch(0.24 0.020 35) 50%,
+    oklch(0.32 0.045 31) 100%
+  );
+  --gradient-hairline: linear-gradient(
+    90deg,
+    oklch(0.40 0.005 285 / 0) 0%,
+    oklch(0.40 0.005 285 / 0.35) 50%,
+    oklch(0.40 0.005 285 / 0) 100%
+  );
+
+  /* Shadows — blueshift tint (hsl 245), não preto puro */
+  --shadow-sm: 0 1px 2px 0 hsl(245 20% 4% / 0.45),
+    0 1px 1px 0 hsl(245 20% 4% / 0.30);
+  --shadow-md: 0 4px 8px -2px hsl(245 25% 3% / 0.55),
+    0 2px 4px -1px hsl(245 25% 3% / 0.40),
+    0 0 0 1px hsl(245 15% 35% / 0.08);
+  --shadow-lg: 0 24px 48px -12px hsl(245 30% 2% / 0.70),
+    0 12px 24px -8px hsl(245 25% 3% / 0.50),
+    0 0 0 1px hsl(245 15% 40% / 0.10);
+  --shadow-glow: 0 0 0 1px oklch(0.66 0.16 31 / 0.60),
+    0 0 12px 2px oklch(0.66 0.16 31 / 0.35),
+    0 0 32px 8px oklch(0.66 0.16 31 / 0.18);
+
+  /* Gesture tokens */
+  --hover-overlay: oklch(0.66 0.16 31 / 0.08);
+  --active-press: oklch(0.10 0.005 285 / 0.55);
+  --focus-ring: oklch(0.72 0.14 31 / 0.85);
+  --drag-shadow: 0 16px 40px -8px oklch(0.66 0.16 31 / 0.22),
+    0 8px 20px -6px hsl(245 25% 3% / 0.55);
+  --selected-bg: oklch(0.66 0.16 31 / 0.12);
+  --divider-soft: oklch(0.40 0.008 285 / 0.40);
+  --highlight-flash: oklch(0.66 0.16 31 / 0.18);
+  --scrim-modal: oklch(0.10 0.008 280 / 0.72);
+
+  /* Motion — sentimento de gesto Cinder: brasa, decay rápido, sem bounce */
+  --ease-signature: cubic-bezier(0.32, 0.72, 0.32, 1);
+
+  /* Card overlay — gradient bottom→top no PostCard pra legibilidade de
+     texto sobre imagem. User feedback 2026-05-17 (round 2): só perto da
+     borda inferior em degradê leve — não cobrir o meio nem o topo da
+     imagem. Hue do bg pra coerência. */
+  --card-overlay-gradient: linear-gradient(
+    to top,
+    rgba(14, 14, 18, 0.60) 0%,
+    rgba(14, 14, 18, 0.18) 22%,
+    transparent 38%
+  );
+
+  /* Text-on-image shadows — usados em .text-on-image-{title,body,meta}
+     (src/index.css @layer utilities). Cinder: glyphs CLAROS sobre
+     imagem → sombra PRETA pura (offset + halo) cria depth + contraste.
+     User feedback 2026-05-17 round 2. */
+  --text-on-image-title-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.6),
+    0 0 8px rgba(0, 0, 0, 0.45);
+  --text-on-image-body-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.7),
+    0 0 4px rgba(0, 0, 0, 0.5);
+  --text-on-image-meta-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.7);
+}
