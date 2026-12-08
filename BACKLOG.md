@@ -17,6 +17,26 @@ Formato:
 - Item aberto: `- [ ] <decisão> — contexto: <origem> — bloqueio: <quem/quê>`
 - Item fechado: `- [x] <decisão> — fechado YYYY-MM-DD em <commit-hash> — <1 linha resolução>`
 
+## QA rodada 1 (2026-12-07)
+
+Relatório em `Docs/qa/relatorio-rodada-1.md`. Corrigidos no branch
+`fix/rodada-1-publicacao`: publish/falha de publicação (844e0e2), PWA
+offline (0aa7de8), bloquear/silenciar (bb4899c), aviso de storage em
+memória (5f1c798), reconexão da sync + lint (a718b15).
+
+- [x] **Outbox: reenviar post feito sem conexão** — decidido 2026-12-07:
+  fila persistente com o evento já assinado + indicador "↻ N" no topo com
+  tentar/descartar (issue #5, branch `feat/outbox-5`).
+- [ ] **Fallback kvvfs no main thread** — sem OPFS o worker não tem
+  `localStorage` e cai para memória; hoje só avisamos (QA-F2) — bloqueio:
+  nenhum, trabalho a fazer.
+- [ ] **Entry chunk acima do ratchet** — `index-*.js` com ~248 KB contra
+  210 KB em `tests/bundle-chunks-conformance.test.ts`; já estava assim na
+  main antes da rodada — bloqueio: decidir cortar ou subir o ratchet.
+- [ ] **Difamação por veteranos e punição de peso do autor** (QA RS-03b/04)
+  e as observações O1–O5 de `Docs/qa/qa-algoritmos.md` — bloqueio:
+  decisão de desenho (Eduardo).
+
 ## Contágio local (2026-11-05)
 
 Fase 1 shipada (aba "contágio"; manifesto §24 emendado). Simulação e spec
@@ -56,13 +76,9 @@ em `Docs/simulacao-contagio/` e `Docs/spec-revisao-contagio.md`.
   (difamação com vínculo forte); defesas: só mídia verificada na aba,
   lista local "quem perdeu vínculo por denúncia sua" com "perdoar" —
   bloqueio: nenhum, trabalho a fazer.
-- [ ] **Publish nos relays sempre conta "ok"** — `transport/wss.ts:60-61`
-  faz `Promise.allSettled` sobre `pool.publish([url], event)`, que no
-  nostr-tools 2.23.3 devolve um ARRAY de promises: cada item resolve na
-  hora, `ok` = nº de relays, `recordRelayOk` roda mesmo com falha e as
-  rejeições ficam sem tratamento (idem `rebroadcast.ts:79`; mocks escondem).
-  Achado colateral do Ted na revisão da aba Contágio — bloqueio: nenhum,
-  tarefa à parte (branch própria, testes que falham hoje).
+- [x] **Publish nos relays sempre conta "ok"** — fechado 2026-12-07 em
+  844e0e2 — `settleRelayPublish` espera cada relay e trata a falha de
+  conexão que volta como string; `rebroadcast.ts` idem (QA rodada 1).
 - [ ] **Alinhar a simulação ao app** — "quem trouxe" = todos os empatados,
   SINK de contato 96 h, feed = tudo o que passa (até 50) na ordem canônica
   (Ted, revisão em par) — bloqueio: nenhum.

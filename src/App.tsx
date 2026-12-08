@@ -11,7 +11,8 @@ import {
 } from './lib/geolocation'
 import { rebuildIdentityHistory, restartSync, useSyncStore } from './lib/sync'
 import { parseDeepLinkSearch, cleanDeepLinkParams } from './lib/deep-link'
-import { createPost, spreadPost, buryPost } from './lib/protocol'
+import { createPost, spreadPost, buryPost, PublishFailedError } from './lib/protocol'
+import { OutboxIndicator } from './components/Outbox/OutboxIndicator'
 import { getMyAction, markFeedSeen, refreshFeed, useFeedStore } from './lib/feed'
 import { useFollowsStore } from './lib/follows'
 import {
@@ -1049,11 +1050,36 @@ function App() {
       // internos no próprio handleSubmit (já era assim antes do V7).
       setShowCreate(false)
     } catch (err) {
-      console.error('publish failed', err)
+      if (err instanceof PublishFailedError) {
+        // Nenhum relay aceitou: o evento JÁ ASSINADO vai para a fila e é
+        // reenviado sozinho (issue #5). O compose fecha — tentar de novo
+        // à mão criaria outro post. O indicador "↻ pendente" no topo
+        // mostra a fila.
+        console.warn('publish failed — post na fila de reenvio', err)
+        try {
+          const { enqueue } = await import('./lib/outbox')
+          await enqueue(err.event, err.message)
+          setShowCreate(false)
+          await dialog.alert(
+            'Nenhum relay aceitou o post agora. Ele ficou na fila de reenvio (↻ no topo) e será publicado automaticamente quando a conexão voltar.',
+            { title: 'post pendente' },
+          )
+          return
+        } catch (queueErr) {
+          // Fila indisponível: cai no caminho antigo (aviso + texto no compose).
+          console.error('outbox enqueue failed', queueErr)
+        }
+      } else {
+        console.error('publish failed', err)
+      }
       await dialog.alert(
-        `Falha ao publicar: ${err instanceof Error ? err.message : String(err)}`,
+        err instanceof PublishFailedError
+          ? `Seu post não foi publicado: ${err.message}. O texto continua no editor — tente de novo quando houver conexão.`
+          : `Falha ao publicar: ${err instanceof Error ? err.message : String(err)}`,
         { title: 'erro' },
       )
+      // Repassa ao compose para ele NÃO limpar os drafts (QA-F1).
+      throw err
     } finally {
       setPublishing(false)
       // Garante limpeza mesmo se getCurrentLocation throw (não deveria —
@@ -1303,6 +1329,8 @@ function App() {
             Fade in/out via m.div keyed direto sob AnimatePresence (driver
             único de animação; reduced-motion suprime o slide-y). Todas as
             condições da IIFE original preservadas. */}
+        <MemoryStorageBanner />
+
         <AnimatePresence>
           {!slimMode &&
           locationGranularity !== 'off' &&
@@ -1632,6 +1660,9 @@ function StatusIndicators({
       >
         <WarningIcon size={14} />
       </button>
+
+      {/* Posts pendentes de reenvio (issue #5) — só aparece com fila. */}
+      <OutboxIndicator />
 
       {/* Events counter — abre StatusCard.
           UX 2026-05-25 (item #2 fricção iniciante): EV é tappable mas
@@ -3265,3 +3296,44 @@ function Check({
 // em util compartilhado é trabalho separado (Lily débito).
 
 export default App
+
+/**
+ * Aviso fixo quando o banco caiu para memória (sem OPFS — ex.: webview
+ * Electron, alguns navegadores em modo privado). Antes só aparecia no
+ * painel de status; quem postava nesse modo perdia a chave no próximo
+ * reload sem saber (QA-F2). Dispensável por sessão.
+ */
+function MemoryStorageBanner() {
+  const storage = useBootStore((s) => s.storage)
+  const devSeed = useBootStore((s) => s.devSeedActive)
+  const [dismissed, setDismissed] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.sessionStorage.getItem('drift:memory-banner-dismissed') === '1',
+  )
+  if (storage !== 'memory' || devSeed || dismissed) return null
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-3 z-20 px-4">
+      <div
+        role="alert"
+        className="pointer-events-auto flex items-start gap-3 rounded-xl border border-drift-warning/60 bg-drift-surface px-4 py-3 font-mono text-[12px] text-drift-text"
+      >
+        <span className="flex-1">
+          ⚠ este navegador não guarda dados do drift: sua identidade e seus posts
+          locais somem ao recarregar. faça backup da chave em perfil antes de
+          postar, ou use outro navegador.
+        </span>
+        <button
+          onClick={() => {
+            setDismissed(true)
+            window.sessionStorage.setItem('drift:memory-banner-dismissed', '1')
+          }}
+          className="text-drift-muted hover:text-drift-text"
+          aria-label="dispensar aviso de armazenamento"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  )
+}

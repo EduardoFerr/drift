@@ -96,18 +96,27 @@ export default defineConfig(async (): Promise<UserConfig> => ({
         suppressWarnings: true,
       },
       workbox: {
-        // Precache só os assets críticos pra abrir o app — chunks lazy do
-        // maplibre-gl (1.1MB), tesselator do deck.gl (467K) e helia/libp2p
-        // (~950KB pra Track B) NÃO entram aqui; são cacheados sob demanda
-        // via runtimeCaching abaixo. Isso baixa o precache do install
-        // inicial de ~3.8MB pra ~800KB.
+        // Precache = tudo que o app precisa pra ABRIR offline (QA INF-4,
+        // 2026-12-07: antes só `index-*`, e os chunks `vendor-*`,
+        // `nostr-extras-*`, os imports dinâmicos do boot e o
+        // `assets/sqlite3-*.wasm` ficavam de fora → tela preta offline).
+        // Ficam fora só os chunks lazy grandes e opt-in — mapa
+        // (maplibre-gl, deck.gl/webgl, spreadMapLayers) e Track B
+        // (helia/libp2p) — cacheados ao primeiro uso via runtimeCaching.
         globPatterns: [
           'index.html',
           'manifest.webmanifest',
-          'assets/index-*.{js,css}',
-          'assets/db.worker-*.js',
-          'assets/sqlite3-*.js',
-          '*.{wasm,svg,png,ico}',
+          'assets/*.{js,css,wasm}',
+          'assets/*-latin-*.woff2',
+          '*.{svg,png,ico}',
+        ],
+        globIgnores: [
+          '**/assets/maplibre-gl-*.js',
+          '**/assets/tesselator-*.js',
+          '**/assets/webgl-*.js',
+          '**/assets/spreadMapLayers-*.js',
+          '**/assets/helia-*.js',
+          '**/assets/*-latin-ext-*.woff2',
         ],
         // Defesa: SQLite WASM ainda é grande (~860KB). Mantém limite generoso.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
@@ -148,7 +157,7 @@ export default defineConfig(async (): Promise<UserConfig> => ({
           {
             // Lazy chunks do mapa + Track B (helia/libp2p): cacheia ao
             // primeiro uso, mantém indefinidamente.
-            urlPattern: /\/assets\/(maplibre-gl|tesselator|rebroadcast|helia-deps)-[^.]+\.js$/,
+            urlPattern: /\/assets\/(maplibre-gl|tesselator|webgl-[a-z-]+|spreadMapLayers|helia|helia-deps)-[^.]+\.js$/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'lazy-chunks',

@@ -16,7 +16,7 @@
 
 import { create } from 'zustand'
 import { db } from './db'
-import { hiddenReason } from './moderation-local'
+import { hiddenReason, isHidden, useModLocalStore } from './moderation-local'
 import { useFollowsStore } from './follows'
 import { getCurrentNpub } from './identity'
 import { normalizeLayout } from '../types/drift'
@@ -425,6 +425,12 @@ export function holdFeed(): () => void {
  * Re-querying o SQLite e diff-ando contra o estado é mais simples e
  * robusto do que tentar atualizar incrementalmente o array de posts.
  */
+// Bloquear/silenciar/desfazer (menu do card ou config → listas) muda a
+// store; o feed se refaz na hora, sem esperar troca de aba (QA RS-05/06).
+useModLocalStore.subscribe((now, before) => {
+  if (now.blocked !== before.blocked || now.muted !== before.muted) invalidateFeed()
+})
+
 export function invalidateFeed(): void {
   if (refreshTimer) return
   refreshTimer = setTimeout(() => {
@@ -453,7 +459,11 @@ export async function refreshFeed(): Promise<void> {
   refreshInFlight = true
   const { limit, tab } = useFeedStore.getState()
   try {
-    const rawPosts = await getFeedByTab(tab, limit)
+    // Bloqueio/silêncio local (manifesto §24): filtro de VISUALIZAÇÃO —
+    // o autor sai da fila deste leitor; ordem e score dos demais não mudam.
+    // Antes o card só virava "conteúdo marcado" com "toque pra revelar"
+    // (QA RS-05/06).
+    const rawPosts = (await getFeedByTab(tab, limit)).filter((p) => !isHidden(p.authorPub))
     // A aba pode ter mudado enquanto a query rodava (a do Contágio é a mais
     // lenta): descarta o resultado velho e refaz para a aba atual, em vez de
     // gravar posts de uma aba sob o rótulo de outra com `loaded = true`.

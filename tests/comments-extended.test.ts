@@ -62,6 +62,8 @@ vi.mock('../src/lib/weight', () => ({
 let mockHiddenReason: 'blocked' | 'muted' | null = null
 vi.mock('../src/lib/moderation-local', () => ({
   hiddenReason: () => mockHiddenReason,
+  isHidden: () => false,
+  useModLocalStore: { subscribe: () => () => {} },
 }))
 vi.mock('../src/lib/follows', () => ({
   useFollowsStore: { getState: () => ({ following: new Set<string>() }) },

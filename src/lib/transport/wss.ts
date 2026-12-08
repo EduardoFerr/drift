@@ -35,6 +35,7 @@
 import { SimplePool } from 'nostr-tools/pool'
 import { activeReadRelays, activeRelays, activeWriteRelays, recordRelayError, recordRelayOk } from '../relays'
 import { probeRelayReachable } from '../relay-probe'
+import { settleRelayPublish } from './settle-publish'
 import type { SignedEvent } from '../../types/nostr'
 import type {
   Filter,
@@ -45,20 +46,28 @@ import type {
   Unsubscribe,
 } from './index'
 
-const pool = new SimplePool()
+// `enableReconnect`: relay que cai reconecta com backoff e reassina as
+// subs abertas a partir do último evento visto (nostr-tools). Sem isso a
+// sync ao vivo morria na primeira queda e só um reload recuperava
+// (QA INF-5). `pool.close()` (pagehide) desliga a reconexão daquele relay.
+const pool = new SimplePool({ enableReconnect: true })
 
 /** Acesso direto ao pool — em geral, prefira `wssTransport`. Mantido
  *  exportado pra casos como `rebuildIdentityHistory` que precisa de
  *  controle fino do subscribe. */
 export { pool }
+export { settleRelayPublish }
 
 async function publish(event: SignedEvent): Promise<PublishResult> {
   // Snapshot dos relays ativos no momento da publicação. Mudança no
   // user_relays não afeta publishes em curso — cada call fala com o
   // conjunto atual.
   const writeRelays = activeWriteRelays()
-  const results = await Promise.allSettled(
-    writeRelays.map((url) => pool.publish([url], event)),
+  // Espera a resposta de cada relay (OK/erro/timeout). Antes o
+  // `allSettled` recebia arrays de promises e tudo contava como ok na
+  // hora — BACKLOG "Publish nos relays sempre conta ok" (QA INF-1).
+  const results = await Promise.all(
+    writeRelays.map((url) => settleRelayPublish(pool.publish([url], event))),
   )
   const perRelay: PublishResult['perRelay'] = []
   let ok = 0
@@ -66,15 +75,14 @@ async function publish(event: SignedEvent): Promise<PublishResult> {
   for (let i = 0; i < results.length; i++) {
     const r = results[i]!
     const url = writeRelays[i]!
-    if (r.status === 'fulfilled') {
+    if (r.ok) {
       ok++
       perRelay.push({ url, ok: true })
       void recordRelayOk(url)
     } else {
       failed++
-      const errMsg = String(r.reason)
-      perRelay.push({ url, ok: false, error: errMsg })
-      void recordRelayError(url, errMsg)
+      perRelay.push({ url, ok: false, error: r.error })
+      void recordRelayError(url, r.error)
     }
   }
   return { ok, failed, perRelay }

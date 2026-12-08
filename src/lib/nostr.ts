@@ -135,6 +135,10 @@ let hermetic = false
 export function setHermeticPublish(on: boolean): void {
   hermetic = on
 }
+/** `true` em dev-seed: publish é no-op de propósito (ok=0 não é falha). */
+export function isHermeticPublish(): boolean {
+  return hermetic
+}
 
 export async function publishToRelays(event: NostrEvent): Promise<PublishResult> {
   if (hermetic) {

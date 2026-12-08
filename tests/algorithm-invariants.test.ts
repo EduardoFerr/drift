@@ -71,8 +71,10 @@ vi.mock('../src/lib/transport/orchestrator', () => ({
 }))
 vi.mock('../src/lib/transport/wss', () => ({
   pool: {
-    publish: async (relays: string[], event: { kind: number; id: string }) => {
+    // Como no nostr-tools: um array com uma promise por relay.
+    publish: (relays: string[], event: { kind: number; id: string }) => {
       H.published.push({ relays, event })
+      return relays.map(async () => '')
     },
   },
 }))

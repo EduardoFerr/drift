@@ -219,6 +219,12 @@ function setupBfcacheGuard(): void {
     setStatus((s) => ({ ...s, active: false }))
   })
 
+  // Rede voltou (evento do navegador): refaz a sync na hora, sem esperar
+  // o backoff de reconexão do pool (10 s+). O cursor salvo evita buraco.
+  window.addEventListener('online', () => {
+    if (subscription) void restartSync()
+  })
+
   window.addEventListener('pageshow', (e) => {
     // Persisted = restaurado de bfcache. Reabre sync porque o cursor
     // local pode estar atrasado (página ficou fora do ar enquanto

@@ -83,6 +83,7 @@ export interface DegradedReason {
     | 'TOR_FEATURE_OFF'
     | 'PROBE_FAILED'
     | 'EVICTION_NOT_SCHEDULED'
+    | 'STORAGE_MEMORY'
   /** Mensagem detalhada (ex: stack do erro arti). */
   message: string
 }
@@ -270,6 +271,15 @@ async function doBootstrap(): Promise<void> {
       onSlow: () => setBoot((p) => ({ ...p, dbSlow: true })),
     })
     setBoot((p) => ({ ...p, hasOpfs, storage, dbProgress: null, dbSlow: false }))
+    // Sem OPFS (nem localStorage no worker) o banco fica em memória: a
+    // identidade gerada some no próximo reload. Não é fatal, mas o usuário
+    // precisa saber ANTES de postar (QA-F2).
+    if (storage === 'memory') {
+      addDegradedReason(
+        'STORAGE_MEMORY',
+        'armazenamento em memória: identidade e dados somem ao recarregar',
+      )
+    }
 
     // ─── Dev-seed (Sprint N+5 E2E) ─────────────────────────────────
     //
@@ -637,6 +647,13 @@ async function doBootstrap(): Promise<void> {
           console.error('[bootstrap] startSync (deferred) falhou:', err)
         })
       }
+      // Outbox (issue #5): carrega a fila de posts pendentes (o indicador
+      // aparece mesmo sob dev-seed) e tenta reenviar se houver.
+      void import('./outbox')
+        .then((m) => m.startOutbox())
+        .catch((err) => {
+          console.error('[bootstrap] startOutbox falhou:', err)
+        })
     })
 
     // checkRelayConnectivity abre WebSockets DEDICADOS por relay
