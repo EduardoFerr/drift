@@ -69,7 +69,7 @@ export function PeopleNames({ pubs, withKey = false }: { pubs: readonly string[]
 
 const SHOWN = 2
 const PILL =
-  'inline-flex max-w-full items-center gap-1 rounded-full border border-drift-border bg-drift-surface/85 px-3 py-1 font-mono text-[10px] uppercase tracking-meta text-drift-muted'
+  'inline-flex max-w-full items-center gap-1 rounded-full border border-drift-border bg-drift-surface/85 px-3 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-muted'
 
 export function ContagionViaChip({ vias }: { vias: readonly string[] }) {
   const open = useContext(ContagionViaContext)

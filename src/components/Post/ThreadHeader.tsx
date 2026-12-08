@@ -86,7 +86,7 @@ export function ThreadHeader({
 
   // TX-5 — título legível do post root (em vez do hex críptico
   // "_xxxxxx"). Chip ID com últimos 6 chars segue disponível pra debug
-  // (font-mono small). Ambos só renderizam quando `post` foi passado;
+  // (font-sans small). Ambos só renderizam quando `post` foi passado;
   // sem `post`, header mostra apenas a breadcrumb (modo legado).
   const postTitle = post ? deriveHeaderTitle(post) : null
   const postIdShort = post ? post.id.slice(-6).toUpperCase() : null
@@ -108,7 +108,7 @@ export function ThreadHeader({
             </h2>
             {postIdShort && (
               <span
-                className="shrink-0 font-mono text-[12px] uppercase tracking-meta text-drift-muted"
+                className="shrink-0 font-sans text-[12px] uppercase tracking-meta text-drift-muted"
                 title={`post id …${post!.id.slice(-12)}`}
                 aria-hidden="true"
               >
@@ -119,7 +119,7 @@ export function ThreadHeader({
         )}
         {/* Breadcrumb */}
         <div
-          className="flex items-center gap-1 truncate font-mono text-fluid-xs uppercase tracking-meta text-drift-muted"
+          className="flex items-center gap-1 truncate font-sans text-fluid-xs uppercase tracking-meta text-drift-muted"
           aria-label="caminho da thread"
         >
           {breadcrumb.length === 0 ? (
@@ -160,7 +160,7 @@ export function ThreadHeader({
         </div>
 
         {/* Counter + badge */}
-        <div className="flex items-center gap-2 font-mono text-[12px] tracking-meta text-drift-muted">
+        <div className="flex items-center gap-2 font-sans text-[12px] tracking-meta text-drift-muted">
           {total > 0 && (
             <span>
               <span className="text-drift-text">{position}</span>/{total}
@@ -194,7 +194,7 @@ export function ThreadHeader({
         {onNewTopLevelComment && (
           <button
             onClick={onNewTopLevelComment}
-            className="shrink-0 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-2 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            className="shrink-0 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             aria-label="comentar no post (top-level)"
             title="comentar no post (top-level)"
           >
@@ -203,7 +203,7 @@ export function ThreadHeader({
         )}
         <button
           onClick={onClose}
-          className="shrink-0 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2 font-mono text-[12px] text-drift-muted transition-colors hover:border-drift-accent2/25 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="shrink-0 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2 font-sans text-[12px] text-drift-muted transition-colors hover:border-drift-accent2/25 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           aria-label="fechar thread"
           aria-keyshortcuts="Escape"
           title="fechar thread (Esc)"

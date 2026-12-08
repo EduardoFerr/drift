@@ -9,7 +9,7 @@
  *
  * Comportamento:
  *   1. Captura via `getDerivedStateFromError` (state.error)
- *   2. Renderiza fallback ASCII-style (font-mono)
+ *   2. Renderiza fallback ASCII-style (font-sans)
  *   3. "↻ Recarregar" reload simples
  *   4. "↻ Limpar cache e recarregar" abre modal CUSTOM INLINE (B-UX-3
  *      P0 threat fix 2026-05-23): substitui `window.confirm` nativo
@@ -169,7 +169,7 @@ export class AppErrorBoundary extends Component<Props, State> {
 
           <div
             id="drift-wipe-desc"
-            className="space-y-2 font-mono text-[12px] leading-relaxed text-drift-text"
+            className="space-y-2 font-sans text-[12px] leading-relaxed text-drift-text"
           >
             <p>· Isso apaga sua identidade Drift local.</p>
             <p>
@@ -186,25 +186,25 @@ export class AppErrorBoundary extends Component<Props, State> {
             <div className="space-y-3">
               {exportedNsec && (
                 <div className="rounded border border-drift-accent/60 bg-drift-bg/60 p-3">
-                  <div className="mb-1 font-mono text-[11px] uppercase tracking-meta text-drift-muted">
+                  <div className="mb-1 font-sans text-[11px] uppercase tracking-meta text-drift-muted">
                     seu nsec (copie antes de continuar)
                   </div>
                   <textarea
                     readOnly
                     value={exportedNsec}
                     aria-label="nsec para backup"
-                    className="h-20 w-full resize-none break-all bg-transparent font-mono text-[11px] text-drift-text outline-none"
+                    className="h-20 w-full resize-none break-all bg-transparent font-sans text-[11px] text-drift-text outline-none"
                   />
                   <button
                     onClick={() => void this.copyNsec()}
-                    className="mt-2 w-full rounded border border-drift-accent px-3 py-1.5 font-mono text-[11px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/10"
+                    className="mt-2 w-full rounded border border-drift-accent px-3 py-1.5 font-sans text-[11px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/10"
                   >
                     {copied ? '✓ copiado' : 'copiar nsec'}
                   </button>
                 </div>
               )}
               {exportFailed && (
-                <div className="rounded border border-drift-danger/60 bg-drift-danger/5 p-3 font-mono text-[11px] text-drift-danger">
+                <div className="rounded border border-drift-danger/60 bg-drift-danger/5 p-3 font-sans text-[11px] text-drift-danger">
                   Export do nsec FALHOU (banco local pode estar corrompido).
                   Se você não tem backup externo, apagar agora{' '}
                   <strong>perde a identidade permanentemente</strong>.
@@ -213,13 +213,13 @@ export class AppErrorBoundary extends Component<Props, State> {
               <div className="flex flex-col gap-2 pt-1">
                 <button
                   onClick={this.closeWipeModal}
-                  className="w-full rounded border border-drift-accent bg-drift-accent/5 px-4 py-2 font-mono text-[12px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
+                  className="w-full rounded border border-drift-accent bg-drift-accent/5 px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
                 >
                   voltar (não apagar)
                 </button>
                 <button
                   onClick={this.proceedToFinal}
-                  className="w-full rounded border border-drift-border px-4 py-2 font-mono text-[11px] uppercase tracking-meta text-drift-muted hover:bg-drift-bg/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
+                  className="w-full rounded border border-drift-border px-4 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-muted hover:bg-drift-bg/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
                 >
                   apagar tudo mesmo assim
                 </button>
@@ -229,21 +229,21 @@ export class AppErrorBoundary extends Component<Props, State> {
 
           {(wipeStep === 'final' || wiping) && (
             <div className="space-y-3">
-              <div className="rounded border border-drift-danger/60 bg-drift-danger/5 p-3 font-mono text-[12px] text-drift-danger">
+              <div className="rounded border border-drift-danger/60 bg-drift-danger/5 p-3 font-sans text-[12px] text-drift-danger">
                 Última confirmação: vai apagar IndexedDB + OPFS. Sem volta.
               </div>
               <div className="flex flex-col gap-2">
                 <button
                   onClick={this.closeWipeModal}
                   disabled={wiping}
-                  className="w-full rounded border border-drift-accent bg-drift-accent/5 px-4 py-2 font-mono text-[12px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/15 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
+                  className="w-full rounded border border-drift-accent bg-drift-accent/5 px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/15 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
                 >
                   cancelar
                 </button>
                 <button
                   onClick={() => void this.doWipe()}
                   disabled={wiping}
-                  className="w-full rounded border border-drift-border px-4 py-2 font-mono text-[11px] uppercase tracking-meta text-drift-muted hover:bg-drift-bg/40 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
+                  className="w-full rounded border border-drift-border px-4 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-muted hover:bg-drift-bg/40 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
                 >
                   {wiping ? 'apagando…' : 'confirmar apagar tudo'}
                 </button>
@@ -272,7 +272,7 @@ export class AppErrorBoundary extends Component<Props, State> {
             <h1 className="font-display text-lg font-bold uppercase tracking-tag text-drift-danger">
               algo quebrou
             </h1>
-            <p className="font-mono text-[12px] leading-relaxed text-drift-muted">
+            <p className="font-sans text-[12px] leading-relaxed text-drift-muted">
               Drift travou aqui. Não é a internet — algo no app local. Tenta
               recarregar primeiro; se persistir, limpe o cache (perde estado
               local — backup do nsec recupera identidade).
@@ -280,20 +280,20 @@ export class AppErrorBoundary extends Component<Props, State> {
           </div>
 
           <div className="rounded border border-drift-border bg-drift-bg/60 p-3">
-            <div className="font-mono text-[12px] uppercase tracking-meta text-drift-muted">
+            <div className="font-sans text-[12px] uppercase tracking-meta text-drift-muted">
               mensagem
             </div>
-            <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[12px] text-drift-text">
+            <pre className="mt-1 whitespace-pre-wrap break-all font-sans text-[12px] text-drift-text">
               {msg}
             </pre>
           </div>
 
           {stack && (
             <details className="rounded border border-drift-border bg-drift-bg/60 p-3">
-              <summary className="cursor-pointer font-mono text-[12px] uppercase tracking-meta text-drift-muted hover:text-drift-text">
+              <summary className="cursor-pointer font-sans text-[12px] uppercase tracking-meta text-drift-muted hover:text-drift-text">
                 stack trace (debug)
               </summary>
-              <pre className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[12px] leading-relaxed text-drift-muted">
+              <pre className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-sans text-[12px] leading-relaxed text-drift-muted">
                 {stack}
               </pre>
             </details>
@@ -302,13 +302,13 @@ export class AppErrorBoundary extends Component<Props, State> {
           <div className="flex flex-col gap-2">
             <button
               onClick={this.handleReload}
-              className="flex w-full items-center justify-center gap-2 rounded border border-drift-accent px-4 py-2 font-mono text-[12px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
+              className="flex w-full items-center justify-center gap-2 rounded border border-drift-accent px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
             >
               <RefreshIcon size={14} /> Recarregar
             </button>
             <button
               onClick={() => void this.openWipeWarn()}
-              className="flex w-full items-center justify-center gap-2 rounded border border-drift-danger/60 bg-drift-danger/5 px-4 py-2 font-mono text-[12px] uppercase tracking-meta text-drift-danger hover:bg-drift-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
+              className="flex w-full items-center justify-center gap-2 rounded border border-drift-danger/60 bg-drift-danger/5 px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-danger hover:bg-drift-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
             >
               <RefreshIcon size={14} /> Limpar cache e recarregar
             </button>

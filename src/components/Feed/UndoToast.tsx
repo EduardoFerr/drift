@@ -28,7 +28,7 @@ export function UndoToast({ pending, onUndo }: { pending: PendingDeferred | null
         >
           <span className="text-[14px] font-medium">
             {pending.kind === 'spread' ? 'Drift' : 'Sink'} sai em{' '}
-            <span className="font-mono tabular-nums">{secs}</span> s
+            <span className="font-sans tabular-nums">{secs}</span> s
           </span>
           <button
             type="button"

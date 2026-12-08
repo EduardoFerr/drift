@@ -139,8 +139,8 @@ describe('DRIFT_BUTTON_BASE_CLASS', () => {
     expect(DRIFT_BUTTON_BASE_CLASS).toContain('focus-visible:ring-offset-drift-bg')
   })
 
-  it('inclui font-mono — botões DRIFT usam font-mono pra labels', () => {
-    expect(DRIFT_BUTTON_BASE_CLASS).toContain('font-mono')
+  it('inclui font-sans — botões DRIFT usam font-sans pra labels', () => {
+    expect(DRIFT_BUTTON_BASE_CLASS).toContain('font-sans')
   })
 })
 

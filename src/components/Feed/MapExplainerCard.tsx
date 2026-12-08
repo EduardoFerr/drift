@@ -191,7 +191,7 @@ export function MapExplainerCard({ context, onClose }: MapExplainerCardProps) {
         <section aria-labelledby="explainer-purpose">
           <h3
             id="explainer-purpose"
-            className="mb-2 font-mono text-[10px] uppercase tracking-meta text-drift-muted"
+            className="mb-2 font-sans text-[10px] uppercase tracking-meta text-drift-muted"
           >
             propósito
           </h3>
@@ -204,7 +204,7 @@ export function MapExplainerCard({ context, onClose }: MapExplainerCardProps) {
         <section aria-labelledby="explainer-legend">
           <h3
             id="explainer-legend"
-            className="mb-3 font-mono text-[10px] uppercase tracking-meta text-drift-muted"
+            className="mb-3 font-sans text-[10px] uppercase tracking-meta text-drift-muted"
           >
             legenda
           </h3>
@@ -223,7 +223,7 @@ export function MapExplainerCard({ context, onClose }: MapExplainerCardProps) {
           <section aria-labelledby="explainer-modes">
             <h3
               id="explainer-modes"
-              className="mb-3 font-mono text-[10px] uppercase tracking-meta text-drift-muted"
+              className="mb-3 font-sans text-[10px] uppercase tracking-meta text-drift-muted"
             >
               os 3 modos do mapa
             </h3>
@@ -245,7 +245,7 @@ export function MapExplainerCard({ context, onClose }: MapExplainerCardProps) {
         >
           <h3
             id="explainer-privacy"
-            className="mb-1 font-mono text-[10px] uppercase tracking-meta text-drift-accent2"
+            className="mb-1 font-sans text-[10px] uppercase tracking-meta text-drift-accent2"
           >
             privacidade — manifesto §28
           </h3>

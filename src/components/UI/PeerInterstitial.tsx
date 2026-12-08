@@ -56,18 +56,18 @@ export function PeerInterstitial({
         </p>
 
         <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5">
-          <span className="block font-mono text-[12px] text-drift-accent break-all">
+          <span className="block font-sans text-[12px] text-drift-accent break-all">
             {short}
           </span>
           {relayHints.length > 0 && (
-            <span className="mt-1 block font-mono text-[11px] text-drift-muted/50">
+            <span className="mt-1 block font-sans text-[11px] text-drift-muted/50">
               {relayHints.length} relay hint{relayHints.length > 1 ? 's' : ''}
             </span>
           )}
         </div>
 
         <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3">
-          <p className="font-mono text-[11px] leading-relaxed text-drift-warning">
+          <p className="font-sans text-[11px] leading-relaxed text-drift-warning">
             Conexao direta — seu IP sera visivel para este peer.
             So conecte com alguem que voce confia.
           </p>

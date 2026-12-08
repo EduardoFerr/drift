@@ -165,7 +165,7 @@ function NavBtn({ action }: { action: NavAction }) {
       }`}
     >
       <span className="text-[18px] leading-none">{action.icon}</span>
-      <span className="font-mono text-[12px] uppercase tracking-widest">
+      <span className="font-sans text-[12px] uppercase tracking-widest">
         {action.label}
       </span>
       {/* Ripple feedback durante long-press (só monta se hook ativo). */}

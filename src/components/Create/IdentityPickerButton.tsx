@@ -147,7 +147,7 @@ export function IdentityPickerButton({
         aria-expanded={open}
         data-identity-picker={value}
         data-identity-nonactive={isNonActive ? 'true' : 'false'}
-        className={`flex max-w-[150px] items-center gap-1.5 rounded-xl border px-2 py-1.5 font-mono text-[11px] tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 disabled:opacity-40 ${
+        className={`flex max-w-[150px] items-center gap-1.5 rounded-xl border px-2 py-1.5 font-sans text-[11px] tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 disabled:opacity-40 ${
           isNonActive
             ? 'border-drift-accent/50 bg-drift-accent/10 text-drift-accent hover:bg-drift-accent/15'
             : 'border-drift-border/40 bg-drift-surface/30 text-drift-muted hover:border-drift-accent2/30 hover:text-drift-text'
@@ -171,7 +171,7 @@ export function IdentityPickerButton({
           // então abrir pra cima evita vazar viewport. Alinhado à direita.
           className="absolute bottom-full right-0 z-50 mb-2 w-[260px] rounded-xl border border-drift-border/60 bg-drift-bg shadow-xl"
         >
-          <div className="border-b border-drift-border/40 px-3 py-2 font-mono text-[10px] uppercase tracking-meta text-drift-muted">
+          <div className="border-b border-drift-border/40 px-3 py-2 font-sans text-[10px] uppercase tracking-meta text-drift-muted">
             assinar este post como — manifesto §4
           </div>
           <div role="radiogroup" aria-label="identidade assinante" className="max-h-[260px] overflow-y-auto p-1.5">
@@ -194,11 +194,11 @@ export function IdentityPickerButton({
                 >
                   <IdentitySwatch npub={rec.npub} px={22} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-mono text-[12px] tracking-meta">
+                    <span className="block truncate font-sans text-[12px] tracking-meta">
                       {active ? '✓ ' : ''}
                       {shortIdentity(rec)}
                     </span>
-                    <span className="mt-0.5 block truncate font-mono text-[10px] leading-snug text-drift-muted">
+                    <span className="mt-0.5 block truncate font-sans text-[10px] leading-snug text-drift-muted">
                       {isTheActive ? 'identidade ativa' : rec.npubBech32}
                     </span>
                   </span>

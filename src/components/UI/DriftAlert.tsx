@@ -100,7 +100,7 @@ export function DriftAlert({
         </div>
       )}
       {children && (
-        <div className={`font-mono text-[11px] leading-relaxed ${v.body}`}>
+        <div className={`font-sans text-[11px] leading-relaxed ${v.body}`}>
           {children}
         </div>
       )}

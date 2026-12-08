@@ -139,7 +139,7 @@ function TabBtn({
   return (
     <button
       onClick={onClick}
-      className={`flex-1 rounded-xl px-3 py-2 font-mono text-[11px] uppercase tracking-meta transition-colors ${
+      className={`flex-1 rounded-xl px-3 py-2 font-sans text-[11px] uppercase tracking-meta transition-colors ${
         active
           ? 'bg-drift-accent2 text-drift-bg'
           : 'text-drift-muted/70 hover:text-drift-text'
@@ -162,7 +162,7 @@ function PinnedList({
 }) {
   if (list.length === 0) {
     return (
-      <p className="py-8 text-center font-mono text-[11px] leading-relaxed text-drift-muted/40">
+      <p className="py-8 text-center font-sans text-[11px] leading-relaxed text-drift-muted/40">
         nenhum post fixado.
         <br />
         no post, toque em ◈ pra fixar — protege de eviction e re-broadcast.
@@ -174,7 +174,7 @@ function PinnedList({
       {list.map((p) => (
         <div
           key={p.postId}
-          className="flex items-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-mono text-[11px]"
+          className="flex items-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-sans text-[11px]"
         >
           <span className="text-drift-accent">◈</span>
           <span className="flex-1 truncate text-drift-text/80">
@@ -212,7 +212,7 @@ function ModList({
 }) {
   if (list.length === 0) {
     return (
-      <p className="py-8 text-center font-mono text-[11px] leading-relaxed text-drift-muted/40">
+      <p className="py-8 text-center font-sans text-[11px] leading-relaxed text-drift-muted/40">
         nenhum {kind === 'blocked' ? 'bloqueado' : 'silenciado'}.
         <br />
         filtros locais não mudam o score, só sua visualização.
@@ -231,7 +231,7 @@ function ModList({
         return (
           <div
             key={e.npub}
-            className="flex items-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-mono text-[11px]"
+            className="flex items-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-sans text-[11px]"
           >
             <span className="flex-1 truncate text-drift-text/80" title={e.reason ?? ''}>
               {bech32.slice(0, 18)}…
@@ -260,7 +260,7 @@ function NoBringList({
 }) {
   if (list.length === 0) {
     return (
-      <p className="py-8 text-center font-mono text-[11px] leading-relaxed text-drift-muted/40">
+      <p className="py-8 text-center font-sans text-[11px] leading-relaxed text-drift-muted/40">
         ninguém aqui.
         <br />
         na aba contágio, toque em ↪ chegou por… pra parar de receber o que uma pessoa traz — os posts dela continuam.
@@ -272,7 +272,7 @@ function NoBringList({
       {list.map((e) => (
         <div
           key={e.npub}
-          className="flex items-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-mono text-[11px]"
+          className="flex items-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-sans text-[11px]"
         >
           {/* flex: o nome corta, a chave (começo…fim) fica sempre à vista */}
           <span className="flex min-w-0 flex-1 text-drift-text/80">

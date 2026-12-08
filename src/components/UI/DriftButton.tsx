@@ -107,7 +107,7 @@ export function driftButtonSizeClass(size: DriftButtonSize): string {
  * transition, font, focus-visible ring (a11y).
  */
 export const DRIFT_BUTTON_BASE_CLASS =
-  'rounded font-mono transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 focus-visible:ring-offset-2 focus-visible:ring-offset-drift-bg'
+  'rounded font-sans transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 focus-visible:ring-offset-2 focus-visible:ring-offset-drift-bg'
 
 /**
  * Compõe className final — pure helper pra testes.

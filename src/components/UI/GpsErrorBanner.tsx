@@ -60,7 +60,7 @@ export function GpsErrorBanner({ reason, onDismiss }: GpsErrorBannerProps) {
         <span className="text-base" aria-hidden="true">
           📍
         </span>
-        <div className="flex-1 font-mono text-[12px]">
+        <div className="flex-1 font-sans text-[12px]">
           <div className="text-drift-warning">{message}</div>
           <div className="text-[11px] text-drift-muted/50">
             Post foi publicado sem location.
@@ -98,7 +98,7 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
       clickOutToClose
     >
       <div className="space-y-4 px-4 py-5 text-[12px]">
-        <p className="font-mono text-[12px] text-drift-muted/50">
+        <p className="font-sans text-[12px] text-drift-muted/50">
           Drift não pode forçar permissão de GPS — só o navegador permite.
           Siga os passos do seu navegador:
         </p>
@@ -107,7 +107,7 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
           <h3 className="mb-2 font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent">
             Chrome / Edge (desktop e Android)
           </h3>
-          <ol className="ml-5 list-decimal space-y-1 font-mono text-[12px] text-drift-muted/50">
+          <ol className="ml-5 list-decimal space-y-1 font-sans text-[12px] text-drift-muted/50">
             <li>
               Toque no ícone de <strong>cadeado</strong> (ou ⓘ) à esquerda da
               URL
@@ -127,7 +127,7 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
           <h3 className="mb-2 font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent">
             Firefox
           </h3>
-          <ol className="ml-5 list-decimal space-y-1 font-mono text-[12px] text-drift-muted/50">
+          <ol className="ml-5 list-decimal space-y-1 font-sans text-[12px] text-drift-muted/50">
             <li>Clique no ícone de cadeado à esquerda da URL</li>
             <li>
               Em <strong>Permissões</strong>, encontre{' '}
@@ -144,7 +144,7 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
           <h3 className="mb-2 font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent">
             Safari (macOS)
           </h3>
-          <ol className="ml-5 list-decimal space-y-1 font-mono text-[12px] text-drift-muted/50">
+          <ol className="ml-5 list-decimal space-y-1 font-sans text-[12px] text-drift-muted/50">
             <li>
               Menu <strong>Safari → Preferências → Sites</strong>
             </li>
@@ -161,7 +161,7 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
           <h3 className="mb-2 font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent">
             Safari (iOS / iPadOS)
           </h3>
-          <ol className="ml-5 list-decimal space-y-1 font-mono text-[12px] text-drift-muted/50">
+          <ol className="ml-5 list-decimal space-y-1 font-sans text-[12px] text-drift-muted/50">
             <li>
               <strong>Ajustes → Safari → Localização</strong> (precisa estar em{' '}
               <em>Perguntar</em> ou <em>Permitir</em>)
@@ -172,14 +172,14 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
             </li>
             <li>Feche e reabra a aba do Drift</li>
           </ol>
-          <p className="mt-2 font-mono text-[11px] text-drift-muted/40">
+          <p className="mt-2 font-sans text-[11px] text-drift-muted/40">
             Nota: iOS Safari não tem permissions API — não dá pra detectar
             estado de antemão. Se permissão foi negada, a única forma de
             reabilitar é via Ajustes do sistema.
           </p>
         </section>
 
-        <div className="rounded-xl border border-drift-border/20 bg-drift-surface/20 px-4 py-3 font-mono text-[11px] text-drift-muted/40">
+        <div className="rounded-xl border border-drift-border/20 bg-drift-surface/20 px-4 py-3 font-sans text-[11px] text-drift-muted/40">
           Drift NUNCA envia coordenada precisa por padrão — você escolheu
           a granularidade em Configurações (manifesto §28).
         </div>

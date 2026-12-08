@@ -406,12 +406,12 @@ function EmptyState({ onReply }: { onReply: () => void }) {
       <span className="font-display text-base font-bold uppercase tracking-tag text-drift-muted">
         sem comentários ainda
       </span>
-      <span className="font-mono text-[12px] text-drift-muted">
+      <span className="font-sans text-[12px] text-drift-muted">
         seja o primeiro a comentar.
       </span>
       <button
         onClick={onReply}
-        className="rounded-xl bg-drift-accent2 px-5 py-3.5 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+        className="rounded-xl bg-drift-accent2 px-5 py-3.5 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
       >
         ↵ comentar
       </button>

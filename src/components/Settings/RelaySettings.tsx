@@ -143,11 +143,11 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
             <div className="font-display text-[14px] font-bold uppercase tracking-tag text-drift-accent2">
               ↗ descobrir relays
             </div>
-            <p className="mt-0.5 font-mono text-[10px] text-drift-muted/60">
+            <p className="mt-0.5 font-sans text-[10px] text-drift-muted/60">
               relays curados por política — neutros, livres, moderados, onion
             </p>
           </div>
-          <span aria-hidden="true" className="shrink-0 font-mono text-[16px] text-drift-accent2/60">
+          <span aria-hidden="true" className="shrink-0 font-sans text-[16px] text-drift-accent2/60">
             ›
           </span>
         </button>
@@ -159,7 +159,7 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
         />
         <Collapse open={openSection === 0}>
           <div className="space-y-3">
-            <p className="px-1 font-mono text-[10px] text-drift-muted/60">
+            <p className="px-1 font-sans text-[10px] text-drift-muted/60">
               relays intercambiáveis. remover um não tira você da rede.
             </p>
 
@@ -171,7 +171,7 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
               <div
                 role="note"
                 aria-label="aviso sobre relays moderados"
-                className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[10px] leading-relaxed text-drift-warning"
+                className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[10px] leading-relaxed text-drift-warning"
               >
                 você tem relay moderado ativo. relay pode dropar posts sem te notificar
                 — drift sempre publica em ≥2 relays paralelos (§14) pra mitigar. veja
@@ -182,7 +182,7 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
               <div
                 role="note"
                 aria-label="aviso sobre relays com política não declarada"
-                className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[10px] leading-relaxed text-drift-muted/60"
+                className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[10px] leading-relaxed text-drift-muted/60"
               >
                 alguns relays não declaram política via NIP-11 (badge "política?"). não dá pra saber
                 se moderam — assuma que podem.
@@ -191,10 +191,10 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
 
             <div className="max-h-72 space-y-2 overflow-y-auto pl-3">
           {!loaded && (
-            <div className="font-mono text-[11px] text-drift-muted/40">carregando…</div>
+            <div className="font-sans text-[11px] text-drift-muted/40">carregando…</div>
           )}
           {loaded && list.length === 0 && (
-            <div className="font-mono text-[11px] text-drift-muted/40">nenhum relay configurado</div>
+            <div className="font-sans text-[11px] text-drift-muted/40">nenhum relay configurado</div>
           )}
           {list.map((r, i) => {
             const now = Date.now()
@@ -217,7 +217,7 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
             return (
               <div
                 key={r.url}
-                className={`flex flex-wrap items-center gap-1.5 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-mono text-[11px] ${
+                className={`flex flex-wrap items-center gap-1.5 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-sans text-[11px] ${
                   r.enabled ? '' : 'opacity-50'
                 }`}
               >
@@ -265,17 +265,17 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
               placeholder="wss://relay.exemplo.com"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
             />
             <button
               onClick={handleAdd}
               disabled={adding || !newUrl.trim()}
-              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {adding ? 'adicionando…' : '⊕ adicionar relay'}
             </button>
             {error && (
-              <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-mono text-[11px] text-drift-danger">
+              <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
                 {error}
               </div>
             )}
@@ -289,7 +289,7 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
         />
         <Collapse open={openSection === 2}>
           <div className="space-y-3">
-            <p className="px-1 font-mono text-[10px] text-drift-muted/60">
+            <p className="px-1 font-sans text-[10px] text-drift-muted/60">
               descobrir relays de outro user ou publicar a sua lista.
             </p>
             <div className="space-y-2 pl-3">
@@ -298,31 +298,31 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
             value={importNpub}
             onChange={(e) => setImportNpub(e.target.value)}
             placeholder="npub1… — buscar lista desse user"
-            className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+            className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
           />
           <div className="flex gap-2">
             <button
               onClick={handleImport}
               disabled={importing || !importNpub.trim()}
-              className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {importing ? 'buscando…' : '↓ buscar lista'}
             </button>
             <button
               onClick={handlePublish}
               disabled={publishing || list.filter((r) => r.enabled).length === 0}
-              className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {publishing ? 'publicando…' : '↗ publicar'}
             </button>
           </div>
           {importMsg && (
-            <div className="rounded-xl border border-drift-border/20 bg-drift-surface/20 px-4 py-2.5 font-mono text-[11px] text-drift-muted/60">
+            <div className="rounded-xl border border-drift-border/20 bg-drift-surface/20 px-4 py-2.5 font-sans text-[11px] text-drift-muted/60">
               {importMsg}
             </div>
           )}
             {publishMsg && (
-              <div className="rounded-xl border border-drift-border/20 bg-drift-surface/20 px-4 py-2.5 font-mono text-[11px] text-drift-muted/60">
+              <div className="rounded-xl border border-drift-border/20 bg-drift-surface/20 px-4 py-2.5 font-sans text-[11px] text-drift-muted/60">
                 {publishMsg}
               </div>
             )}

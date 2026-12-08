@@ -242,7 +242,7 @@ export function TimelineScrubber({
       role="group"
       aria-label={`linha do tempo dos eventos no mapa, ${counterLabel} entre ${startLabel} e ${endLabel}`}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-meta text-drift-muted">
+      <div className="mb-1.5 flex items-center justify-between gap-2 font-sans text-[10px] uppercase tracking-meta text-drift-muted">
         <span>{startLabel}</span>
         <span aria-hidden="true" className="flex-1 text-center text-drift-muted/60">
           {liveCounterLabel}

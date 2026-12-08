@@ -122,14 +122,14 @@ class LazyErrorBoundary extends Component<
             <div className="mb-2 font-display text-[13px] font-bold uppercase tracking-tag text-drift-warning">
               não foi possível carregar
             </div>
-            <p className="font-mono text-[11px] leading-relaxed text-drift-warning/60">
+            <p className="font-sans text-[11px] leading-relaxed text-drift-warning/60">
               falha ao baixar este painel. pode ser cache antigo após atualização ou conexão instável.
             </p>
           </div>
           <button
             onClick={this.handleRetry}
             disabled={this.state.clearing}
-            className="inline-flex w-full max-w-sm items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            className="inline-flex w-full max-w-sm items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           >
             {this.state.clearing ? (
               'recarregando…'

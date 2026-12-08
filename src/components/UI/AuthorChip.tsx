@@ -14,7 +14,7 @@
  *     etc. — fallback silencioso pro identicon). `referrerPolicy="no-referrer"`
  *     + `loading="lazy"` obrigatórios (LOCK_VIA_TEST avatar-url-safety).
  *
- * Visual: sutil — avatar 24px, alias font-mono uppercase tracking-meta
+ * Visual: sutil — avatar 24px, alias font-sans uppercase tracking-meta
  * text-drift-muted. Não compete com title/body do card. Tamanho `sm`
  * pra inset/overlay (cards no feed), `xs` pra comments list-variant
  * (mais compacto).
@@ -80,7 +80,7 @@ export function AuthorChip({
     >
       <Avatar pub={authorPub} picture={picture} px={px} alt={display} />
       <span
-        className={`font-mono uppercase tracking-meta text-drift-muted ${fontSize} ${aliasShadow}`}
+        className={`font-sans uppercase tracking-meta text-drift-muted ${fontSize} ${aliasShadow}`}
       >
         {display}
       </span>

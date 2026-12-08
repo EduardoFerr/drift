@@ -91,7 +91,7 @@ export function UpdatePrompt() {
   }, [])
 
   // V5 polish: toast slide-up bottom com border-left accent + paleta v0.7
-  // (drift-surface/border/accent), font-mono, AnimatePresence pra entrada/saída
+  // (drift-surface/border/accent), font-sans, AnimatePresence pra entrada/saída
   // suave em vez de pop in/out direto.
   return (
     <AnimatePresence>
@@ -106,7 +106,7 @@ export function UpdatePrompt() {
           className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-md rounded-2xl border border-drift-border/40 border-l-[3px] border-l-drift-accent bg-drift-surface/95 px-4 py-3.5 shadow-lg backdrop-blur"
         >
           <div className="flex items-start gap-3">
-            <div className="flex-1 font-mono">
+            <div className="flex-1 font-sans">
               <p className="text-[12px] font-medium text-drift-text">
                 Nova versão do Drift disponível
               </p>

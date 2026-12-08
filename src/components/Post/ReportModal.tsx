@@ -97,12 +97,12 @@ export function ReportModal({ post, vias = [], pending, onSubmit, onClose }: Rep
         {!confirmStep && (
           <>
             <SectionHeader title="motivo" />
-            <p className="px-1 font-mono text-[10px] text-drift-muted/60">
+            <p className="px-1 font-sans text-[10px] text-drift-muted/60">
               reports são públicos e assinados. ao atingir threshold, post some do feed default.
             </p>
 
             <div className="space-y-2 pl-3">
-              <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[11px]">
+              <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[11px]">
                 <div className="mb-1 text-[10px] uppercase tracking-meta text-drift-muted/40">
                   post denunciado
                 </div>
@@ -119,11 +119,11 @@ export function ReportModal({ post, vias = [], pending, onSubmit, onClose }: Rep
                     onClick={() => setSelected(opt.value)}
                     className={`w-full rounded-xl border px-4 py-3.5 text-left transition-colors ${toneClasses(opt.tone, active)}`}
                   >
-                    <div className="font-mono text-[13px]">
+                    <div className="font-sans text-[13px]">
                       {active ? '✓ ' : ''}
                       {opt.label}
                     </div>
-                    <div className="mt-0.5 font-mono text-[10px] opacity-60">
+                    <div className="mt-0.5 font-sans text-[10px] opacity-60">
                       {opt.description}
                     </div>
                   </button>
@@ -182,7 +182,7 @@ function ConfirmStep({
     <>
       <SectionHeader title="confirmar" />
       <div className="space-y-2 pl-3">
-        <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px]">
+        <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px]">
           <span className="text-drift-muted/50">motivo: </span>
           <span className="text-drift-accent">{reason}</span>
         </div>
@@ -195,7 +195,7 @@ function ConfirmStep({
         <div
           role="note"
           aria-label="aviso de privacidade do reporter"
-          className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[10px] leading-relaxed text-drift-warning"
+          className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[10px] leading-relaxed text-drift-warning"
         >
           <div className="mb-1 font-bold uppercase tracking-meta text-drift-warning">
             ⚠ privacy
@@ -210,7 +210,7 @@ function ConfirmStep({
             antes de denunciar conteúdo sensível.
           </p>
         </div>
-        <p className="px-1 font-mono text-[10px] leading-relaxed text-drift-muted/40">
+        <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/40">
           report é evento nostr imutável. não pode ser desfeito (§6).
         </p>
         {/* Aba Contágio (manifesto §24 emendado: nenhum sinal escondido):
@@ -218,7 +218,7 @@ function ConfirmStep({
         <p
           role="note"
           data-testid="report-contagion-note"
-          className="px-1 font-mono text-[10px] leading-relaxed text-drift-warning"
+          className="px-1 font-sans text-[10px] leading-relaxed text-drift-warning"
         >
           {/* Só promete o efeito no autor se o leitor o segue: sem follow o
               vínculo já é zero e os posts dele seguem chegando pelos contatos. */}
@@ -242,7 +242,7 @@ function ConfirmStep({
           <button
             onClick={onSubmit}
             disabled={pending}
-            className="rounded-xl border border-drift-danger/30 bg-drift-danger/10 px-4 py-2.5 font-mono text-[12px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/15 disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/40"
+            className="rounded-xl border border-drift-danger/30 bg-drift-danger/10 px-4 py-2.5 font-sans text-[12px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/15 disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/40"
           >
             {pending ? 'enviando…' : 'denunciar'}
           </button>
@@ -268,10 +268,10 @@ const AUTHORITIES: Authority[] = [
 function AuthoritiesBlock() {
   return (
     <div className="mt-3 rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3">
-      <div className="mb-1 font-mono text-[11px] font-semibold uppercase tracking-meta text-drift-warning">
+      <div className="mb-1 font-sans text-[11px] font-semibold uppercase tracking-meta text-drift-warning">
         denuncie também a autoridades
       </div>
-      <p className="mb-3 font-mono text-[10px] leading-relaxed text-drift-warning/50">
+      <p className="mb-3 font-sans text-[10px] leading-relaxed text-drift-warning/50">
         drift não substitui denúncia formal. canais oficiais têm capacidade de investigação que nenhuma rede descentralizada tem.
       </p>
       <div className="space-y-1.5">
@@ -281,7 +281,7 @@ function AuthoritiesBlock() {
             href={a.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-between rounded-lg border border-drift-warning/20 bg-drift-warning/5 px-3 py-2 font-mono text-[11px] text-drift-warning transition-colors hover:bg-drift-warning/10"
+            className="flex items-center justify-between rounded-lg border border-drift-warning/20 bg-drift-warning/5 px-3 py-2 font-sans text-[11px] text-drift-warning transition-colors hover:bg-drift-warning/10"
           >
             <span className="truncate">{a.name}</span>
             <span className="ml-2 shrink-0 text-drift-warning/50">{a.region} ↗</span>

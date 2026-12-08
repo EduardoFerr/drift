@@ -21,7 +21,7 @@ import { holdFeed, invalidateFeed } from '../../lib/feed'
 import { PersonNameKey } from './ContagionViaChip'
 
 const ACTION =
-  'rounded-lg border border-drift-border/50 px-3 py-2 font-mono text-[11px] uppercase tracking-meta text-drift-text transition-colors hover:border-drift-accent2 hover:text-drift-accent2 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 disabled:opacity-40'
+  'rounded-lg border border-drift-border/50 px-3 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-text transition-colors hover:border-drift-accent2 hover:text-drift-accent2 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 disabled:opacity-40'
 
 export function ContagionViaSheet({ vias, onClose }: { vias: readonly string[]; onClose: () => void }) {
   const [done, setDone] = useState<ReadonlySet<string>>(new Set())
@@ -75,7 +75,7 @@ export function ContagionViaSheet({ vias, onClose }: { vias: readonly string[]; 
     <SlideUpOverlay onClose={close} ariaLabel="chegou por">
       <ModalHeader title="chegou por" onClose={close} />
       <div className="space-y-4 pb-2">
-        <p className="font-mono text-[12px] leading-relaxed text-drift-text/85">
+        <p className="font-sans text-[12px] leading-relaxed text-drift-text/85">
           {vias.length > 1 ? 'estas pessoas driftaram' : 'esta pessoa driftou'} este post, e você confia
           nela{vias.length > 1 ? 's' : ''} — por isso ele chegou até você.
         </p>
@@ -85,12 +85,12 @@ export function ContagionViaSheet({ vias, onClose }: { vias: readonly string[]; 
               key={pub}
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-drift-border/40 bg-drift-surface/40 px-3 py-2.5"
             >
-              <span className="flex min-w-0 font-mono text-[12px] text-drift-text">
+              <span className="flex min-w-0 font-sans text-[12px] text-drift-text">
                 <PersonNameKey pub={pub} />
               </span>
               {done.has(pub) ? (
                 <span className="flex items-center gap-2">
-                  <span className="font-mono text-[11px] uppercase tracking-meta text-drift-accent2">não traz mais</span>
+                  <span className="font-sans text-[11px] uppercase tracking-meta text-drift-accent2">não traz mais</span>
                   <button
                     type="button"
                     ref={keep(pub)}
@@ -131,7 +131,7 @@ export function ContagionViaSheet({ vias, onClose }: { vias: readonly string[]; 
               </>
             ))}
         </p>
-        <p className="font-mono text-[11px] leading-relaxed text-drift-muted">
+        <p className="font-sans text-[11px] leading-relaxed text-drift-muted">
           os posts que essa pessoa escreve continuam aparecendo. ela para de trazer posts de outras
           pessoas para a sua aba contágio, e o que ela afunda ou denuncia passa a pesar como o de quem
           você só segue (um post que só ela escondia pode voltar). fica só no seu aparelho — desfaça

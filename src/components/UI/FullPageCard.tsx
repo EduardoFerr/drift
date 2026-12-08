@@ -43,10 +43,11 @@
  */
 
 import type { ReactNode, MouseEvent as ReactMouseEvent } from 'react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 // `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
 import { m, useReducedMotion } from 'framer-motion'
-import { DriftButton } from './DriftButton'
+import { Icon } from '../Brand/Brand'
+import { useFocusTrap } from './useFocusTrap'
 import { MOTION } from '../../lib/motion'
 
 export interface FullPageCardProps {
@@ -126,22 +127,14 @@ export function FullPageCard({
     return () => window.removeEventListener('keydown', onKey)
   }, [escDismissible, onClose])
 
-  // Default header right = "FECHAR" via DriftButton ghost variant.
-  // Caller pode passar null pra esconder, ou ReactNode próprio (ex:
-  // ComposeOverlay passa "CANCELAR" custom).
-  const right =
-    headerRight === undefined ? (
-      <DriftButton
-        variant="ghost"
-        size="md"
-        onClick={onClose}
-        aria-label={`fechar ${ariaLabel ?? title}`}
-      >
-        fechar
-      </DriftButton>
-    ) : (
-      headerRight
-    )
+  // v3.1: voltar à esquerda (ícone, 44 px) quando não há ação própria
+  // à direita; com headerRight (ex.: Compose "Cancelar"), ele manda.
+  const right = headerRight ?? null
+  const showBack = headerRight === undefined
+
+  // v3.1 (F112/F115): foco preso na tela e devolvido a quem abriu.
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  useFocusTrap(rootRef)
 
   // Backdrop click handler — só dispara se clickOutToClose=true E o
   // event.target for o próprio container (não bubble de child).
@@ -166,9 +159,22 @@ export function FullPageCard({
       aria-modal="true"
       aria-label={ariaLabel ?? title}
       onClick={handleBackdropClick}
+      ref={rootRef}
     >
-      <header className="flex shrink-0 items-center justify-between border-b border-drift-border px-5 py-[15px]">
-        <h2 className="font-display text-[19px] font-extrabold leading-none text-drift-accent">
+      <header className="flex h-[52px] shrink-0 items-center gap-1.5 pl-1.5 pr-2.5 text-drift-text">
+        {showBack ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={`voltar · fechar ${ariaLabel ?? title}`}
+            className="flex h-11 w-11 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+          >
+            <Icon name="voltar" />
+          </button>
+        ) : (
+          <span className="w-2.5" />
+        )}
+        <h2 className="tracking-head flex-1 truncate font-display text-[20px] font-bold leading-none text-drift-text">
           {title}
         </h2>
         {right}

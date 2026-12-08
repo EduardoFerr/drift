@@ -68,7 +68,7 @@ export function FeedTabs({ onActiveTabTap }: FeedTabsProps = {}) {
   return (
     // 4 abas: abaixo de 375 px o tracking/padding cheio estourava a largura
     // ("contág" cortado a 320 px — WCAG 1.4.10 Reflow)
-    <div className="flex items-stretch font-mono text-[12px] uppercase tracking-[1px] min-[375px]:tracking-[2px]">
+    <div className="flex items-stretch font-sans text-[12px] uppercase tracking-[1px] min-[375px]:tracking-[2px]">
       <div className="relative flex flex-1 items-stretch" role="tablist" aria-label="feed">
         {tabs.map((t) => (
           <FeedTabBtn

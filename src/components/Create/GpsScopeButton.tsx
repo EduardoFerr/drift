@@ -194,7 +194,7 @@ export function GpsScopeButton({
         aria-haspopup="menu"
         aria-expanded={open}
         data-gps-scope={value}
-        className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 disabled:opacity-40 ${
+        className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-sans text-[11px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 disabled:opacity-40 ${
           isActive
             ? 'border-drift-accent2/40 bg-drift-accent2/10 text-drift-accent2 hover:bg-drift-accent2/15'
             : 'border-drift-border/40 bg-drift-surface/30 text-drift-muted hover:border-drift-accent2/30 hover:text-drift-text'
@@ -218,7 +218,7 @@ export function GpsScopeButton({
           }
           className="absolute right-0 top-full z-50 mt-2 w-[280px] rounded-xl border border-drift-border/60 bg-drift-bg shadow-xl"
         >
-          <div className="border-b border-drift-border/40 px-3 py-2 font-mono text-[10px] uppercase tracking-meta text-drift-muted">
+          <div className="border-b border-drift-border/40 px-3 py-2 font-sans text-[10px] uppercase tracking-meta text-drift-muted">
             localização deste post — manifesto §28
           </div>
           <div role="radiogroup" aria-label="granularidade de localização" className="p-1.5">
@@ -242,11 +242,11 @@ export function GpsScopeButton({
                     {opt.icon}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-mono text-[12px] uppercase tracking-meta">
+                    <span className="block font-sans text-[12px] uppercase tracking-meta">
                       {active ? '✓ ' : ''}
                       {opt.label}
                     </span>
-                    <span className="mt-0.5 block font-mono text-[10px] leading-snug text-drift-muted">
+                    <span className="mt-0.5 block font-sans text-[10px] leading-snug text-drift-muted">
                       {opt.impact}
                     </span>
                   </span>

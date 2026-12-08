@@ -2,7 +2,7 @@
  * Track C.4.2 — render de um comment individual no `<ThreadView>`.
  *
  * Mantém vocabulário visual do PostViewer/SubpostLayout: header em
- * font-display, body em font-mono, tokens drift-*. Card central ocupa
+ * font-display, body em font-sans, tokens drift-*. Card central ocupa
  * o viewport sob o header sticky.
  *
  * Comments moderados (score = -999) são filtrados em `buildThread`,
@@ -180,12 +180,12 @@ function CwHiddenPlaceholder({
       <DriftChip variant="warning" size="sm" active icon="⚠" ariaLabel={`aviso de conteúdo: ${warning}`}>
         {warning}
       </DriftChip>
-      <span className="font-mono text-[12px] text-drift-muted">
+      <span className="font-sans text-[12px] text-drift-muted">
         autor marcou — manifesto §27
       </span>
       <button
         onClick={onReveal}
-        className="rounded-xl bg-drift-accent2 px-5 py-3.5 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+        className="rounded-xl bg-drift-accent2 px-5 py-3.5 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
       >
         ver mesmo assim
       </button>
@@ -196,15 +196,15 @@ function CwHiddenPlaceholder({
 function HiddenPlaceholder({ onReveal }: { onReveal: () => void }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-      <span className="font-mono text-[12px] uppercase tracking-meta text-drift-warning">
+      <span className="font-sans text-[12px] uppercase tracking-meta text-drift-warning">
         [comentário oculto]
       </span>
-      <span className="font-mono text-[12px] text-drift-muted">
+      <span className="font-sans text-[12px] text-drift-muted">
         moderado pela comunidade — manifesto §26
       </span>
       <button
         onClick={onReveal}
-        className="rounded-xl bg-drift-accent2 px-5 py-3.5 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+        className="rounded-xl bg-drift-accent2 px-5 py-3.5 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
       >
         ver oculto
       </button>
@@ -350,12 +350,12 @@ function ListVariant({
             size="xs"
             className="min-w-0 truncate"
           />
-          <span className="shrink-0 font-mono text-[12px] uppercase tracking-meta text-drift-muted">
+          <span className="shrink-0 font-sans text-[12px] uppercase tracking-meta text-drift-muted">
             {timeAgo(node.created_at)}
           </span>
           {node.content_warning && (
             <span
-              className="shrink-0 rounded-lg border border-drift-warning/20 bg-drift-warning/5 px-1.5 py-0.5 font-mono text-[12px] uppercase tracking-meta text-drift-warning"
+              className="shrink-0 rounded-lg border border-drift-warning/20 bg-drift-warning/5 px-1.5 py-0.5 font-sans text-[12px] uppercase tracking-meta text-drift-warning"
               title={`autor marcou: ${node.content_warning}`}
               aria-label={`aviso de conteúdo: ${node.content_warning}`}
             >
@@ -364,7 +364,7 @@ function ListVariant({
           )}
           {isNew && (
             <span
-              className="shrink-0 rounded-lg border border-drift-accent2/20 bg-drift-accent2/5 px-1.5 py-0.5 font-mono text-[12px] uppercase tracking-meta text-drift-accent2"
+              className="shrink-0 rounded-lg border border-drift-accent2/20 bg-drift-accent2/5 px-1.5 py-0.5 font-sans text-[12px] uppercase tracking-meta text-drift-accent2"
               aria-label="comentário novo"
             >
               NOVO
@@ -378,7 +378,7 @@ function ListVariant({
               e.stopPropagation()
               onToggleExpand()
             }}
-            className="shrink-0 rounded-lg border border-drift-border/30 bg-drift-surface/30 px-1.5 py-0.5 font-mono text-[12px] uppercase tracking-meta text-drift-muted hover:border-drift-accent2/25 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            className="shrink-0 rounded-lg border border-drift-border/30 bg-drift-surface/30 px-1.5 py-0.5 font-sans text-[12px] uppercase tracking-meta text-drift-muted hover:border-drift-accent2/25 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             aria-label={
               isExpanded
                 ? `colapsar ${childCount} ${childCount === 1 ? 'resposta' : 'respostas'}`
@@ -428,7 +428,7 @@ function ListVariant({
               />
               {cwBlur && (
                 <span
-                  className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-[12px] uppercase tracking-meta text-drift-warning"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center font-sans text-[12px] uppercase tracking-meta text-drift-warning"
                   aria-hidden="true"
                 >
                   toque pra revelar
@@ -438,7 +438,7 @@ function ListVariant({
           )}
           <p
             ref={textRef}
-            className={`${expanded ? '' : 'line-clamp-6'} whitespace-pre-wrap break-words font-mono text-fluid-base leading-relaxed text-drift-text ${
+            className={`${expanded ? '' : 'line-clamp-6'} whitespace-pre-wrap break-words font-sans text-fluid-base leading-relaxed text-drift-text ${
               cwBlur ? 'blur-sm' : ''
             }`}
             onClick={
@@ -462,7 +462,7 @@ function ListVariant({
                 e.stopPropagation()
                 setExpanded((v) => !v)
               }}
-              className="mt-1 font-mono text-[12px] text-drift-accent hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
+              className="mt-1 font-sans text-[12px] text-drift-accent hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
               aria-label={expanded ? 'ver menos do comentário' : 'ver mais do comentário'}
             >
               {expanded ? 'ver menos' : 'ver mais'}
@@ -472,7 +472,7 @@ function ListVariant({
       )}
 
       {/* Footer meta */}
-      <footer className="flex items-center gap-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted">
+      <footer className="flex items-center gap-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted">
         {childCount > 0 && (
           <span className="text-drift-accent2">
             ↳ {childCount} {childCount === 1 ? 'resposta' : 'respostas'}

@@ -47,7 +47,7 @@ export function AppearanceCard({ onClose }: CardProps) {
     <FullPageCard onClose={onClose} title="aparência" ariaLabel="aparência — temas">
       <div className="space-y-3 px-4 py-5">
         <SectionHeader title="tema visual" />
-        <p className="px-1 font-mono text-[10px] leading-relaxed text-drift-muted/60">
+        <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
           decisão local — não vai pra rede, não muda como outros usuários veem você.
         </p>
 
@@ -75,15 +75,15 @@ export function AppearanceCard({ onClose }: CardProps) {
                       {meta.name}
                     </span>
                     {isActive && (
-                      <span className="rounded-md bg-drift-accent2/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-meta text-drift-accent2">
+                      <span className="rounded-md bg-drift-accent2/15 px-2 py-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-accent2">
                         ativo
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 font-mono text-[11px] italic text-drift-muted/60">
+                  <p className="mt-1 font-sans text-[11px] italic text-drift-muted/60">
                     {meta.tagline}
                   </p>
-                  <p className="mt-1.5 font-mono text-[10px] uppercase tracking-meta text-drift-muted/40">
+                  <p className="mt-1.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/40">
                     {meta.mood}
                   </p>
                 </div>
@@ -106,10 +106,10 @@ export function AppearanceCard({ onClose }: CardProps) {
             className="mt-1 flex w-full items-start justify-between gap-3.5 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 text-left transition-colors hover:border-drift-accent2/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           >
             <div className="min-w-0 flex-1">
-              <div className="font-mono text-[13px] text-drift-text">
+              <div className="font-sans text-[13px] text-drift-text">
                 refração líquida
               </div>
-              <div className="mt-0.5 font-mono text-[10px] leading-relaxed text-drift-muted/50">
+              <div className="mt-0.5 font-sans text-[10px] leading-relaxed text-drift-muted/50">
                 ao segurar um post, a superfície dobra a luz como água —
                 a onda nasce no dedo e dissipa. desliga sozinho se você
                 pediu menos movimento no sistema.
@@ -236,7 +236,7 @@ function Swatch({
 }) {
   return (
     <div
-      className="grid flex-1 place-items-center font-mono text-[9px] uppercase tracking-meta"
+      className="grid flex-1 place-items-center font-sans text-[9px] uppercase tracking-meta"
       style={{ background: bg, color: textColor }}
     >
       {label}

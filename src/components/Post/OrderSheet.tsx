@@ -44,15 +44,15 @@ export function OrderSheet({ terms, onClose }: { terms: OrderTerms; onClose: () 
         <dl className="divide-y divide-drift-border/40 rounded-2xl border border-drift-border/40 bg-drift-surface">
           <div className="flex min-h-11 items-center justify-between px-4">
             <dt>Drift</dt>
-            <dd><span className="font-mono">{fmt(o.drift)}</span> pessoas</dd>
+            <dd><span className="font-sans">{fmt(o.drift)}</span> pessoas</dd>
           </div>
           <div className="flex min-h-11 items-center justify-between px-4">
             <dt>Conversa</dt>
-            <dd><span className="font-mono">{fmt(o.conversa)}</span> comentários</dd>
+            <dd><span className="font-sans">{fmt(o.conversa)}</span> comentários</dd>
           </div>
           <div className="flex min-h-11 items-center justify-between px-4">
             <dt>Idade</dt>
-            <dd><span className="font-mono">{fmt(o.idadeHoras, 1)}</span> h</dd>
+            <dd><span className="font-sans">{fmt(o.idadeHoras, 1)}</span> h</dd>
           </div>
         </dl>
         <p className="text-[13px] text-drift-muted">
