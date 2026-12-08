@@ -3,7 +3,7 @@
  * Regra em lib/status-band.ts; aqui só os sinais e o desenho.
  */
 import { useEffect, useState } from 'react'
-import { statusBandState } from '../../lib/status-band'
+import { statusBandState, SYNC_GRACE_MS } from '../../lib/status-band'
 import { useSyncStore } from '../../lib/sync'
 import { useOutboxStore } from '../../lib/outbox'
 import { useBootStore } from '../../lib/bootstrap'
@@ -24,19 +24,34 @@ function useOnline(): boolean {
   return online
 }
 
+/** true depois de o sync ficar inativo por SYNC_GRACE_MS seguidos. */
+function useSyncGraceOver(syncActive: boolean): boolean {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (syncActive) {
+      setOver(false)
+      return
+    }
+    const t = setTimeout(() => setOver(true), SYNC_GRACE_MS)
+    return () => clearTimeout(t)
+  }, [syncActive])
+  return over
+}
+
 export function StatusBand({ onOpenStatus }: { onOpenStatus: () => void }) {
   const online = useOnline()
   const syncActive = useSyncStore((s) => s.active)
   const queued = useOutboxStore((s) => s.items.length)
   const degraded = useBootStore((s) => s.degradedReasons.length)
-  const state = statusBandState({ online, syncActive, queued, degraded })
+  const syncGraceOver = useSyncGraceOver(syncActive)
+  const state = statusBandState({ online, syncActive, syncGraceOver, queued, degraded })
   if (!state) return null
   return (
     <div
       role="status"
       aria-live="polite"
       data-testid="status-band"
-      className="mt-2 flex min-h-11 items-center gap-3 rounded-xl border-[1.5px] border-drift-warning bg-drift-surface px-3 text-[13px] text-drift-text"
+      className="pointer-events-auto mt-2 flex min-h-11 items-center gap-3 rounded-xl border-[1.5px] border-drift-warning bg-drift-surface px-3 text-[13px] text-drift-text"
     >
       <span className="flex-1">{state.text}</span>
       {queued > 0 && <OutboxIndicator />}
