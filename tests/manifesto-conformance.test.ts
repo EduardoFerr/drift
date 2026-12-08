@@ -404,12 +404,15 @@ describe('Vocabulary UI guard (V0 redesign — Marshall LOCK_VIA_TEST)', () => {
    *   3. String literal: `'espalhar'`, `"enterrar"`, ou backtick
    */
   function detectVocabOffense(line: string): boolean {
-    const banned = /\b(?:espalha|enterra)\w*\b/i
+    // v3.1 (leva 5): "espalharam" é o RESULTADO oficial ("214 espalharam",
+    // "14 pessoas espalharam"); só ele passa. "Espalhar"/"enterrar" como
+    // nome de AÇÃO continuam banidos (as ações são Drift e Sink).
+    const banned = /\b(?:espalha(?!ram\b)|enterra)\w*\b/i
     if (!banned.test(line)) return false
     // Caso (3): string literal contendo o termo
-    if (/(['"`])[^'"`]*\b(?:espalha|enterra)\w*\b[^'"`]*\1/i.test(line)) return true
+    if (/(['"`])[^'"`]*\b(?:espalha(?!ram\b)|enterra)\w*\b[^'"`]*\1/i.test(line)) return true
     // Caso (1): JSX text após >
-    if (/>[^<]*\b(?:espalha|enterra)\w*\b/i.test(line)) return true
+    if (/>[^<]*\b(?:espalha(?!ram\b)|enterra)\w*\b/i.test(line)) return true
     // Caso (2): linha de JSX text puro (sem código TS — typicamente
     // só whitespace + palavra). Heurística: linha não tem `=`, `(`,
     // `{`, `:` antes do termo (caso geral de prop/expr) e não tem

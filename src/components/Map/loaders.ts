@@ -1,0 +1,151 @@
+/**
+ * Leitura do SQLite local para Mapa, Caminho e Atividade (v3.1).
+ *
+ * Só lê `posts`, `spreads`, `comments`, `follows` e `users_metadata`.
+ * A tabela de sinks (`buries`) NÃO é lida aqui: nenhum número de Sink
+ * aparece nessas telas. Contraprova em tests/v31-leva-5-*.test.ts.
+ */
+
+import { db } from '../../lib/db'
+import { parseSubposts } from '../../lib/feed'
+import type { GeoPoint } from '../../types/drift'
+import type { ActivityEvent } from '../../lib/activity'
+import type { AreaPostInput } from '../../lib/map-view'
+import type { PathInput } from '../../lib/post-path'
+
+type Loc = Pick<GeoPoint, 'lat' | 'lng'>
+
+export function parseLoc(raw: string | null | undefined): Loc | null {
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as { lat?: unknown; lng?: unknown }
+    if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return null
+    if (!Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return null
+    return { lat: v.lat, lng: v.lng }
+  } catch {
+    return null
+  }
+}
+
+/** Nome exibível: display_name, name, ou "anon…xxxxxx" (como o AuthorChip). */
+export function fallbackName(pub: string): string {
+  return `anon…${pub.slice(-6)}`
+}
+
+export async function loadNames(pubs: Iterable<string>): Promise<Map<string, string>> {
+  const list = [...new Set(pubs)]
+  const out = new Map<string, string>()
+  for (let i = 0; i < list.length; i += 400) {
+    const chunk = list.slice(i, i + 400)
+    if (chunk.length === 0) continue
+    const rows = await db.exec<{ npub: string; display_name: string | null; name: string | null }>(
+      `SELECT npub, display_name, name FROM users_metadata WHERE npub IN (${chunk.map(() => '?').join(',')})`,
+      chunk,
+    )
+    for (const r of rows) {
+      const n = (r.display_name ?? '').trim() || (r.name ?? '').trim()
+      if (n) out.set(r.npub, n)
+    }
+  }
+  return out
+}
+
+/** Global / Sua rede: posts com local desde `since`. */
+export async function loadAreaPosts(since: number, followerPub?: string): Promise<AreaPostInput[]> {
+  const rows = followerPub
+    ? await db.exec<{ id: string; author_pub: string; created_at: number; location: string | null }>(
+        `SELECT id, author_pub, created_at, location FROM posts
+         WHERE location IS NOT NULL AND created_at >= ? AND score > -999
+           AND author_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?)
+         ORDER BY created_at ASC LIMIT 5000`,
+        [since, followerPub],
+      )
+    : await db.exec<{ id: string; author_pub: string; created_at: number; location: string | null }>(
+        `SELECT id, author_pub, created_at, location FROM posts
+         WHERE location IS NOT NULL AND created_at >= ? AND score > -999
+         ORDER BY created_at ASC LIMIT 5000`,
+        [since],
+      )
+  return rows.map((r) => ({ id: r.id, authorPub: r.author_pub, createdAt: r.created_at, location: parseLoc(r.location) }))
+}
+
+export async function countFollows(followerPub: string): Promise<number> {
+  const row = await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM follows WHERE follower_pub = ?`, [followerPub])
+  return row?.n ?? 0
+}
+
+export interface LoadedPost {
+  input: PathInput
+  text: string
+}
+
+/** Post + Drifts + conversa, para o Caminho e o modo "Este post". */
+export async function loadPostPath(postId: string): Promise<LoadedPost | null> {
+  const post = await db.get<{ id: string; author_pub: string; created_at: number; location: string | null; content: string }>(
+    `SELECT id, author_pub, created_at, location, content FROM posts WHERE id = ?`,
+    [postId],
+  )
+  if (!post) return null
+  const [spreads, comments] = await Promise.all([
+    db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
+      `SELECT spreader_pub, created_at, location FROM spreads WHERE post_id = ? ORDER BY created_at ASC`,
+      [postId],
+    ),
+    db.exec<{ author_pub: string; created_at: number }>(
+      `SELECT author_pub, created_at FROM comments WHERE post_id = ? AND score > -999 ORDER BY created_at ASC`,
+      [postId],
+    ),
+  ])
+  return {
+    text: postText(post.content),
+    input: {
+      post: { id: post.id, authorPub: post.author_pub, createdAt: post.created_at, location: parseLoc(post.location) },
+      spreads: spreads.map((s) => ({ pub: s.spreader_pub, createdAt: s.created_at, location: parseLoc(s.location) })),
+      comments: comments.map((c) => ({ pub: c.author_pub, createdAt: c.created_at })),
+    },
+  }
+}
+
+/** Primeiro texto do post (para o resumo do topo). */
+export function postText(content: string): string {
+  try {
+    const subs = parseSubposts(content)
+    const t = subs.map((s) => s.text ?? '').find((x) => x.trim())
+    return (t ?? '').trim()
+  } catch {
+    return ''
+  }
+}
+
+/** Eventos da Atividade de `me` (posts seus, Drifts e respostas neles, seguidores). */
+export async function loadActivityEvents(me: string): Promise<ActivityEvent[]> {
+  const [posts, spreads, comments, follows] = await Promise.all([
+    db.exec<{ id: string; created_at: number; location: string | null }>(
+      `SELECT id, created_at, location FROM posts WHERE author_pub = ? ORDER BY created_at DESC LIMIT 300`,
+      [me],
+    ),
+    db.exec<{ id: number; post_id: string; spreader_pub: string; created_at: number; location: string | null; event_id: string }>(
+      `SELECT s.id, s.post_id, s.spreader_pub, s.created_at, s.location, s.event_id
+       FROM spreads s JOIN posts p ON p.id = s.post_id
+       WHERE p.author_pub = ? ORDER BY s.created_at DESC LIMIT 3000`,
+      [me],
+    ),
+    db.exec<{ id: string; post_id: string; author_pub: string; created_at: number; content: string }>(
+      `SELECT c.id, c.post_id, c.author_pub, c.created_at, c.content
+       FROM comments c JOIN posts p ON p.id = c.post_id
+       WHERE p.author_pub = ? AND c.author_pub != ? AND c.score > -999
+       ORDER BY c.created_at DESC LIMIT 300`,
+      [me, me],
+    ),
+    db.exec<{ follower_pub: string; created_at: number }>(
+      `SELECT follower_pub, created_at FROM follows WHERE following_pub = ? ORDER BY created_at DESC LIMIT 300`,
+      [me],
+    ),
+  ])
+  const out: ActivityEvent[] = []
+  for (const p of posts) out.push({ kind: 9078, id: p.id, postId: p.id, pubkey: me, created_at: p.created_at, location: parseLoc(p.location) })
+  for (const s of spreads) out.push({ kind: 9079, id: s.event_id || `s${s.id}`, postId: s.post_id, pubkey: s.spreader_pub, created_at: s.created_at, location: parseLoc(s.location) })
+  for (const c of comments) out.push({ kind: 1111, id: c.id, postId: c.post_id, pubkey: c.author_pub, created_at: c.created_at, content: c.content })
+  for (const f of follows) out.push({ kind: 3, id: `f:${f.follower_pub}`, pubkey: f.follower_pub, created_at: f.created_at, followed: me })
+  return out
+}
