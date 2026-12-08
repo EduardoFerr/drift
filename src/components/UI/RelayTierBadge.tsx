@@ -1,22 +1,15 @@
 /**
- * RelayTierBadge — chip semântico mostrando o TIER de moderação de um
- * relay (D3 do plano relay moderation, deliberação HIMYM 2026-05-17).
+ * RelayTierBadge — etiqueta do nível de moderação de um relay.
  *
- * Manifesto §17 adendo: operador de relay é autoridade independente.
- * Cliente Drift deve expor o tier visualmente pra user escolher
- * conscientemente — transparência > opacidade (Barney threat model).
+ * Manifesto §17 adendo: o operador do relay é autoridade independente.
+ * O drift mostra o nível de cada relay para quem escolhe os relays
+ * decidir sabendo; transparência > opacidade.
  *
- * 6 tiers (espelha `RelayPolicy` em `config/relays-directory.ts`):
- *   - `manual-spam-only`   ⚪ neutro     — rate-limit técnico, sem AI
- *   - `unmoderated`        🟢 spread     — sem rejeição de conteúdo
- *   - `ai-assisted-opt-in` 🔵 accent2    — labels NIP-56 via bot opt-in
- *   - `ai-automated`       🟡 warning    — reject server-side por classifier (RED FLAG → audit obrigatório)
- *   - `manual-human`       🔵 accent     — mod humano (raro, geralmente community)
- *   - `private`            ⚫ neutro     — membership/whitelist
- *   - `unknown`            ⚫ neutro     — NIP-11 sem `drift_policy`, política não declarada
- *
- * Visual: rounded-lg, font-sans uppercase tracking-meta, ~24px tall.
- * Sempre com aria-label expandido pra screen reader entender contexto.
+ * v3.1 (telas 10a e 17f): 7 níveis com nome em português simples, todos
+ * na mesma pílula neutra (fundo surf2). A cor não carrega o nível: o
+ * texto carrega (o verde da rede é só o ponto "funcionando" de 10a).
+ * Os 6 primeiros espelham `RelayPolicy` (config/relays-directory.ts);
+ * o sétimo é `unknown` (NIP-11 sem `drift_policy`).
  */
 
 import type { RelayPolicy } from '../../config/relays-directory'
@@ -25,88 +18,89 @@ export type RelayTier = RelayPolicy | 'unknown'
 
 interface RelayTierBadgeProps {
   tier: RelayTier
-  /** Tamanho compacto pra listas densas; default = sm. */
+  /** Compacto para listas densas; padrão = sm. */
   size?: 'xs' | 'sm'
 }
 
-interface TierConfig {
+export interface TierLevel {
+  tier: RelayTier
+  /** Nome curto, como aparece na pílula. */
   label: string
-  tone: 'neutral' | 'spread' | 'accent2' | 'warning' | 'accent' | 'dim'
-  ariaSuffix: string
+  /** O que o nível significa (folha 17f). */
+  meaning: string
 }
 
-const TIER_CONFIG: Record<RelayTier, TierConfig> = {
-  'manual-spam-only': {
-    label: 'sem AI',
-    tone: 'neutral',
-    ariaSuffix: 'rate-limit técnico, sem AI scan',
+/**
+ * Os 7 níveis, na ordem da folha "O que cada nível significa" (17f).
+ * Fonte única dos textos: a pílula e a folha leem daqui.
+ */
+export const TIER_LEVELS: readonly TierLevel[] = [
+  {
+    tier: 'manual-spam-only',
+    label: 'Só antispam',
+    meaning: 'Limite técnico contra spam em massa. Nada é lido por máquina.',
   },
-  unmoderated: {
-    label: 'livre',
-    tone: 'spread',
-    ariaSuffix: 'sem moderação de conteúdo declarada',
+  { tier: 'unmoderated', label: 'Livre', meaning: 'O relay não recusa conteúdo.' },
+  {
+    tier: 'manual-human',
+    label: 'Manual',
+    meaning: 'Uma pessoa revisa denúncias. Comum em relays de comunidade.',
   },
-  'ai-assisted-opt-in': {
-    label: 'AI opt-in',
-    tone: 'accent2',
-    ariaSuffix: 'labels NIP-56 via bot opt-in — você escolhe seguir',
+  {
+    tier: 'ai-assisted-opt-in',
+    label: 'IA assistida',
+    meaning: 'Um robô marca posts com etiquetas; nada é recusado por ele.',
   },
-  'ai-automated': {
-    label: 'AI auto',
-    tone: 'warning',
-    ariaSuffix: 'reject server-side por classifier — exige audit público do modelo',
+  {
+    tier: 'ai-automated',
+    label: 'IA automática',
+    meaning:
+      'Um classificador recusa posts no servidor. Só entra se você adicionar, e o relay precisa publicar a regra.',
   },
-  'manual-human': {
-    label: 'mod humano',
-    tone: 'accent',
-    ariaSuffix: 'moderador humano revisa eventos',
+  { tier: 'private', label: 'Privado', meaning: 'Só membros entram.' },
+  {
+    tier: 'unknown',
+    label: 'Não declarada',
+    meaning: 'O relay não diz o que filtra; você assume o risco.',
   },
-  private: {
-    label: 'privado',
-    tone: 'dim',
-    ariaSuffix: 'membership ou whitelist obrigatório',
-  },
-  unknown: {
-    label: 'política?',
-    tone: 'dim',
-    ariaSuffix: 'política não declarada via NIP-11; user assume risco',
-  },
+] as const
+
+const BY_TIER = new Map(TIER_LEVELS.map((l) => [l.tier, l]))
+
+export function tierLevel(tier: RelayTier): TierLevel {
+  return BY_TIER.get(tier) ?? (BY_TIER.get('unknown') as TierLevel)
 }
 
-const TONE_CLASSES: Record<TierConfig['tone'], string> = {
-  neutral: 'border-drift-border/40 bg-drift-surface/30 text-drift-muted/80',
-  spread: 'border-drift-spread/30 bg-drift-spread/10 text-drift-spread',
-  accent2: 'border-drift-accent2/40 bg-drift-accent2/10 text-drift-accent2',
-  warning: 'border-drift-warning/40 bg-drift-warning/10 text-drift-warning',
-  accent: 'border-drift-accent/40 bg-drift-accent/10 text-drift-accent',
-  dim: 'border-drift-border/30 bg-drift-surface/20 text-drift-muted/50',
+/** Níveis em que o relay modera conteúdo (aviso de 10a). */
+export function isModeratedTier(tier: RelayTier): boolean {
+  return (
+    tier === 'manual-human' ||
+    tier === 'ai-assisted-opt-in' ||
+    tier === 'ai-automated' ||
+    tier === 'private'
+  )
 }
 
 export function RelayTierBadge({ tier, size = 'sm' }: RelayTierBadgeProps) {
-  const cfg = TIER_CONFIG[tier]
-  const sizeCls =
-    size === 'xs'
-      ? 'px-1.5 py-0.5 text-[9px]'
-      : 'px-2 py-0.5 text-[10px]'
+  const lvl = tierLevel(tier)
+  const sizeCls = size === 'xs' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-[3px] text-[11px]'
   return (
     <span
-      className={`inline-flex items-center rounded-md border font-sans uppercase tracking-meta ${TONE_CLASSES[cfg.tone]} ${sizeCls}`}
-      aria-label={`política do relay: ${cfg.label} — ${cfg.ariaSuffix}`}
-      title={cfg.ariaSuffix}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-lg bg-drift-surf2 font-sans font-semibold text-drift-body ${sizeCls}`}
+      aria-label={`moderação do relay: ${lvl.label}. ${lvl.meaning}`}
+      title={lvl.meaning}
     >
-      {cfg.label}
+      {lvl.label}
     </span>
   )
 }
 
 /**
- * Helper: deriva `RelayTier` a partir de uma combinação opcional de:
- *  - `policy` declarada no curated directory (autoritativo se vier de
- *    `RELAY_DIRECTORY` em `config/relays-directory.ts`)
- *  - `drift_policy` em NIP-11 (operator self-declared)
+ * Deriva o nível a partir de:
+ *  - `policy` declarada no diretório curado (autoritativo);
+ *  - `drift_policy` do NIP-11 (declarada pelo operador).
  *
- * Quando NENHUM dos dois está presente, retorna `'unknown'` — Barney
- * red flag (Settings UI deve dar aviso adicional).
+ * Sem nenhum dos dois, `unknown` ("Não declarada").
  */
 export function deriveRelayTier(input: {
   curatedPolicy?: RelayPolicy

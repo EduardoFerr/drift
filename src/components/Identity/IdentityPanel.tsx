@@ -58,13 +58,17 @@ const NSEC_REVEAL_TTL_MS = 60_000
  * dupla (textarea + alert) antes de executar.
  */
 
+export type IdentityPanelTab = 'backup' | 'import' | 'passkey'
+
 interface Props {
   identity: DriftIdentity
   onClose: () => void
+  /** Aba ao abrir (v3.1: "Refazer backup" e "Passkey" de 10b entram direto). */
+  initialTab?: IdentityPanelTab
 }
 
-export function IdentityPanel({ identity, onClose }: Props) {
-  const [tab, setTab] = useState<'backup' | 'import' | 'passkey'>('backup')
+export function IdentityPanel({ identity, onClose, initialTab = 'backup' }: Props) {
+  const [tab, setTab] = useState<IdentityPanelTab>(initialTab)
 
   return (
     <FullPageCard onClose={onClose} title="sua identidade" ariaLabel="sua identidade">

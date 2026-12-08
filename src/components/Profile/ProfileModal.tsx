@@ -1,297 +1,88 @@
 /**
- * ProfileModal — perfil expandido (MVP pós-deliberação HIMYM 2026-05-17).
+ * Perfil (v3.1 · 07a meu perfil, 07b perfil de outra pessoa).
  *
- * Hero sempre visível (avatar + display_name + npub + tier + idade)
- * seguido de 4 seções accordion: identidade / atividade / peso & alcance /
- * minhas listas.
+ * 07a: nome, chave curta com copiar, bio, Editar perfil / Trocar
+ * identidade, alcance (posts · espalharam seus posts · cidades), "Seu
+ * peso na rede" (antiguidade, engajamento, partes por post — só você
+ * vê), abas Posts · Fixados · Listas. A entrada de Ajustes (09) fica
+ * aqui, na engrenagem.
+ * 07b: Seguir / Silenciar, posts · posts dela que chegaram a você ·
+ * seus posts que ela espalhou, abas Posts · Fixados. Nenhum número de
+ * sink em lugar nenhum.
  *
- * **Manifesto §5.3**: 3 modos canônicos
- *   - Anônimo (default): display_name vazio → "anônimo" italic
- *   - Semi-anônimo: kind 0 com `name`/`display_name`
- *   - Identificado: kind 0 com nome + avatar (`picture`)
- *
- * **§28 / §17**: nenhum campo de kind 0 participa de score/weight/feed
- * ranking (LOCK_VIA_TEST). Identificação é opt-in, default vazio.
- *
- * Edit/reset de kind 0 ficam num sub-card separado (EditProfileCard)
- * com banner inline citando §28 + §5.3 antes do publish.
+ * **Manifesto §5.3**: sem kind 0 o nome é "anon…" + 6 últimos da chave
+ * (mesma convenção do resto do app). **§28 / §17**: nenhum campo do
+ * kind 0 entra em score/peso/ordem (LOCK_VIA_TEST).
  */
 
-import { useEffect, useState } from 'react'
-import { db } from '../../lib/db'
-import { FullPageCard } from '../UI/FullPageCard'
-import { Collapse } from '../UI/Collapse'
-import { SectionHeader } from '../UI/SectionHeader'
-import { DriftButton } from '../UI/DriftButton'
+import { lazy, useEffect, useState } from 'react'
 import { useUserWeight } from '../../hooks/useUserWeight'
-import { getWeightTier, type WeightTier } from '../../lib/weight'
-import { useFollowsStore } from '../../lib/follows'
-import { useIdentitiesStore, setActiveIdentity } from '../../lib/identities'
-import { useModLocalStore } from '../../lib/moderation-local'
+import { follow, unfollow, useFollowsStore } from '../../lib/follows'
+import { useIdentitiesStore } from '../../lib/identities'
+import { block, mute, unmute, useModLocalStore } from '../../lib/moderation-local'
 import { useUserMetadata } from '../../lib/profiles'
+import { pushLayer, popLayer } from '../../lib/layer-stack'
+import { invalidateFeed } from '../../lib/feed'
 import { dialog } from '../../lib/dialog'
-import { pushLayer } from '../../lib/layer-stack'
-import { EditProfileCard } from './EditProfileCard'
-import type { DriftIdentity } from '../../types/drift'
+import { Icon } from '../Brand/Brand'
+import { SlideUpOverlay } from '../UI/SlideUpOverlay'
+import { Image } from '../UI/Image'
+import { DriftSymbol } from '../Brand/Brand'
+import { Btn, Callout, Card, FOCUS, Group, Initials, Row, Segmented, fmtDec, fmtInt } from '../Settings/v31-ui'
+import { HeaderIconButton, V31Page } from '../Settings/v31-page'
+import { initialsOf, profileName, shortNpub } from './profile-utils'
+import {
+  loadAuthorPosts,
+  loadOtherStats,
+  loadOwnStats,
+  loadPinnedPosts,
+  type OtherStats,
+  type OwnStats,
+  type PostTile,
+} from './profile-data'
+import { switchIdentity } from '../Identity/switch-identity'
+import type { DriftIdentity, UserMetadata } from '../../types/drift'
+import * as nip19 from 'nostr-tools/nip19'
+
+const EditProfileCard = lazy(() => import('./EditProfileCard').then((m) => ({ default: m.EditProfileCard })))
+const ProfileStatsCard = lazy(() => import('./ProfileStatsCard').then((m) => ({ default: m.ProfileStatsCard })))
+const SettingsHome = lazy(() => import('../Settings/SettingsHome').then((m) => ({ default: m.SettingsHome })))
+const GuideCard = lazy(() => import('../Settings/GuideCard').then((m) => ({ default: m.GuideCard })))
+const LocalListsSettings = lazy(() =>
+  import('../Settings/LocalListsSettings').then((m) => ({ default: m.LocalListsSettings })),
+)
+const IdentitySwitcher = lazy(() =>
+  import('../Identity/IdentitySwitcher').then((m) => ({ default: m.IdentitySwitcher })),
+)
+const KeyBackupScreen = lazy(() =>
+  import('../Identity/KeyBackupScreen').then((m) => ({ default: m.KeyBackupScreen })),
+)
+
+export const PROFILE_LAYER_ID = 'profile'
 
 export interface ProfileModalProps {
+  /** Identidade ativa (quem está usando o app). */
   identity: DriftIdentity
+  /** Chave (hex) de quem mostrar. Ausente ou igual à sua = 07a. */
+  pubkey?: string
   onClose: () => void
+  /** 'tab' = aba da barra de navegação (sem voltar); 'layer' = tela empilhada. */
+  variant?: 'layer' | 'tab'
+  /** Id desta layer (padrão 'profile'); as telas filhas usam como `parent`. */
+  layerId?: string
+  /** Engrenagem de 07a. Sem ela, o Perfil abre o SettingsHome sozinho. */
+  onOpenSettings?: () => void
+  /** Tocar num post da grade/lista. */
+  onOpenPost?: (postId: string) => void
 }
-
-interface AggregateRow {
-  posts_count: number
-  spreads_given: number
-  buries_given: number
-  pinned_count: number
-  comments_authored: number
-  spreads_received: number
-  reports_received: number
-}
-
-export function ProfileModal({ identity, onClose }: ProfileModalProps) {
-  const userWeight = useUserWeight(identity.npub)
-  const followingCount = useFollowsStore((s) => s.following.size)
-  const blockedCount = useModLocalStore((s) => s.blocked.size)
-  const mutedCount = useModLocalStore((s) => s.muted.size)
-  const activeNpub = useIdentitiesStore((s) => s.activeNpub)
-  const identitiesList = useIdentitiesStore((s) => s.list)
-  const metadata = useUserMetadata(identity.npub)
-
-  const [aggregate, setAggregate] = useState<AggregateRow | null>(null)
-  const [open, setOpen] = useState<number | null>(null)
-  const toggle = (i: number) => setOpen((prev) => (prev === i ? null : i))
-
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      const npub = identity.npub
-      const row = await db.get<AggregateRow>(
-        `SELECT
-           (SELECT COUNT(*) FROM posts    WHERE author_pub = ?) AS posts_count,
-           (SELECT COUNT(*) FROM spreads  WHERE spreader_pub = ?) AS spreads_given,
-           (SELECT COUNT(*) FROM buries   WHERE burier_pub = ?) AS buries_given,
-           (SELECT COUNT(*) FROM pinned)  AS pinned_count,
-           (SELECT COUNT(*) FROM comments WHERE author_pub = ?) AS comments_authored,
-           (SELECT COUNT(*) FROM spreads s JOIN posts p ON p.id = s.post_id WHERE p.author_pub = ?) AS spreads_received,
-           (SELECT COUNT(*) FROM reports  WHERE post_id IN (SELECT id FROM posts WHERE author_pub = ?)) AS reports_received`,
-        [npub, npub, npub, npub, npub, npub],
-      )
-      if (!cancelled && row) setAggregate(row)
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [identity.npub])
-
-  const activeRecord = identitiesList.find((id) => id.npub === activeNpub)
-  const label = activeRecord?.label ?? null
-  const tier = getWeightTier(userWeight.weight)
-  const ageWeeks = Math.max(1, Math.floor((Date.now() - identity.createdAt) / (1000 * 60 * 60 * 24 * 7)))
-
-  function openEdit() {
-    pushLayer({
-      id: 'profile-edit',
-      component: EditProfileCard,
-      parent: 'profile',
-      props: { npub: identity.npub, currentMetadata: metadata },
-    })
-  }
-
-  async function handleSwitchIdentity(npub: string) {
-    if (npub === activeNpub) return
-    const target = identitiesList.find((id) => id.npub === npub)
-    const targetLabel = target?.label ?? `${npub.slice(0, 8)}…`
-    const ok = await dialog.confirm(
-      `Trocar para ${targetLabel}? É preciso recarregar pra resetar sync e feed.`,
-      { title: 'trocar identidade', okLabel: 'trocar' },
-    )
-    if (!ok) return
-    await setActiveIdentity(npub)
-    window.location.reload()
-  }
-
-  return (
-    <FullPageCard onClose={onClose} title="perfil" ariaLabel="perfil">
-      <div className="space-y-3 px-4 py-5">
-        {/* Hero — sempre visível */}
-        {/* section-header-audit: ok reason=content-card-com-Avatar-nao-header */}
-        <div className="rounded-2xl border border-drift-border/40 bg-drift-surface/50 px-5 py-5">
-          <div className="flex items-start gap-4">
-            <Avatar metadata={metadata} npub={identity.npub} />
-            <div className="min-w-0 flex-1">
-              <div className="font-display text-[18px] font-bold text-drift-text">
-                {metadata?.displayName || metadata?.name || (
-                  <span className="italic text-drift-muted/50">anônimo</span>
-                )}
-              </div>
-              {label && (
-                <div className="mt-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/40">
-                  {label}
-                </div>
-              )}
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <TierBadge tier={tier} />
-                <span className="font-sans text-[10px] text-drift-muted/50">
-                  criada neste aparelho há {ageWeeks} {ageWeeks === 1 ? 'semana' : 'semanas'}
-                </span>
-              </div>
-            </div>
-          </div>
-          {metadata?.about && (
-            <p className="mt-3 font-sans text-[11px] leading-relaxed text-drift-text/70">
-              {metadata.about}
-            </p>
-          )}
-          <div className="mt-3 flex gap-2">
-            <DriftButton variant="primary" size="md" onClick={openEdit} className="flex-1">
-              ✎ editar
-            </DriftButton>
-          </div>
-        </div>
-
-        {/* Section: Identidade */}
-        <SectionHeader title="identidade" expanded={open === 0} onToggle={() => toggle(0)} />
-        <Collapse open={open === 0}>
-          <div className="space-y-2 pl-3">
-            <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3">
-              <div className="mb-1 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
-                npub
-              </div>
-              <div className="break-all font-sans text-[11px] text-drift-text/80">
-                {identity.npubBech32}
-              </div>
-              {metadata?.nip05 && (
-                <div className="mt-2">
-                  <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
-                    nip-05
-                  </span>
-                  <div className="font-sans text-[12px] text-drift-accent2">
-                    {metadata.nip05}
-                  </div>
-                  <p className="mt-0.5 font-sans text-[10px] text-drift-muted/60">
-                    claim não verificado pelo Drift — outros clientes podem checar
-                  </p>
-                </div>
-              )}
-            </div>
-            {identitiesList.length > 1 && (
-              <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3">
-                <div className="mb-2 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
-                  trocar identidade ativa
-                </div>
-                <div className="space-y-1.5">
-                  {identitiesList.map((id) => {
-                    const isActive = id.npub === activeNpub
-                    return (
-                      <button
-                        key={id.npub}
-                        onClick={() => void handleSwitchIdentity(id.npub)}
-                        disabled={isActive}
-                        className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left font-sans text-[11px] transition-colors ${
-                          isActive
-                            ? 'border-drift-accent2/40 bg-drift-accent2/10 text-drift-accent2'
-                            : 'border-drift-border/30 bg-drift-surface/20 text-drift-muted/70 hover:text-drift-text'
-                        }`}
-                      >
-                        <span className="truncate">
-                          {id.label || `${id.npub.slice(0, 8)}…`}
-                        </span>
-                        {isActive && <span className="text-[10px] uppercase tracking-meta">ativa</span>}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </Collapse>
-
-        {/* Section: Atividade */}
-        <SectionHeader title="atividade" expanded={open === 1} onToggle={() => toggle(1)} />
-        <Collapse open={open === 1}>
-          <div className="grid grid-cols-2 gap-2 pl-3">
-            <Stat label="posts" value={aggregate?.posts_count ?? 0} />
-            <Stat label="comments" value={aggregate?.comments_authored ?? 0} />
-            <Stat label="↑ dados" value={aggregate?.spreads_given ?? 0} tone="spread" />
-            <Stat label="↓ dados" value={aggregate?.buries_given ?? 0} tone="bury" />
-            <Stat label="↑ recebidos" value={aggregate?.spreads_received ?? 0} tone="spread" />
-            {(aggregate?.reports_received ?? 0) > 0 && (
-              <Stat
-                label="reports recebidos"
-                value={aggregate!.reports_received}
-                tone="warning"
-                tooltip="reports não excluem — score só baixa após threshold dinâmico (§26)"
-              />
-            )}
-          </div>
-        </Collapse>
-
-        {/* Section: Peso & alcance */}
-        <SectionHeader title="peso & alcance" expanded={open === 2} onToggle={() => toggle(2)} />
-        <Collapse open={open === 2}>
-          <div className="space-y-2 pl-3">
-            <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5">
-              <div className="flex items-baseline justify-between">
-                <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
-                  peso composto
-                </span>
-                <span className="font-display text-[20px] font-bold text-drift-text tabular-nums">
-                  {userWeight.weight.toFixed(1)}
-                </span>
-              </div>
-              <div className="mt-3 space-y-1.5 font-sans text-[11px]">
-                <Row label="antiguidade (âncora Bitcoin)" value={userWeight.antiquity.toFixed(1)} />
-                <Row label="engajamento" value={userWeight.engagement.toFixed(1)} />
-                <Row label="max subposts" value={String(userWeight.maxSubposts)} />
-              </div>
-            </div>
-            <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
-              peso = semanas desde sua âncora no Bitcoin (máx. 40) +
-              engajamento ponderado pelo peso de quem deu DRIFT/comentou
-              (máx. 60). sem âncora ainda? a antiguidade fica 0 até o
-              carimbo confirmar (algumas horas com o app aberto). qualquer
-              cliente drift calcula o mesmo (§22).
-            </p>
-          </div>
-        </Collapse>
-
-        {/* Section: Minhas listas */}
-        <SectionHeader title="minhas listas" expanded={open === 3} onToggle={() => toggle(3)} />
-        <Collapse open={open === 3}>
-          <div className="grid grid-cols-2 gap-2 pl-3">
-            <Stat label="seguindo" value={followingCount} />
-            <Stat label="fixados" value={aggregate?.pinned_count ?? 0} />
-            <Stat label="bloqueados" value={blockedCount} />
-            <Stat label="silenciados" value={mutedCount} />
-          </div>
-        </Collapse>
-
-        <p className="px-2 pt-2 font-sans text-[10px] leading-relaxed text-drift-muted/60">
-          §22 — score determinístico. esses números vêm de eventos públicos;
-          qualquer cliente drift calcula os mesmos.
-        </p>
-      </div>
-    </FullPageCard>
-  )
-}
-
 
 /**
- * Whitelist de schemes seguros pra avatar URL.
- *
- * Barney HIMYM audit 2026-05-17 (HIGH severity):
- * Autor malicioso pode setar `metadata.picture` pra rastrear viewer:
- *   - Tracker pixel: `https://attacker.com/pixel?npub=…` colhe IP+Referer
- *   - `javascript:` URL: React 18 sanitiza, mas defensa em profundidade
- *   - `data:image/...` gigante: DoS render
- *   - schemes desconhecidos (file://, vbscript:, etc.): bloquear
- *
- * Decisão: aceitar `https://` (90% dos casos) + `data:image/` (avatar
- * pequeno embedded). Recusar todo o resto silenciosamente (fallback
- * pro identicon).
+ * Whitelist de esquemas seguros para avatar (Barney HIMYM 2026-05-17):
+ * aceita `https://` e `data:image/` pequeno; recusa `http://`,
+ * `javascript:`, `file:` e o resto (cai para as iniciais). Avatar por
+ * http vira identicon (as iniciais), nunca carrega.
  */
-function isSafeAvatarUrl(url: string): boolean {
+export function isSafeAvatarUrl(url: string): boolean {
   if (!url) return false
   // wcag-audit: ok reason=length-cap-prevents-DoS-from-massive-data-urls
   if (url.length > 4096) return false
@@ -299,104 +90,579 @@ function isSafeAvatarUrl(url: string): boolean {
   return lower.startsWith('https://') || lower.startsWith('data:image/')
 }
 
-function Avatar({
+/** Avatar: foto https (sem referrer) ou as iniciais. */
+export function ProfileAvatar({
   metadata,
-  npub,
+  pub,
+  size = 64,
 }: {
-  metadata: ReturnType<typeof useUserMetadata>
-  npub: string
+  metadata: Pick<UserMetadata, 'picture' | 'displayName' | 'name'> | null
+  pub: string
+  size?: number
 }) {
-  if (metadata?.picture && isSafeAvatarUrl(metadata.picture)) {
+  const [broken, setBroken] = useState(false)
+  const picture = metadata?.picture ?? ''
+  if (picture && !broken && isSafeAvatarUrl(picture)) {
     return (
       <img
-        src={metadata.picture}
-        alt="avatar"
-        // Barney §28 — `referrerPolicy="no-referrer"` evita que origem
-        // do avatar (potencialmente hostil) colha viewer's Referer + IP.
-        // `loading="lazy"` reduz DoS de avatares enormes em listas.
+        src={picture}
+        alt=""
+        // §28: a origem do avatar (talvez hostil) não colhe Referer.
         referrerPolicy="no-referrer"
         loading="lazy"
-        className="h-14 w-14 shrink-0 rounded-full border border-drift-border/40 object-cover"
-        onError={(e) => {
-          // Fallback se URL quebrar: esconde img, identicon assume.
-          ;(e.target as HTMLImageElement).style.display = 'none'
-        }}
+        width={size}
+        height={size}
+        className="shrink-0 rounded-full object-cover ring-1 ring-inset ring-drift-line"
+        style={{ width: size, height: size }}
+        onError={() => setBroken(true)}
       />
     )
   }
-  // Identicon simples — derivado do npub.
-  const hue = parseInt(npub.slice(0, 8), 16) % 360
+  return <Initials text={initialsOf(metadata, pub)} size={size} />
+}
+
+function npubOf(hex: string): string {
+  try {
+    return nip19.npubEncode(hex)
+  } catch {
+    return hex
+  }
+}
+
+function Stat({ n, label }: { n: number | null; label: string }) {
   return (
-    <div
-      className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-drift-border/40 font-display text-[18px] font-bold text-drift-bg"
-      style={{ background: `hsl(${hue}, 50%, 60%)` }}
-      aria-hidden="true"
-    >
-      {npub.slice(0, 2).toUpperCase()}
+    <div className="min-w-0 flex-1">
+      <div className="font-mono text-[22px] font-semibold text-drift-text">{n === null ? '…' : fmtInt(n)}</div>
+      <div className="mt-0.5 text-[13px] leading-[1.3] text-drift-muted">{label}</div>
     </div>
   )
 }
 
-function TierBadge({ tier }: { tier: WeightTier | null }) {
-  if (tier === null) return null
-  const config =
-    tier === 'established'
-      ? { emoji: '🏆', label: 'estabelecido', color: 'text-drift-warning border-drift-warning/40' }
-      : tier === 'active'
-      ? { emoji: '⭐', label: 'ativo', color: 'text-drift-text border-drift-text/40' }
-      : { emoji: '🌱', label: 'novo', color: 'text-drift-spread border-drift-spread/40' }
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-sans text-[11px] ${config.color}`}
-      title="peso determinístico — semanas desde a âncora no Bitcoin + engajamento ponderado pelo peso de quem deu DRIFT. §22."
-    >
-      <span aria-hidden>{config.emoji}</span>
-      <span>{config.label}</span>
-    </span>
+/** Perfil v3.1. Exportado também como `ProfileModal` (nome antigo). */
+export function ProfileScreen({
+  identity,
+  pubkey,
+  onClose,
+  variant = 'layer',
+  layerId = PROFILE_LAYER_ID,
+  onOpenSettings,
+  onOpenPost,
+}: ProfileModalProps) {
+  const pub = pubkey ?? identity.npub
+  const isOwn = pub === identity.npub
+  return isOwn ? (
+    <OwnProfile
+      identity={identity}
+      onClose={onClose}
+      variant={variant}
+      layerId={layerId}
+      onOpenSettings={onOpenSettings}
+      onOpenPost={onOpenPost}
+    />
+  ) : (
+    <OtherProfile identity={identity} pub={pub} onClose={onClose} variant={variant} onOpenPost={onOpenPost} />
   )
 }
 
-function Stat({
-  label,
-  value,
-  tone,
-  tooltip,
+export const ProfileModal = ProfileScreen
+
+// ─── 07a · meu perfil ────────────────────────────────────────────────
+
+type OwnTab = 'posts' | 'pinned' | 'lists'
+
+function OwnProfile({
+  identity,
+  onClose,
+  variant,
+  layerId,
+  onOpenSettings,
+  onOpenPost,
 }: {
-  label: string
-  value: number
-  tone?: 'spread' | 'bury' | 'warning'
-  tooltip?: string
+  identity: DriftIdentity
+  onClose: () => void
+  variant: 'layer' | 'tab'
+  layerId: string
+  onOpenSettings?: () => void
+  onOpenPost?: (id: string) => void
 }) {
-  const color =
-    tone === 'spread'
-      ? 'text-drift-spread'
-      : tone === 'bury'
-      ? 'text-drift-bury'
-      : tone === 'warning'
-      ? 'text-drift-warning'
-      : 'text-drift-text'
+  const pub = identity.npub
+  const metadata = useUserMetadata(pub)
+  const weight = useUserWeight(pub)
+  const identities = useIdentitiesStore((s) => s.list)
+  const [stats, setStats] = useState<OwnStats | null>(null)
+  const [tab, setTab] = useState<OwnTab>('posts')
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void loadOwnStats(pub)
+      .then((s) => {
+        if (!cancelled) setStats(s)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [pub])
+
+  const open = (id: string, component: Parameters<typeof pushLayer>[0]['component'], props?: Record<string, unknown>) =>
+    pushLayer({ id, component, parent: variant === 'layer' ? layerId : undefined, props })
+
+  function openSettings() {
+    if (onOpenSettings) onOpenSettings()
+    else open('settings', SettingsHome, { identity })
+  }
+
+  function openSwitch() {
+    if (identities.length > 1) {
+      open('identity-picker', IdentityPickerSheet, {
+        current: pub,
+        onCreate: () => {
+          popLayer({ id: 'identity-picker' })
+          openSwitcher()
+        },
+      })
+    } else {
+      openSwitcher()
+    }
+  }
+
+  function openSwitcher() {
+    open('switcher', IdentitySwitcher, {
+      onRequestExport: () => {
+        popLayer({ id: 'switcher' })
+        open('chave', KeyBackupScreen, { identity, layerId: 'chave' })
+      },
+    })
+  }
+
+  async function copyNpub() {
+    try {
+      await navigator.clipboard.writeText(identity.npubBech32)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      /* sem permissão: o npub segue visível */
+    }
+  }
+
+  const name = profileName(metadata, pub)
+  const gear = <HeaderIconButton icon="engrenagem" label="Ajustes" onClick={openSettings} />
+
   return (
-    <div
-      className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 text-center"
-      title={tooltip}
+    <V31Page
+      ariaLabel="Perfil"
+      title="Perfil"
+      big={variant === 'tab'}
+      variant={variant}
+      left={variant === 'layer' ? <HeaderIconButton icon="voltar" label="Voltar" onClick={onClose} /> : undefined}
+      right={gear}
+      testId="profile-own"
     >
-      <div className={`font-display text-[18px] font-bold tabular-nums ${color}`}>
-        {value}
+      <div className="pb-6 font-sans">
+        <div className="flex items-center gap-3.5 px-4 pt-1.5">
+          <ProfileAvatar metadata={metadata} pub={pub} size={64} />
+          <div className="min-w-0 flex-1">
+            <div className="tracking-head truncate font-display text-[22px] font-bold text-drift-text" data-testid="profile-name">
+              {name}
+            </div>
+            <div className="flex items-center text-[13px] font-medium text-drift-muted">
+              <span className="font-mono">{shortNpub(identity.npubBech32)}</span>
+              <button
+                type="button"
+                onClick={() => void copyNpub()}
+                aria-label={copied ? 'chave pública copiada' : 'copiar chave pública'}
+                className={`flex h-9 w-11 items-center justify-center rounded-lg ${FOCUS}`}
+              >
+                <Icon name={copied ? 'check' : 'copiar'} size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {metadata?.about && <p className="mx-4 mt-3 text-[14px] leading-[1.45] text-drift-body">{metadata.about}</p>}
+
+        <div className="mx-4 mt-3 flex gap-2">
+          <Btn
+            kind="line"
+            className="min-h-11 flex-1"
+            onClick={() => open('profile-edit', EditProfileCard, { npub: pub, currentMetadata: metadata })}
+          >
+            <Icon name="lapis" size={18} />
+            Editar perfil
+          </Btn>
+          <Btn kind="line" className="min-h-11 flex-1" onClick={openSwitch}>
+            Trocar identidade
+          </Btn>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => open('profile-stats', ProfileStatsCard, { identity })}
+          aria-label="Ver estatísticas"
+          className={`mx-4 mt-4 flex w-[calc(100%-2rem)] gap-2.5 border-y border-drift-line py-3.5 text-left ${FOCUS}`}
+          data-testid="profile-reach"
+        >
+          <Stat n={stats?.posts ?? null} label="posts" />
+          <Stat n={stats?.spreaders ?? null} label="espalharam seus posts" />
+          <Stat n={stats?.cities ?? null} label="cidades" />
+        </button>
+
+        <Card className="mx-3 mt-3 px-3.5 py-3">
+          <div className="flex items-baseline justify-between">
+            <span className="text-[14px] font-semibold text-drift-text">Seu peso na rede</span>
+            <b className="font-mono text-[18px] font-semibold text-drift-text" data-testid="profile-weight">
+              {fmtDec(weight.weight)}
+            </b>
+          </div>
+          <p className="mt-1.5 text-[12px] leading-[1.5] text-drift-muted">
+            antiguidade <b className="font-mono font-semibold text-drift-text">{fmtDec(weight.antiquity)}</b> de 40 ·
+            engajamento <b className="font-mono font-semibold text-drift-text">{fmtDec(weight.engagement)}</b> de 60 ·
+            até <b className="font-mono font-semibold text-drift-text">{weight.maxSubposts}</b>{' '}
+            {weight.maxSubposts === 1 ? 'parte' : 'partes'} por post. Só você vê.
+          </p>
+          <button
+            type="button"
+            onClick={() => open('guia', GuideCard, { initialSection: 'algos' })}
+            className={`-ml-1 mt-0.5 min-h-11 rounded-lg px-1 text-[13px] font-semibold text-drift-text ${FOCUS}`}
+          >
+            Como é calculado ›
+          </button>
+        </Card>
+
+        <div className="mx-4 mt-3">
+          <Segmented<OwnTab>
+            ariaLabel="conteúdo do perfil"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: 'posts', label: 'Posts' },
+              { value: 'pinned', label: 'Fixados' },
+              { value: 'lists', label: 'Listas' },
+            ]}
+          />
+        </div>
+
+        {tab === 'posts' && <PostGrid load={() => loadAuthorPosts(pub)} empty="Você ainda não publicou." onOpenPost={onOpenPost} />}
+        {tab === 'pinned' && (
+          <PostGrid load={() => loadPinnedPosts()} empty="Nada fixado. No menu de um post, toque em Fixar." onOpenPost={onOpenPost} />
+        )}
+        {tab === 'lists' && <ListsSummary onOpen={(t) => open('lists', LocalListsSettings, { initialTab: t })} />}
       </div>
-      <div className="mt-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
-        {label}
-      </div>
-    </div>
+    </V31Page>
   )
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function ListsSummary({ onOpen }: { onOpen: (tab: 'pinned' | 'muted' | 'blocked' | 'nobring') => void }) {
+  const following = useFollowsStore((s) => s.following.size)
+  const muted = useModLocalStore((s) => s.muted.size)
+  const blocked = useModLocalStore((s) => s.blocked.size)
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-[11px] uppercase tracking-meta text-drift-muted/50">
-        {label}
-      </span>
-      <span className="text-[12px] text-drift-text tabular-nums">{value}</span>
-    </div>
+    <Group className="!mx-3 !mt-2.5">
+      <Row icon="seguir" label="Seguindo" right={<span className="font-mono">{fmtInt(following)}</span>} />
+      <Row icon="silenciar" label="Silenciados" right={<span className="font-mono">{fmtInt(muted)}</span>} onClick={() => onOpen('muted')} />
+      <Row icon="fechar" label="Bloqueados" right={<span className="font-mono">{fmtInt(blocked)}</span>} onClick={() => onOpen('blocked')} />
+      <Row icon="naoVia" label="Não trazem" onClick={() => onOpen('nobring')} />
+    </Group>
+  )
+}
+
+function PostGrid({
+  load,
+  empty,
+  onOpenPost,
+}: {
+  load: () => Promise<PostTile[]>
+  empty: string
+  onOpenPost?: (id: string) => void
+}) {
+  const [tiles, setTiles] = useState<PostTile[] | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    void load()
+      .then((t) => {
+        if (!cancelled) setTiles(t)
+      })
+      .catch(() => {
+        if (!cancelled) setTiles([])
+      })
+    return () => {
+      cancelled = true
+    }
+    // `load` é recriada a cada render; carregar uma vez por montagem.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  if (tiles === null) return <p className="mx-4 mt-4 text-[13px] text-drift-muted">Carregando…</p>
+  if (tiles.length === 0) return <p className="mx-4 mt-4 text-[13px] leading-[1.5] text-drift-muted">{empty}</p>
+  return (
+    <ul className="mx-4 mt-2.5 grid grid-cols-3 gap-1">
+      {tiles.map((t) => (
+        <li key={t.id}>
+          <button
+            type="button"
+            onClick={onOpenPost ? () => onOpenPost(t.id) : undefined}
+            disabled={!onOpenPost}
+            aria-label={t.text || 'post com imagem'}
+            className={`block aspect-square w-full overflow-hidden rounded-lg text-left disabled:cursor-default ${FOCUS} ${
+              t.imageUrl ? 'bg-drift-surf2' : 'bg-drift-text p-2 text-drift-bg'
+            }`}
+          >
+            {t.imageUrl ? (
+              <Image src={t.imageUrl} alt="" aspect="1/1" fit="cover" className="h-full w-full" />
+            ) : (
+              <span className="tracking-head line-clamp-5 font-display text-[12px] font-semibold leading-[1.25]">{t.text}</span>
+            )}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+// ─── Trocar identidade (07a) ─────────────────────────────────────────
+
+export function IdentityPickerSheet({
+  current,
+  onCreate,
+  onClose,
+}: {
+  current: string
+  onCreate: () => void
+  onClose: () => void
+}) {
+  const list = useIdentitiesStore((s) => s.list)
+  return (
+    <SlideUpOverlay onClose={onClose} variant="bottom-sheet" dragHandleVisible ariaLabel="Trocar identidade">
+      <div className="pb-6 font-sans">
+        <h2 className="tracking-head px-[18px] pt-1.5 font-display text-[22px] font-bold text-drift-text">
+          Trocar identidade
+        </h2>
+        <p className="mx-[18px] mt-1.5 text-[14px] leading-[1.45] text-drift-body">Trocar recarrega o app com o feed da outra identidade.</p>
+        <Group>
+          {list.map((rec) => {
+            const inUse = rec.npub === current
+            const name = rec.label?.trim() || (inUse ? 'Esta identidade' : 'Identidade')
+            return (
+              <Row
+                key={rec.npub}
+                icon="perfil"
+                label={name}
+                sub={<span className="font-mono">{shortNpub(rec.npubBech32)}</span>}
+                right={inUse ? <span className="font-semibold text-drift-text">em uso</span> : 'Usar'}
+                onClick={inUse ? undefined : () => void switchIdentity(rec.npub, name)}
+                testId="identity-row"
+              />
+            )
+          })}
+          <Row icon="criar" label="Criar ou importar identidade" right="" onClick={onCreate} />
+        </Group>
+      </div>
+    </SlideUpOverlay>
+  )
+}
+
+// ─── 07b · perfil de outra pessoa ────────────────────────────────────
+
+type OtherTab = 'posts' | 'pinned'
+
+function OtherProfile({
+  identity,
+  pub,
+  onClose,
+  variant,
+  onOpenPost,
+}: {
+  identity: DriftIdentity
+  pub: string
+  onClose: () => void
+  variant: 'layer' | 'tab'
+  onOpenPost?: (id: string) => void
+}) {
+  const metadata = useUserMetadata(pub)
+  const following = useFollowsStore((s) => s.following.has(pub))
+  const muted = useModLocalStore((s) => s.muted.has(pub))
+  const [stats, setStats] = useState<OtherStats | null>(null)
+  const [tab, setTab] = useState<OtherTab>('posts')
+  const [busy, setBusy] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void loadOtherStats(pub, identity.npub)
+      .then((s) => {
+        if (!cancelled) setStats(s)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [pub, identity.npub])
+
+  const name = profileName(metadata, pub)
+  const npub = npubOf(pub)
+
+  async function toggleFollow() {
+    if (busy) return
+    setBusy(true)
+    try {
+      if (following) await unfollow(pub)
+      else await follow(pub)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleMute() {
+    if (muted) await unmute(pub)
+    else await mute(pub)
+    invalidateFeed()
+  }
+
+  async function handleBlock() {
+    setMoreOpen(false)
+    const ok = await dialog.confirm(`Nada de ${name} aparece para você: posts, drifts e conversa. Ninguém é avisado.`, {
+      title: `Bloquear ${name}?`,
+      okLabel: 'Bloquear',
+      dangerous: true,
+    })
+    if (!ok) return
+    await block(pub)
+    invalidateFeed()
+  }
+
+  return (
+    <V31Page
+      ariaLabel={`Perfil de ${name}`}
+      variant={variant}
+      left={variant === 'layer' ? <HeaderIconButton icon="voltar" label="Voltar" onClick={onClose} /> : undefined}
+      right={<HeaderIconButton icon="mais" label="Mais opções" onClick={() => setMoreOpen((v) => !v)} />}
+      testId="profile-other"
+    >
+      <div className="pb-6 font-sans">
+        {moreOpen && (
+          <Group className="!mt-0">
+            <Row
+              icon="copiar"
+              label="Copiar chave pública"
+              right=""
+              onClick={() => {
+                void navigator.clipboard?.writeText(npub).catch(() => {})
+                setMoreOpen(false)
+              }}
+            />
+            <Row icon="fechar" label={`Bloquear ${name}`} right="" onClick={() => void handleBlock()} />
+          </Group>
+        )}
+        <div className="flex items-center gap-3.5 px-4 pt-1.5">
+          <ProfileAvatar metadata={metadata} pub={pub} size={64} />
+          <div className="min-w-0 flex-1">
+            <div className="tracking-head truncate font-display text-[22px] font-bold text-drift-text" data-testid="profile-name">
+              {name}
+            </div>
+            <div className="mt-0.5 truncate text-[13px] font-medium text-drift-muted">
+              <span className="font-mono">{shortNpub(npub)}</span>
+              {stats?.city ? ` · ${stats.city}` : ''}
+            </div>
+          </div>
+        </div>
+
+        {metadata?.about && <p className="mx-4 mt-3 text-[14px] leading-[1.45] text-drift-body">{metadata.about}</p>}
+
+        <div className="mx-4 mt-3 flex gap-2">
+          <Btn kind={following ? 'line' : 'ink'} className="min-h-11 flex-1" onClick={() => void toggleFollow()} disabled={busy}>
+            {following ? 'Seguindo' : 'Seguir'}
+          </Btn>
+          <Btn kind="line" className="min-h-11 flex-1" onClick={() => void toggleMute()}>
+            {muted ? 'Silenciado' : 'Silenciar'}
+          </Btn>
+        </div>
+
+        <div className="mx-4 mt-4 flex gap-2.5 border-y border-drift-line py-3.5" data-testid="profile-reach">
+          <Stat n={stats?.posts ?? null} label="posts" />
+          <Stat n={stats?.reached ?? null} label="posts chegaram a você" />
+          <Stat n={stats?.spreadMine ?? null} label="seus posts que espalhou" />
+        </div>
+
+        <div className="mx-4 mt-3">
+          <Segmented<OtherTab>
+            ariaLabel="conteúdo do perfil"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: 'posts', label: 'Posts' },
+              { value: 'pinned', label: 'Fixados' },
+            ]}
+          />
+        </div>
+        {tab === 'posts' ? (
+          <PostList key="posts" load={() => loadAuthorPosts(pub)} empty="Nenhum post desta pessoa chegou aqui ainda." onOpenPost={onOpenPost} />
+        ) : (
+          <PostList key="pinned" load={() => loadPinnedPosts(pub)} empty="Você não fixou nenhum post desta pessoa." onOpenPost={onOpenPost} />
+        )}
+        {muted && (
+          <Callout className="mx-4 mt-3">Silenciado: os posts somem só para você. Os drifts continuam contando.</Callout>
+        )}
+      </div>
+    </V31Page>
+  )
+}
+
+function PostList({
+  load,
+  empty,
+  onOpenPost,
+}: {
+  load: () => Promise<PostTile[]>
+  empty: string
+  onOpenPost?: (id: string) => void
+}) {
+  const [tiles, setTiles] = useState<PostTile[] | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    void load()
+      .then((t) => {
+        if (!cancelled) setTiles(t)
+      })
+      .catch(() => {
+        if (!cancelled) setTiles([])
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  if (tiles === null) return <p className="mx-4 mt-4 text-[13px] text-drift-muted">Carregando…</p>
+  if (tiles.length === 0) return <p className="mx-4 mt-4 text-[13px] leading-[1.5] text-drift-muted">{empty}</p>
+  return (
+    <ul className="mx-4 mt-2.5 space-y-2">
+      {tiles.map((t) => (
+        <li key={t.id}>
+          <Card className="p-3.5">
+            <button
+              type="button"
+              onClick={onOpenPost ? () => onOpenPost(t.id) : undefined}
+              disabled={!onOpenPost}
+              className={`block w-full text-left disabled:cursor-default ${FOCUS}`}
+            >
+              {t.imageUrl && (
+                <Image src={t.imageUrl} alt="" aspect="16/9" fit="cover" className="mb-2.5 w-full overflow-hidden rounded-lg" />
+              )}
+              {t.text && (
+                <span className="tracking-head block font-display text-[17px] font-semibold leading-[1.25] text-drift-text">
+                  {t.text}
+                </span>
+              )}
+              <span className="mt-2.5 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-drift-surf2 pl-2 pr-3 text-[13px] font-medium text-drift-text">
+                <DriftSymbol size={16} />
+                <span>
+                  <b className="font-mono font-semibold">{fmtInt(t.spreads)}</b> espalharam ·{' '}
+                  <b className="font-mono font-semibold">{fmtInt(t.cities)}</b> {t.cities === 1 ? 'cidade' : 'cidades'}
+                </span>
+              </span>
+            </button>
+          </Card>
+        </li>
+      ))}
+    </ul>
   )
 }

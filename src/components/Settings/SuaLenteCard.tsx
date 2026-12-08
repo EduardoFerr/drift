@@ -1,19 +1,16 @@
 /**
- * SuaLenteCard — controle user-facing da Trust Lens (Phase 1).
+ * Lente (v3.1 · tela 16a) — controle da Trust Lens.
  *
- * Slider 0-100% com snap stops em 0/50/100. Labels descritivos (ação,
- * não adjetivo abstrato) + helper text dinâmico + CTA "ver feed agora"
- * pra teste imediato. Lily UX polish 2026-05-17.
+ * Duas estratégias em segmentado: "Quem você segue" (PPR Trust, com
+ * força 0..100% e pontos em 0/50/100) e "Mais recentes" (cronológica,
+ * sem força). O título descreve o efeito ("Levemente prioriza quem você
+ * segue · 30%"), não um adjetivo.
  *
- * Manifesto §24 (carve-out view-layer): valor do slider afeta APENAS
- * `s_local` computado no view-boundary do feed. NUNCA persisted em
- * `posts.score`. NUNCA shared via event.
+ * Manifesto §24 (carve-out view-layer): a força afeta APENAS `s_local`
+ * no view-boundary do feed. NUNCA persiste em `posts.score`, NUNCA sai
+ * em evento. Força 0 = ordem pública bit-exata (applyLensToPost).
  *
- * Persistência: `lens_strength` (REAL 0..1) em `user_prefs`. Default 0
- * (lens off — feed canônico bit-exact). Idempotente: setLensStrength
- * normaliza para [0, 1].
- *
- * Plano: `Docs/plans/trust-lens-phase1-plan.md` §1.5.
+ * Persistência: `lens_strength` (REAL 0..1) em `user_prefs`, local.
  */
 
 import { useEffect, useState } from 'react'
@@ -26,67 +23,55 @@ import {
   useLensRegistryStore,
 } from '../../lib/lens/registry'
 import { FullPageCard } from '../UI/FullPageCard'
-import { DriftButton } from '../UI/DriftButton'
 import { Collapse } from '../UI/Collapse'
-import { EyeIcon } from '../UI/Icons'
+import { Btn, Callout, Card, FOCUS, Segmented, Switch } from './v31-ui'
+import { LENS_STOPS, lensHelper, lensLabel } from './lens-labels'
 
 interface CardProps {
   onClose: () => void
 }
 
-const SNAP_STOPS = [0, 0.5, 1] as const
-const SNAP_THRESHOLD = 0.06 // ±6% snap window em torno dos stops
+const SNAP_STOPS = LENS_STOPS
+const SNAP_THRESHOLD = 0.06 // ±6% de ímã em torno dos pontos
 
-/**
- * Label DESCRITIVO da ação (Lily polish 2026-05-17): substitui adjetivos
- * abstratos ("Nenhuma/Suave/Moderada") por descrições do efeito real.
- * User entende o que vai mudar no feed antes de mover o slider.
- */
-function labelFor(strength: number): string {
-  if (strength < 0.05) return 'sem reordenação'
-  if (strength < 0.34) return 'levemente prioriza quem você segue'
-  if (strength < 0.67) return 'prioriza quem você segue'
-  if (strength < 0.95) return 'prioriza forte quem você segue'
-  return 'prioriza apenas sua rede próxima'
+const STOP_LABELS: Record<(typeof LENS_STOPS)[number], string> = {
+  0: 'ordem pública',
+  0.5: 'meio a meio',
+  1: 'quase só sua rede',
 }
 
-/** Helper text com exemplo concreto do efeito. */
-function helperText(strength: number): string {
-  if (strength === 0) {
-    return 'Feed em ordem canônica — drifts, sinks e idade. É a mesma ordem do feed global em qualquer cliente Drift.'
-  }
-  if (strength < 0.34) {
-    return 'Posts de quem você acompanha (e do entorno deles) sobem um pouco. Resto do feed quase inalterado.'
-  }
-  if (strength < 0.67) {
-    return 'Posts da sua rede social local (follows + mutual drifts) ganham peso significativo. Vozes fora da rede continuam aparecendo.'
-  }
-  if (strength < 0.95) {
-    return 'Feed fortemente reordenado em torno dos follows. Posts fora da sua rede ficam raros.'
-  }
-  return 'Feed quase só com quem você acompanha + entorno próximo. Descoberta de novas vozes cai drasticamente.'
+/** Nome curto de cada estratégia no segmentado. */
+const LENS_SHORT: Record<string, string> = {
+  'ppr-trust': 'Quem você segue',
+  chronological: 'Mais recentes',
+}
+
+/** Grava a força em user_prefs (local). */
+function persistStrength(next: number): void {
+  void db.run(
+    `INSERT INTO user_prefs (key, value) VALUES ('lens_strength', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [String(next)],
+  )
 }
 
 export function SuaLenteCard({ onClose }: CardProps) {
   const strength = useLensStore((s) => s.strength)
   const [local, setLocal] = useState<number>(strength)
-  // Sprint N+2 P0.2 — lens registry reativo. activeId muda → re-render
-  // (Chronological lens não tem slider; dropdown decide se mostra).
+  // Registro reativo: activeId muda → re-render (Cronológica não tem força).
   const activeId = useLensRegistryStore((s) => s.activeId)
-  // `version` subscription pra re-render quando lentes chegam ao registry
-  // (caso UI montar antes de initBuiltinLenses; raro mas defensivo).
+  // `version`: re-render quando lentes chegam ao registro.
   useLensRegistryStore((s) => s.version)
   const lenses = listLenses()
   const showStrengthControls = activeId === 'ppr-trust'
 
-  // Sincroniza com store se mudar de fora (ex: boot load).
+  // Sincroniza com a store se mudar de fora (ex.: boot).
   useEffect(() => {
     setLocal(strength)
   }, [strength])
 
   function commitStrength(raw: number) {
     let next = Math.max(0, Math.min(1, raw))
-    // Snap to stops dentro da janela.
     for (const stop of SNAP_STOPS) {
       if (Math.abs(next - stop) <= SNAP_THRESHOLD) {
         next = stop
@@ -95,191 +80,121 @@ export function SuaLenteCard({ onClose }: CardProps) {
     }
     setLocal(next)
     setLensStrength(next)
-    // Persiste em user_prefs (chave dedicada — sai do schema de UserPrefs
-    // pra evitar churn de migração até Phase 2). REAL 0..1.
-    void db.run(
-      `INSERT INTO user_prefs (key, value) VALUES ('lens_strength', ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      [String(next)],
-    )
+    persistStrength(next)
   }
 
-  function onSliderChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const pct = Number(e.target.value)
-    commitStrength(pct / 100)
+  /** "Voltar para a ordem pública": lente de quem você segue em 0%. */
+  function backToPublicOrder() {
+    setActiveLens('ppr-trust')
+    commitStrength(0)
+    onClose()
   }
 
   const pct = Math.round(local * 100)
   const isActive = local > 0
 
   return (
-    <FullPageCard
-      onClose={onClose}
-      title="sua lente"
-      ariaLabel="sua lente — reordenamento local do feed"
-    >
-      {/* Lily audit 2026-05-18 fixes coordenados:
-          P0: track slider com fill linear-gradient (não default browser-cinza)
-          P1: label dinâmico demoted de heading uppercase pra dado sentence-case
-              text-[18px] semibold (resposta, não seção)
-          P2: tick dots no track + remoção de "desligado/meio/máximo" textuais
-          P3: "como funciona" colapsado por default (accordion via SectionHeader)
-          P4: inner card aninhado removido (espaço respira) */}
-      <div className="space-y-5 px-4 py-5">
-        <p className="font-sans text-[12px] leading-relaxed text-drift-body">
-          A Lente reordena seu feed <strong>localmente</strong>, no
-          momento da visualização. Não muda o feed dos outros, não é
-          compartilhada e não afeta o score canônico dos posts.
+    <FullPageCard onClose={onClose} title="Lente" ariaLabel="Lente — ordem do feed só neste aparelho">
+      <div className="flex min-h-full flex-col px-4 pb-6 font-sans">
+        <p className="text-[14px] leading-[1.5] text-drift-body">
+          A lente muda a ordem só no seu aparelho. Ninguém mais vê, e a ordem pública continua a mesma.
         </p>
 
-        {/* Sprint N+2 P0.2 — seletor de estratégia. POC ship com 2 lentes
-            (PPR Trust default + Cronológica). Composição §6 (∪ ∩ −) +
-            shareable config defer Sprint N+3.
-            Volátil: troca não persiste em UserPrefs (reset on reload).
-            Documentado em tests/lens-plugin-conformance.test.ts. */}
-        <label className="block space-y-2">
-          <span className="block font-sans text-[11px] uppercase tracking-meta text-drift-muted">
-            estratégia
-          </span>
-          <select
+        <div className="mt-3.5">
+          <Segmented
+            ariaLabel="estratégia da lente"
             value={activeId}
-            onChange={(e) => setActiveLens(e.target.value)}
-            aria-label="estratégia da lente"
-            className="w-full cursor-pointer rounded border border-drift-border/40 bg-drift-surface px-3 py-2 font-sans text-[12px] text-drift-text focus:border-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-          >
-            {lenses.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-          {/* Descrição da lente atual — user entende o que muda antes de aplicar */}
-          <span className="block font-sans text-[10px] leading-relaxed text-drift-muted">
-            {lenses.find((l) => l.id === activeId)?.description ?? ''}
-          </span>
-        </label>
+            onChange={(id) => setActiveLens(id)}
+            items={lenses.map((l) => ({ value: l.id, label: LENS_SHORT[l.id] ?? l.name }))}
+          />
+        </div>
 
-        {/* Slider region — sem inner card aninhado. divider-y como
-            agrupamento visual leve.
-            Sprint N+2 P0.2: só renderiza pra lentes que usam strength
-            (chronological não tem intensidade — esconde slider). */}
-        {showStrengthControls && (
-        <div className="space-y-3 border-y border-drift-border/30 py-5">
-          {/* P1: dado é a estrela. Sentence-case display 18px semibold,
-              não uppercase heading. Olho vai direto pra resposta. */}
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="font-display text-[18px] font-semibold leading-snug text-drift-text">
-              {labelFor(local)}
-            </span>
-            <span className="shrink-0 font-sans text-[13px] tabular-nums text-drift-muted">
-              {pct}%
-            </span>
-          </div>
+        {/* Lentes que usam força: título do efeito, controle com pontos
+            em 0/50/100 e a explicação. Cronológica não tem força. */}
+        {showStrengthControls ? (
+          <Card className="mt-4 p-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-[16px] font-semibold leading-snug text-drift-text" data-testid="lens-label">
+                {lensLabel(local)}
+              </span>
+              <b className="shrink-0 font-mono text-[16px] font-semibold text-drift-text">{pct}%</b>
+            </div>
 
-          {/* P0: slider com track preenchido. CSS custom via inline style
-              + appearance-none. linear-gradient narra visualmente o valor
-              independente do número (Apple Settings pattern). */}
-          <div className="relative">
             <input
               type="range"
               min={0}
               max={100}
               step={1}
               value={pct}
-              onChange={onSliderChange}
-              aria-label="intensidade da lente"
+              onChange={(e) => commitStrength(Number(e.target.value) / 100)}
+              aria-label="força da lente"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={pct}
-              aria-valuetext={labelFor(local)}
-              className="lens-slider h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              aria-valuetext={`${lensLabel(local)}, ${pct}%`}
+              className={`mt-2 h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent ${FOCUS} [&::-moz-range-thumb]:h-[26px] [&::-moz-range-thumb]:w-[26px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-drift-text [&::-moz-range-thumb]:bg-drift-surface [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-thumb]:-mt-[11px] [&::-webkit-slider-thumb]:h-[26px] [&::-webkit-slider-thumb]:w-[26px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-drift-text [&::-webkit-slider-thumb]:bg-drift-surface`}
               style={{
-                // Custom track via background-image gradient. Vendor-
-                // prefixed thumb stays via accent-color CSS prop.
-                background: `linear-gradient(to right, var(--drift-accent2) 0%, var(--drift-accent2) ${pct}%, var(--drift-surface) ${pct}%, var(--drift-surface) 100%)`,
-                accentColor: 'var(--drift-accent2)',
+                background: `linear-gradient(to right, var(--drift-text) 0%, var(--drift-text) ${pct}%, var(--drift-surf2, var(--drift-surface-2)) ${pct}%, var(--drift-surf2, var(--drift-surface-2)) 100%) center / 100% 4px no-repeat`,
               }}
             />
-          </div>
 
-          {/* P2: dots clicáveis alinhados aos snap stops (0/50/100), sem
-              labels textuais. Tooltip carrega o nome. */}
-          <div className="relative -mt-2 flex justify-between px-1">
-            {SNAP_STOPS.map((stop) => {
-              const stopPct = stop * 100
-              const isAtStop = Math.abs(local - stop) < SNAP_THRESHOLD
-              return (
-                <button
-                  key={stop}
-                  type="button"
-                  onClick={() => commitStrength(stop)}
-                  className={`flex h-3 w-3 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
-                    isAtStop
-                      ? 'bg-drift-accent2'
-                      : 'bg-drift-border hover:bg-drift-accent2/60'
-                  }`}
-                  title={
-                    stop === 0
-                      ? 'desligado — feed canônico'
-                      : stop === 0.5
-                      ? 'meio — sua rede pesa, fora dela ainda aparece'
-                      : 'máximo — quase só sua rede'
-                  }
-                  aria-label={`ajustar pra ${stopPct}%`}
-                />
-              )
-            })}
-          </div>
+            {/* Pontos 0/50/100: tocar leva ao ponto. */}
+            <div className="-mx-1 flex justify-between">
+              {SNAP_STOPS.map((stop) => {
+                const at = Math.abs(local - stop) < SNAP_THRESHOLD
+                return (
+                  <button
+                    key={stop}
+                    type="button"
+                    onClick={() => commitStrength(stop)}
+                    aria-pressed={at}
+                    aria-label={`${STOP_LABELS[stop]}, ${stop * 100}%`}
+                    className={`min-h-11 rounded-lg px-1 text-[13px] font-medium ${FOCUS} ${
+                      at ? 'text-drift-text' : 'text-drift-muted'
+                    }`}
+                  >
+                    {STOP_LABELS[stop]}
+                  </button>
+                )
+              })}
+            </div>
 
-          <p className="font-sans text-[11px] leading-relaxed text-drift-body/85">
-            {helperText(local)}
-          </p>
-        </div>
+            <p className="mt-2 text-[14px] leading-[1.5] text-drift-body">{lensHelper(local)}</p>
+          </Card>
+        ) : (
+          <Card className="mt-4 p-4">
+            <p className="text-[14px] leading-[1.5] text-drift-body">
+              {lenses.find((l) => l.id === activeId)?.description ?? ''}
+            </p>
+          </Card>
         )}
 
-        {/* PR-5 (2026-05-20): toggles opt-in (indicador de reorder, decay
-            de follows, cor no mapa). Default OFF.
-
-            Lily CLS fix (2026-05-28): toggles SEMPRE no DOM quando a
-            estratégia usa strength (showStrengthControls), nunca gateados
-            por `isActive`. Antes: `isActive && <Toggle/>` montava/desmontava
-            ao mover o slider 0→>0, empurrando o conteúdo abaixo (reflow =
-            layout shift). Manifesto perf CLS < 0.1.
-            Quando strength === 0 (lente off) os toggles ficam `disabled`
-            + dimmed com hint "ative a lente pra usar" — espaço reservado
-            constante, zero CLS, e semanticamente correto (estes ajustes só
-            têm efeito com a lente reordenando).
-            LOCK_VIA_TEST: tests/sua-lente-cls-conformance.test.ts — toggles
-            não podem voltar a ser gateados por strength/isActive.
-            Sprint N+2 P0.2: showStrengthControls gateia a estratégia —
-            sub-toggles PPR-específicos não fazem sentido em Chronological. */}
         {showStrengthControls && (
-          <div className="space-y-0">
+          <Callout className="mt-3">Quanto mais alto, menos vozes novas chegam até você.</Callout>
+        )}
+
+        {/* Ajustes finos da lente de quem você segue. Ficam SEMPRE no DOM
+            (desabilitados com a lente em 0): sem salto de layout ao mexer
+            na força (CLS). LOCK_VIA_TEST: sua-lente-cls-conformance. */}
+        {showStrengthControls && (
+          <div className="mt-4">
             <ReorderIndicatorToggle disabled={!isActive} />
             <PprDecayToggle disabled={!isActive} />
             <MapColorsToggle disabled={!isActive} />
           </div>
         )}
 
-        {/* CTA "ver feed agora" — só aparece quando lens ativa */}
-        {isActive && (
-          <div className="flex justify-end">
-            <DriftButton
-              variant="primary"
-              size="md"
-              onClick={onClose}
-              className="inline-flex items-center gap-2"
-            >
-              <EyeIcon size={14} />
-              ver feed agora
-            </DriftButton>
-          </div>
-        )}
-
-        {/* P3: "como funciona" colapsado por default. User que quer
-            entender PageRank/NIP-02 expande. Wall-of-text não compete
-            mais com slider. */}
         <ComoFuncionaCollapse />
+
+        <div className="flex-1" />
+        <div className="mt-6 space-y-2.5">
+          <Btn className="w-full" onClick={onClose}>
+            Ver o feed com esta lente
+          </Btn>
+          <Btn kind="ghost" className="w-full" onClick={backToPublicOrder} testId="lens-public-order">
+            Voltar para a ordem pública
+          </Btn>
+        </div>
       </div>
     </FullPageCard>
   )
@@ -302,9 +217,9 @@ function ReorderIndicatorToggle({ disabled }: { disabled: boolean }) {
   return (
     <ToggleRow
       disabled={disabled}
-      title="mostrar quando a lente reordenou"
+      title="Marcar o que a lente mudou"
       description={
-        'chip "lente" fica preenchido + glyph ↕ pra marcar posts afetados. opt-in.'
+        'Os posts que a lente subiu ganham uma marca.'
       }
       checked={enabled}
       ariaLabel="mostrar indicador quando a lente reordenou posts"
@@ -332,8 +247,8 @@ function PprDecayToggle({ disabled }: { disabled: boolean }) {
   return (
     <ToggleRow
       disabled={disabled}
-      title="esquecer follows antigos"
-      description="follows + drifts sem atividade ≥ 30 dias pesam menos. half-life 30d. opt-in."
+      title="Esquecer quem sumiu"
+      description="Quem você segue e está sem atividade há 30 dias pesa menos."
       checked={enabled}
       ariaLabel="aplicar decay temporal a follows antigos"
       onChange={(checked) => {
@@ -361,8 +276,8 @@ function MapColorsToggle({ disabled }: { disabled: boolean }) {
   return (
     <ToggleRow
       disabled={disabled}
-      title="mostrar confiança no mapa"
-      description="pins no spread-map ganham cor por nível de confiança local (azul/amarelo/laranja). visível apenas pra você. opt-in."
+      title="Mostrar a lente no mapa"
+      description="Os pontos do mapa ganham tom pela sua rede. Só você vê."
       checked={enabled}
       ariaLabel="colorir pins do mapa por confiança local"
       onChange={(checked) => {
@@ -400,28 +315,19 @@ function ToggleRow({
   onChange: (checked: boolean) => void
 }) {
   return (
-    <label
-      className={`flex items-start justify-between gap-3 border-t border-drift-border/30 pt-3 transition-opacity duration-200 motion-reduce:transition-none ${
-        disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer opacity-100'
+    <div
+      className={`flex min-h-16 items-center justify-between gap-3 border-t border-drift-line py-2 transition-opacity duration-200 motion-reduce:transition-none ${
+        disabled ? 'opacity-50' : 'opacity-100'
       }`}
     >
-      <div className="space-y-0.5">
-        <span className="block font-sans text-[12px] text-drift-text">
-          {title}
-        </span>
-        <span className="block font-sans text-[10px] leading-relaxed text-drift-muted">
-          {disabled ? 'ative a lente pra usar — ajuste a intensidade acima.' : description}
+      <div className="min-w-0 space-y-0.5">
+        <span className="block font-sans text-[15px] font-medium text-drift-text">{title}</span>
+        <span className="block font-sans text-[12px] leading-snug text-drift-muted">
+          {disabled ? 'Suba a força da lente para usar.' : description}
         </span>
       </div>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        aria-label={ariaLabel}
-        className="mt-1 h-4 w-4 cursor-pointer accent-drift-accent2 disabled:cursor-not-allowed"
-      />
-    </label>
+      <Switch checked={checked} disabled={disabled} label={ariaLabel} onChange={onChange} />
+    </div>
   )
 }
 
@@ -442,36 +348,36 @@ function ComoFuncionaCollapse() {
     setOpen(defaultOpen)
   }, [defaultOpen])
   return (
-    <div className="border-t border-drift-border/30 pt-3">
+    <div className="mt-2 border-t border-drift-line pt-1">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 py-1 font-sans text-[11px] uppercase tracking-meta text-drift-muted hover:text-drift-accent2 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2/40"
+        className="flex min-h-11 w-full items-center justify-between gap-2 font-sans text-[13px] font-semibold text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
       >
-        <span>como funciona</span>
+        <span>Como funciona</span>
         <span aria-hidden="true">{open ? '−' : '+'}</span>
       </button>
       {/* Collapse (grid-rows + opacity) — expand/collapse suave em vez de
           pop instantâneo. Respeita prefers-reduced-motion. pt-3 fica DENTRO
           do Collapse pra não reservar espaço quando colapsado. */}
       <Collapse open={open}>
-        <div className="space-y-2 pt-3 font-sans text-[11px] leading-relaxed text-drift-body/85">
+        <div className="space-y-2 pb-1 pt-2 font-sans text-[13px] leading-[1.5] text-drift-body">
           <p>
-            <span className="text-drift-accent2">Grafo:</span> usa quem
+            <b className="font-semibold text-drift-text">Grafo:</b> usa quem
             você acompanha + posts que você deu drift.
           </p>
           {/* Parágrafo de algoritmo gateado por menu_detail_show_algorithm
               (Phase 6). Default off — só entusiastas precisam do nome. */}
           {showAlgorithm && (
             <p>
-              <span className="text-drift-accent2">Cálculo:</span>{' '}
+              <b className="font-semibold text-drift-text">Cálculo:</b>{' '}
               influência local de cada autor sobre o seu feed (algoritmo
               Personalized PageRank).
             </p>
           )}
           <p>
-            <span className="text-drift-accent2">Local:</span> tudo no
+            <b className="font-semibold text-drift-text">Local:</b> tudo no
             seu dispositivo. Não vaza, não é compartilhada, não fica em
             cache na nuvem.
           </p>

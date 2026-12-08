@@ -539,7 +539,12 @@ describe('Vocabulary UI guard (V0 redesign — Marshall LOCK_VIA_TEST)', () => {
     // settings devem usar "Configurações".
     const tsxFiles = findFiles(join(ROOT, 'src'))
     const offenders: { file: string; line: number; text: string }[] = []
-    const allowFiles = new Set(['/src/components/UI/GpsErrorBanner.tsx'])
+    // v3.1 (leva 6): a tela 09 se chama "Ajustes" no redesign (telas 07a/09).
+    const allowFiles = new Set([
+      '/src/components/UI/GpsErrorBanner.tsx',
+      '/src/components/Settings/SettingsHome.tsx',
+      '/src/components/Profile/ProfileModal.tsx',
+    ])
 
     for (const file of tsxFiles) {
       const rel = file.replace(ROOT, '').replace(/\\/g, '/')
