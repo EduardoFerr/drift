@@ -32,7 +32,7 @@ export interface MapScreenProps {
   /** Modo inicial. Padrão: Global. */
   initialMode?: MapMode
   /** 'layer' (padrão, tela cheia) ou 'page' (aba da barra). */
-  variant?: 'layer' | 'page'
+  variant?: 'layer' | 'page' | 'section'
   /** Ícone de ajustes no topo (local deste aparelho). Sem ele, o ícone some. */
   onOpenLocationSettings?: () => void
 }

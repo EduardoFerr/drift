@@ -40,7 +40,7 @@ describe('Barra de navegação (5 itens) — prova', () => {
     expect(NAV).toMatch(/aria-current=\{action\.active \? 'page' : undefined\}/)
   })
   it('Mapa mantém o segurar para o explicador', () => {
-    expect(APP).toMatch(/label: 'Mapa'[\s\S]{0,400}onLongPress/)
+    expect(APP).toMatch(/label: 'Mapa'[\s\S]{0,900}onLongPress/)
   })
   it('seção ativa vem da camada de baixo da pilha', () => {
     expect(activeSection([])).toBe('home')
@@ -172,9 +172,8 @@ describe('Estados do feed — contraprova', () => {
   it('sem sugestões, a lista não aparece (nada de lista vazia)', () => {
     expect(STATES).toMatch(/if \(!list \|\| list\.length === 0\) return null/)
   })
-  it('Atividade provisória não inventa números', () => {
-    const act = APP.slice(APP.indexOf('function ActivityLayer'), APP.indexOf('function StatusCardLayer'))
-    expect(act).toMatch(/Ainda só com você\./)
-    expect(act).not.toMatch(/spreads|count|tabular-nums/i)
+  it('Atividade da barra é a tela da leva 5, como seção (barra visível)', () => {
+    expect(APP).toMatch(/id: 'activity',\s*component: ActivityScreen,\s*props: \{ variant: 'section'/)
+    expect(APP).not.toMatch(/function ActivityLayer/)
   })
 })

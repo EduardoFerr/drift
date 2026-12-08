@@ -39,7 +39,7 @@ import {
 import { decideShortcut, isTextField } from './lib/drift-shortcuts'
 import { UndoToast, ShortcutConfirmPopover } from './components/Feed/UndoToast'
 import { StatusBand } from './components/Feed/StatusBand'
-import { DriftSymbol, Icon, Wordmark } from './components/Brand/Brand'
+import { Icon, Wordmark } from './components/Brand/Brand'
 import {
   DeepLinkWaiting,
   FeedCardSkeleton,
@@ -91,6 +91,7 @@ const InstallSheet = lazy(() =>
 )
 import { BootScreen } from './components/Boot/BootScreen'
 import { openOutboxScreen } from './components/Outbox/OutboxScreen'
+import { OPEN_PATH_EVENT } from './components/Post/ReachPill'
 import { useOutboxStore } from './lib/outbox'
 import { listenForTabTakeover } from './components/Boot/tab-takeover'
 import { dialog } from './lib/dialog'
@@ -200,18 +201,19 @@ import {
   PaletteIcon,
   EyeIcon,
 } from './components/UI/Icons'
-// SpreadMap pull MapLibre GL (1.1 MB) + Deck.gl ArcLayer (467 KB) —
-// só carrega quando user abre overlay de mapa. Ver MapOverlay abaixo.
-const SpreadMap = lazy(() =>
-  import('./components/Feed/SpreadMap').then((m) => ({ default: m.SpreadMap })),
+// v3.1 leva 5: Mapa (SVG local, sem tiles), Atividade e Caminho do post.
+const MapScreen = lazy(() => import('./components/Map/MapScreen').then((m) => ({ default: m.MapScreen })))
+const ActivityScreen = lazy(() =>
+  import('./components/Activity/ActivityScreen').then((m) => ({ default: m.ActivityScreen })),
+)
+const PostPathScreen = lazy(() =>
+  import('./components/Path/PostPathScreen').then((m) => ({ default: m.PostPathScreen })),
 )
 // V_2026-05-22 — MapExplainerCard via long-press 3s no botão MAPA da NavBar
 // E no toggle de modos do SpreadMap. NOT lazy: pesa ~3KB e abre rápido
 // (UX: long-press já demanda 3s de espera; load chunk dropframe seria ruim).
 import { MapExplainerCard } from './components/Feed/MapExplainerCard'
 import type { MapExplainerContext } from './components/Feed/MapExplainerCard'
-// Type-only re-export pra type ser tree-shaken sem trigger lazy chunk
-import type { SpreadMapMode } from './hooks/useSpreadMap'
 import type {
   DriftIdentity,
   LocationGranularity,
@@ -232,34 +234,6 @@ async function handleClearLocal() {
   await db.run(`DELETE FROM reports`)
   await db.run(`DELETE FROM sync_log`)
   location.reload()
-}
-
-/**
- * Atividade (08b vazia) — provisória da leva 1. A tela completa (08a:
- * "Seu post pegou", quem levou para onde) vem na leva 5.
- */
-function ActivityLayer({ onClose }: { onClose: () => void }) {
-  return (
-    <FullPageCard title="Atividade" onClose={onClose} withNav>
-      <div className="flex min-h-full flex-col items-center justify-center px-6 pb-16 text-center">
-        <DriftSymbol size={56} ink="var(--drift-text)" />
-        <h3 className="tracking-head mt-4 font-display text-[22px] font-bold text-drift-text">Ainda só com você.</h3>
-        <p className="mt-2 text-[15px] leading-[1.45] text-drift-body">
-          Quando alguém der drift ou responder um post seu, aparece aqui.
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            onClose()
-            window.dispatchEvent(new CustomEvent('drift:compose'))
-          }}
-          className="mt-6 min-h-12 w-full rounded-[14px] bg-drift-surface text-[15px] font-semibold text-drift-text shadow-[inset_0_0_0_1.5px_var(--drift-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
-        >
-          Escrever um drift
-        </button>
-      </div>
-    </FullPageCard>
-  )
 }
 
 function StatusCardLayer({ onClose }: { onClose: () => void }) {
@@ -713,6 +687,16 @@ function App() {
     const open = () => setShowCreate(true)
     window.addEventListener('drift:compose', open)
     return () => window.removeEventListener('drift:compose', open)
+  }, [])
+
+  // v3.1 leva 5: a pílula de alcance do card abre o Caminho deste post.
+  useEffect(() => {
+    const open = (e: Event) => {
+      const postId = (e as CustomEvent<{ postId: string }>).detail?.postId
+      if (postId) pushLayer({ id: 'post-path', component: PostPathScreen, props: { postId } })
+    }
+    window.addEventListener(OPEN_PATH_EVENT, open)
+    return () => window.removeEventListener(OPEN_PATH_EVENT, open)
   }, [])
 
   // PWA shortcuts: manifest declara `/?action=compose` e `/?action=settings`
@@ -1661,7 +1645,16 @@ function App() {
               icon: <Icon name="mapa" size={22} />,
               label: 'Mapa',
               active: navSection === 'map',
-              onClick: () => openSection({ id: 'map', component: MapOverlay, props: { currentPost } }),
+              onClick: () =>
+                openSection({
+                  id: 'map',
+                  component: MapScreen,
+                  props: {
+                    postId: currentPost?.id ?? null,
+                    variant: 'section',
+                    onOpenLocationSettings: () => pushLayer({ id: 'settings', component: SettingsRoot }),
+                  },
+                }),
               // V_2026-05-22: long-press abre o explicador (vira legenda na leva 5).
               onLongPress: () =>
                 pushLayer({
@@ -1677,7 +1670,12 @@ function App() {
               icon: <Icon name="atividade" size={22} />,
               label: 'Atividade',
               active: navSection === 'activity',
-              onClick: () => openSection({ id: 'activity', component: ActivityLayer }),
+              onClick: () =>
+                openSection({
+                  id: 'activity',
+                  component: ActivityScreen,
+                  props: { variant: 'section', onCompose: () => setShowCreate(true) },
+                }),
               ariaLabel: 'Atividade',
             },
             {
@@ -2046,115 +2044,6 @@ function EndOfFeed({
         </div>
       </FeedState>
     </div>
-  )
-}
-
-// ─── MapOverlay (V8) ─────────────────────────────────────────────────
-
-/**
- * V8 — overlay fullscreen de propagação. Acionado pela NavBar [MAPA].
- *
- * Mockup v0.7 (.overlay #map-overlay): header "propagação" + FECHAR,
- * map svg fullscreen, legend bottom "• ATIVO • RECENTE", events count
- * em algum canto.
- *
- * Implementação: usa SpreadMap existente do post atualmente visível
- * (proxy de "global" — agregação real de eventos cross-post fica pra
- * track futura). Events count vem do syncStore (contador de eventos
- * recebidos via subscribe nos relays — manifesto §6).
- */
-function MapOverlay({
-  currentPost,
-  onClose,
-}: {
-  currentPost?: Post | null
-  onClose: () => void
-}) {
-  // Satoshi A1 2026-05-22 (audit satoshi-maps-audit Gap #3): default
-  // `global` quando entry-point é NavBar — user pediu "ver o mapa" da
-  // rede, não deste post específico. Mini-map embedded no PostViewer
-  // continua `post` fixo (não passa onModeChange, ModeToggle não
-  // renderiza). Resolve "abro NavBar MAPA e vejo só este post".
-  const [mapMode, setMapMode] = useState<SpreadMapMode>('global')
-
-  // Legenda do mapa (user 2026-05-29, re-pedido): o MapExplainerCard já
-  // existe mas só era acessível via long-press 3s nos botões — gesto que
-  // ninguém descobre. Agora um "?" VISÍVEL ao lado de FECHAR abre a legenda
-  // (símbolos/cores + disclaimer §28) no contexto do modo atual.
-  const [showExplainer, setShowExplainer] = useState(false)
-
-  // User feedback 2026-05-26 (sessão H pós-revisão): counter 'ev' ao
-  // lado de FECHAR era ruído no contexto do mapa — header global do
-  // app já exibe esse counter. headerRight = [?] (legenda) + FECHAR.
-  const headerRight = (
-    <div className="flex items-center gap-2">
-      <button
-        onClick={() => setShowExplainer(true)}
-        className="flex h-[26px] w-[26px] items-center justify-center rounded-full border border-drift-border font-sans text-[13px] font-semibold leading-none text-drift-muted transition-colors hover:border-drift-accent2 hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-        aria-label="legenda do mapa — o que cada símbolo significa"
-        title="legenda: o que cada cor/símbolo significa no mapa"
-      >
-        ?
-      </button>
-      <button
-        onClick={onClose}
-        className="rounded border border-drift-border px-3 py-[5px] font-sans text-[10px] uppercase tracking-[2px] text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-        aria-label="fechar mapa"
-      >
-        fechar
-      </button>
-    </div>
-  )
-
-  const postId = mapMode === 'post' ? (currentPost?.id ?? null) : null
-
-  // Item #6 fricção UX iniciante 2026-05-23: user via 3 nomenclaturas
-  // diferentes pra mesma feature (header 'propagação', nav 'MAPA',
-  // abas internas POST/GLOBAL/NETWORK). Título dinâmico do FullPageCard
-  // agora reflete a aba ativa em formato 'MAPA · <contexto>':
-  //   - post    → 'MAPA · este post'
-  //   - global  → 'MAPA · global'
-  //   - network → 'MAPA · sua rede'
-  // Aba interna (POST/GLOBAL/NETWORK) preservada como controle de
-  // mudança; título narra qual está ativa em vocabulário user-facing.
-  const mapTitle =
-    mapMode === 'post'
-      ? 'mapa · este post'
-      : mapMode === 'network'
-      ? 'mapa · sua rede'
-      : 'mapa · global'
-
-  return (
-    <>
-      <FullPageCard
-        onClose={onClose}
-        title={mapTitle}
-        headerRight={headerRight}
-        ariaLabel={`mapa de propagação — ${mapMode}`}
-      >
-        <div className="relative h-full w-full">
-          <LazyBoundary fallback={<DriftSkeleton variant="image" aspect="16/9" />}>
-            <SpreadMap
-              postId={postId}
-              mode={mapMode}
-              onModeChange={setMapMode}
-              className="h-full w-full"
-              onOpenLocationSettings={() => {
-                popLayer({ id: 'map' })
-                pushLayer({ id: 'location', component: LocationCard })
-              }}
-              {...(currentPost ? { currentPostId: currentPost.id } : {})}
-            />
-          </LazyBoundary>
-        </div>
-      </FullPageCard>
-      {/* Legenda sob demanda — empilha sobre o mapa no contexto do modo
-          ativo. Botão "?" no headerRight abre; ESC/fechar do próprio card
-          retorna ao mapa (não fecha o overlay inteiro). */}
-      {showExplainer && (
-        <MapExplainerCard context={mapMode} onClose={() => setShowExplainer(false)} />
-      )}
-    </>
   )
 }
 

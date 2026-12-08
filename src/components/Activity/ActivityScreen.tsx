@@ -21,7 +21,7 @@ import { PostPathScreen } from '../Path/PostPathScreen'
 
 export interface ActivityScreenProps {
   onClose?: () => void
-  variant?: 'layer' | 'page'
+  variant?: 'layer' | 'page' | 'section'
   /** "Escrever um drift" da tela vazia. */
   onCompose?: () => void
   /** Abre a conversa de um post seu (item de resposta). */

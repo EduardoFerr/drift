@@ -8,6 +8,7 @@
  *   barra de navegação (sem foco preso, sem voltar).
  */
 
+import { FULL_PAGE_CARD_WITH_NAV_CLASS } from '../UI/FullPageCard'
 import { useRef, type ReactNode } from 'react'
 import { Icon } from '../Brand/Brand'
 import { useFocusTrap } from '../UI/useFocusTrap'
@@ -16,7 +17,7 @@ export interface ScreenShellProps {
   title: string
   onClose?: () => void
   right?: ReactNode
-  variant?: 'layer' | 'page'
+  variant?: 'layer' | 'page' | 'section'
   children: ReactNode
 }
 
@@ -35,6 +36,9 @@ export function ScreenShell({ title, onClose, right, variant = 'layer', children
       className={
         isLayer
           ? 'fixed inset-0 z-40 mx-auto flex max-w-md flex-col bg-drift-bg font-sans text-drift-text'
+          : variant === 'section'
+          ? // seção da barra (v3.1 leva 1): para acima da barra, que segue visível
+            `${FULL_PAGE_CARD_WITH_NAV_CLASS} font-sans text-drift-text`
           : 'flex min-h-full flex-col bg-drift-bg font-sans text-drift-text'
       }
     >
@@ -54,7 +58,7 @@ export function ScreenShell({ title, onClose, right, variant = 'layer', children
         </h1>
         {right}
       </header>
-      <div className={isLayer ? 'min-h-0 flex-1 overflow-y-auto pb-6' : 'flex-1 pb-6'}>{children}</div>
+      <div className={isLayer || variant === 'section' ? 'min-h-0 flex-1 overflow-y-auto pb-6' : 'flex-1 pb-6'}>{children}</div>
     </div>
   )
 }
