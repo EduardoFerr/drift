@@ -8,7 +8,7 @@
  * um REQ `{kinds:[0], authors}` em lotes de até `CHUNK`. A ingestão segue
  * pela porta única `onNostrEvent` (handler METADATA, LWW).
  *
- * Sem kind 0 a UI continua em "Anônimo" (profiles.ts) — nunca npub cru.
+ * Sem kind 0 a UI mantém o fallback "anon…" + 6 últimos (profiles.ts) — nunca npub cru.
  */
 
 import { db } from './db'
