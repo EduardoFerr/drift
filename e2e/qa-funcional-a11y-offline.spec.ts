@@ -8,6 +8,7 @@
 import { test, expect } from '@playwright/test'
 import { createRequire } from 'node:module'
 import { setupUser } from './fixtures/users'
+import { feedCardTitle } from './v31-ui'
 
 const require = createRequire(import.meta.url)
 const AXE_PATH = require.resolve('axe-core/axe.min.js')
@@ -67,7 +68,8 @@ test('offline: app já carregado segue navegável sem rede; volta a funcionar on
       await tab.click()
       await expect(tab).toHaveAttribute('aria-selected', 'true')
     }
-    await expect(page.getByRole('button', { name: /deriva .* abrir guia/i })).toBeVisible()
+    // v3.1: sem a pílula "deriva" no topo; o card do feed (título) é a prova de conteúdo.
+    await expect(feedCardTitle(page)).toBeVisible()
     const n = await page.evaluate(async () => {
       const db = (window as unknown as { __driftDb: { exec: (s: string) => Promise<{ n: number }[]> } }).__driftDb
       return (await db.exec('SELECT COUNT(*) AS n FROM posts'))[0]!.n
