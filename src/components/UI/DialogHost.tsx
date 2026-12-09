@@ -15,9 +15,14 @@
  * Acessibilidade: role=dialog aria-modal=true, ESC fecha (cancela),
  * Enter no prompt confirma, focus auto no botão primário ou input.
  * Enter com foco em um botão fica com o botão (Cancelar não vira OK).
+ * Tab e Shift+Tab ficam presos nos controles do diálogo; o resto da
+ * página fica `inert` enquanto ele está aberto (o diálogo vai por portal
+ * para o <body>, fora do #root) e, ao fechar, o foco volta para onde
+ * estava.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 // `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
 import { m, AnimatePresence } from 'framer-motion'
 import { resolveCurrent, useDialogStore } from '../../lib/dialog'
@@ -37,6 +42,27 @@ function kindKey(req: { kind: string; message: string }): string {
   return `${req.kind}-${req.message.slice(0, 32)}-${Date.now()}`
 }
 
+const FOCUSABLE =
+  'button:not([disabled]), input:not([disabled]), [href], select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/**
+ * Deixa `inert` todo filho do <body> que não contém o diálogo (o #root e
+ * outros portais). Devolve a função que desfaz — só tira o `inert` que
+ * ela mesma pôs.
+ */
+function inertOutside(box: HTMLElement): () => void {
+  const touched: HTMLElement[] = []
+  for (const el of Array.from(document.body.children)) {
+    if (!(el instanceof HTMLElement) || el.contains(box) || el.hasAttribute('inert')) continue
+    if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE') continue
+    el.setAttribute('inert', '')
+    touched.push(el)
+  }
+  return () => {
+    for (const el of touched) el.removeAttribute('inert')
+  }
+}
+
 function DialogModal() {
   const current = useDialogStore((s) => s.current)
   const [inputValue, setInputValue] = useState(
@@ -44,6 +70,22 @@ function DialogModal() {
   )
   const inputRef = useRef<HTMLInputElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
+  // Quem tinha o foco antes de abrir (volta para lá ao fechar).
+  const returnFocusRef = useRef<Element | null>(typeof document !== 'undefined' ? document.activeElement : null)
+  const open = current !== null
+
+  // Fundo inert enquanto aberto; ao fechar (ou desmontar), tira o inert e
+  // devolve o foco. Layout effect: roda antes do auto-foco abaixo.
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!open || !box) return
+    const restore = inertOutside(box)
+    const back = returnFocusRef.current
+    return () => {
+      restore()
+      if (back instanceof HTMLElement && back.isConnected) back.focus()
+    }
+  }, [open])
 
   // Auto-focus: input pra prompt, OK pros outros.
   useEffect(() => {
@@ -62,6 +104,26 @@ function DialogModal() {
       if (e.key === 'Escape') {
         e.preventDefault()
         handleCancel()
+      } else if (e.key === 'Tab') {
+        // Foco preso: do último volta ao primeiro e vice-versa.
+        const box = boxRef.current
+        if (!box) return
+        const items = Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE))
+        if (items.length === 0) {
+          e.preventDefault()
+          return
+        }
+        const first = items[0]!
+        const last = items[items.length - 1]!
+        const active = document.activeElement
+        const inside = active instanceof Node && box.contains(active)
+        if (e.shiftKey && (!inside || active === first)) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && (!inside || active === last)) {
+          e.preventDefault()
+          first.focus()
+        }
       } else if (e.key === 'Enter') {
         // Em <input>, Enter já dispara form submit — só interceptamos
         // pra alert/confirm (sem input). Em prompt o input lida com Enter
@@ -106,7 +168,7 @@ function DialogModal() {
       ? current.options.cancelLabel
       : undefined) ?? 'Cancelar'
 
-  return (
+  return createPortal(
     <m.div
       key="dialog-backdrop"
       initial={{ opacity: 0 }}
@@ -177,6 +239,7 @@ function DialogModal() {
           </Btn>
         </div>
       </m.div>
-    </m.div>
+    </m.div>,
+    document.body,
   )
 }
