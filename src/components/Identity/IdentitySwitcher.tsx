@@ -1,25 +1,24 @@
 /**
- * IdentitySwitcher — UI de gerenciamento de múltiplas identidades.
+ * IdentitySwitcher — Identidades (v3.1): várias identidades no aparelho.
  *
  * Manifesto §4 (Anonimato por Design): suporte a multi-identidade pra
  * anti-perseguição (uma pública, outra para tópicos sensíveis).
  *
  * Fluxos:
- *   - Listar todas as identidades + marcar a ativa
- *   - Criar nova identidade (gera nsec local)
- *   - Importar nsec1 existente
- *   - Renomear (label livre)
- *   - Trocar ativa — destrutivo pro estado local em RAM, exige confirm
- *     + oferece export antes (regra dura, manifesto §3)
- *   - Remover — destrutivo pro nsec no device, exige confirm + export
+ *   - Listar todas as identidades + marcar a que está em uso
+ *   - Criar nova identidade (gera nsec local) ou com 12 palavras (NIP-06)
+ *   - Importar nsec1 existente ou 12–24 palavras
+ *   - Renomear (nome livre)
+ *   - Usar outra — recarrega o app; exige confirmação e oferece backup
+ *     antes (regra dura, manifesto §3)
+ *   - Apagar — destrutivo pro nsec no aparelho, exige confirmação
  *
- * **Não inclui ainda:** BIP39 opt-in (NIP-06) e Passkey opt-in. Esses
- * são features de polimento — adicionados depois sem mudar essa UI.
+ * Rodada 2 (F5): padrão v3.1 — Group/Btn/Callout/Note de v31-ui, linhas
+ * e botões com alvo ≥ 44 px, textos em caixa normal e sem jargão.
  */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FullPageCard } from '../UI/FullPageCard'
-import { PlusIcon, CopyIcon, DownloadIcon } from '../UI/Icons'
 import { dialog } from '../../lib/dialog'
 import {
   createNewIdentity,
@@ -31,6 +30,7 @@ import {
   type IdentityRecord,
 } from '../../lib/identities'
 import { deriveNostrKeyFromMnemonic, generateBip39Mnemonic } from '../../lib/bip39'
+import { Btn, Callout, FOCUS, Group, Note, Row } from '../Settings/v31-ui'
 
 export interface IdentitySwitcherProps {
   /** Chamado quando user pede pra ver backup do nsec (delega pro IdentityPanel principal). */
@@ -38,13 +38,23 @@ export interface IdentitySwitcherProps {
   onClose: () => void
 }
 
+type Mode = 'list' | 'create' | 'import' | 'bip39-create' | 'bip39-import'
+
+const INPUT = `min-h-12 w-full rounded-xl bg-drift-surface px-3.5 text-[15px] text-drift-text ring-[1.5px] ring-inset ring-drift-line placeholder:text-drift-muted ${FOCUS}`
+
+function shortKey(npubBech32: string): string {
+  return npubBech32.length > 20 ? `${npubBech32.slice(0, 10)}…${npubBech32.slice(-6)}` : npubBech32
+}
+
+function nameOf(id: IdentityRecord): string {
+  return id.label || shortKey(id.npubBech32)
+}
+
 export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherProps) {
   const list = useIdentitiesStore((s) => s.list)
   const activeNpub = useIdentitiesStore((s) => s.activeNpub)
 
-  const [mode, setMode] = useState<'list' | 'create' | 'import' | 'bip39-create' | 'bip39-import'>(
-    'list',
-  )
+  const [mode, setMode] = useState<Mode>('list')
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [newLabel, setNewLabel] = useState('')
@@ -54,6 +64,11 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
   const [bip39ShowResult, setBip39ShowResult] = useState<{ mnemonic: string; npub: string } | null>(
     null,
   )
+
+  function backToList() {
+    setError(null)
+    setMode('list')
+  }
 
   async function handleCreate() {
     if (working) return
@@ -121,16 +136,15 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
     }
   }
 
-
   async function handleSwitch(target: IdentityRecord) {
     if (target.npub === activeNpub) return
 
     const proceed = await dialog.confirm(
-      `Trocar pra "${target.label || target.npubBech32.slice(0, 12) + '…'}"?\n\nA identidade ATUAL fica salva. Mas o estado local em memória vai resetar e a app recarrega. Recomendado fazer backup do nsec da identidade atual antes.`,
+      `Usar "${nameOf(target)}"?\n\nA identidade atual fica guardada neste aparelho, mas o app recarrega. Faça o backup da chave atual antes, se ainda não fez.`,
       {
-        title: 'trocar identidade',
-        okLabel: 'continuar',
-        cancelLabel: 'fazer backup',
+        title: 'Trocar de identidade?',
+        okLabel: 'Trocar',
+        cancelLabel: 'Fazer backup',
       },
     )
     if (!proceed) {
@@ -153,18 +167,17 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
 
   async function handleRemove(target: IdentityRecord) {
     if (target.npub === activeNpub) {
-      await dialog.alert(
-        'Não pode remover a identidade ativa. Troque pra outra primeiro.',
-        { title: 'remover identidade' },
-      )
+      await dialog.alert('Não dá para apagar a identidade em uso. Troque para outra primeiro.', {
+        title: 'Apagar identidade',
+      })
       return
     }
     const confirmed = await dialog.confirm(
-      `Remover "${target.label || target.npubBech32.slice(0, 12) + '…'}"?\n\nDESTRUTIVO: o nsec encriptado será apagado deste dispositivo. Sem backup do nsec1, recuperá-la é IMPOSSÍVEL (manifesto §3). Recomendado exportar antes.`,
+      `A chave de "${nameOf(target)}" sai deste aparelho. Sem o backup dela, não há como recuperar essa identidade.`,
       {
-        title: 'remover identidade',
+        title: 'Apagar identidade?',
         dangerous: true,
-        okLabel: 'remover',
+        okLabel: 'Apagar',
       },
     )
     if (!confirmed) return
@@ -180,10 +193,10 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
   }
 
   async function handleRename(target: IdentityRecord) {
-    const next = await dialog.prompt('Novo label:', {
-      title: 'renomear identidade',
+    const next = await dialog.prompt('Novo nome:', {
+      title: 'Renomear identidade',
       defaultValue: target.label ?? '',
-      placeholder: 'ex: público, anônimo, work',
+      placeholder: 'ex.: pública, trabalho',
       maxLength: 32,
     })
     if (next === null) return
@@ -194,389 +207,331 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
     }
   }
 
-  return (
-    <FullPageCard onClose={onClose} title="identidades" ariaLabel="identidades">
-      <div className="space-y-3 px-4 py-5">
-        <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
-          Manifesto §4 — anonimato por design. Múltiplas identidades
-          ajudam a compartimentalizar contextos: uma pública, outra pra
-          tópicos sensíveis. Cada uma é um nsec independente.
-        </p>
+  const labelField = (
+    <TextField id="identity-label" label="Nome (opcional)">
+      <input
+        id="identity-label"
+        type="text"
+        value={newLabel}
+        onChange={(e) => setNewLabel(e.target.value)}
+        placeholder="ex.: trabalho"
+        className={INPUT}
+      />
+    </TextField>
+  )
 
+  return (
+    <FullPageCard onClose={onClose} title="Identidades" ariaLabel="Identidades">
+      <div className="pb-8 font-sans">
         {error && (
-          <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
+          <p role="alert" className="mx-4 mb-2 text-[13px] text-drift-danger">
             {error}
-          </div>
+          </p>
         )}
 
         {mode === 'list' && (
           <>
-            <section className="max-h-72 space-y-2 overflow-y-auto pl-3">
+            <Note className="!mt-0">
+              Cada identidade é uma chave separada. Use uma para o dia a dia e outra para assuntos sensíveis.
+            </Note>
+            <Group title="Neste aparelho">
               {list.length === 0 && (
-                <div className="font-sans text-[11px] text-drift-muted/40">
-                  nenhuma identidade ainda — crie uma abaixo
-                </div>
+                <div className="px-4 py-4 text-[13px] text-drift-muted">Nenhuma identidade ainda. Crie uma abaixo.</div>
               )}
               {list.map((id) => {
                 const isActive = id.npub === activeNpub
+                const name = nameOf(id)
                 return (
-                  <div
-                    key={id.npub}
-                    className={`rounded-xl border bg-drift-surface/30 px-4 py-3 ${
-                      isActive ? 'border-drift-accent2/40' : 'border-drift-border/30'
-                    }`}
-                  >
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <div className="flex items-center gap-2 font-sans text-[12px]">
-                        <span className={isActive ? 'text-drift-accent2' : 'text-drift-muted/50'}>
-                          {isActive ? '● ativa' : '○'}
+                  <div key={id.npub} className="px-4 py-3" data-testid="identity-row">
+                    <div className="flex min-h-11 items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={`h-2 w-2 shrink-0 rounded-full ${isActive ? 'bg-drift-ok' : 'bg-drift-line'}`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-medium text-drift-text">{name}</span>
+                        <span className="mt-0.5 block truncate text-[12px] text-drift-muted">
+                          <span className="font-mono">{shortKey(id.npubBech32)}</span>
+                          {id.imported ? ' · importada' : ''}
                         </span>
-                        <span className="text-drift-text">
-                          {id.label || <em className="text-drift-muted/50">sem label</em>}
-                        </span>
-                        {id.imported && (
-                          <span
-                            className="rounded-lg bg-drift-border/20 px-1.5 py-0.5 font-sans text-[10px] text-drift-muted/60"
-                            title="importada via nsec1"
-                          >
-                            importada
-                          </span>
-                        )}
-                      </div>
+                      </span>
+                      {isActive && <span className="shrink-0 text-[13px] font-medium text-drift-muted">Em uso</span>}
                     </div>
-                    <div className="mb-2 break-all font-sans text-[11px] text-drift-muted/50">
-                      {id.npubBech32}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="mt-2 flex flex-wrap gap-2">
                       {!isActive && (
-                        <button
+                        <Btn
+                          kind="ink"
+                          className="min-h-11 flex-1"
                           onClick={() => void handleSwitch(id)}
                           disabled={working}
-                          className="rounded-lg border border-drift-accent2/25 bg-drift-surface/30 px-2.5 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                          ariaLabel={`Usar esta: ${name}`}
                         >
-                          ativar
-                        </button>
+                          Usar esta
+                        </Btn>
                       )}
-                      <button
+                      <Btn
+                        kind="line"
+                        className="min-h-11 flex-1 disabled:opacity-50"
                         onClick={() => void handleRename(id)}
                         disabled={working}
-                        className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-2.5 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                        ariaLabel={`Renomear ${name}`}
                       >
-                        renomear
-                      </button>
+                        Renomear
+                      </Btn>
                       {isActive && (
-                        <button
+                        <Btn
+                          kind="line"
+                          className="min-h-11 flex-1"
                           onClick={onRequestExport}
-                          className="rounded-lg border border-drift-warning/20 bg-drift-warning/5 px-2.5 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
+                          ariaLabel={`Exportar a chave de ${name}`}
                         >
-                          backup nsec
-                        </button>
+                          Exportar
+                        </Btn>
                       )}
                       {!isActive && (
-                        <button
+                        <Btn
+                          kind="alert"
+                          className="min-h-11 flex-1 disabled:opacity-50"
                           onClick={() => void handleRemove(id)}
                           disabled={working}
-                          className="rounded-lg border border-drift-danger/20 bg-drift-danger/5 px-2.5 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/30"
+                          ariaLabel={`Apagar ${name}`}
                         >
-                          remover
-                        </button>
+                          Apagar
+                        </Btn>
                       )}
                     </div>
                   </div>
                 )
               })}
-            </section>
+            </Group>
 
-            <div className="grid grid-cols-2 gap-2 pl-3">
-              <button
-                onClick={() => setMode('create')}
-                className="rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                + nsec local
-              </button>
-              <button
+            <Group title="Adicionar">
+              <Row label="Criar nova" sub="Uma chave nova, só neste aparelho" onClick={() => setMode('create')} />
+              <Row
+                label="Criar com 12 palavras"
+                sub="Mais fácil de anotar; funciona em outros apps Nostr"
                 onClick={() => setMode('bip39-create')}
-                className="rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-                title="NIP-06 — gera 12 palavras BIP39 derivadas em nsec"
-              >
-                + 12 palavras
-              </button>
-              <button
+              />
+              <Row
+                label="Importar chave"
+                sub="Cole uma chave que começa com nsec1"
                 onClick={() => setMode('import')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                <DownloadIcon size={14} />
-                importar nsec1
-              </button>
-              <button
+              />
+              <Row
+                label="Importar 12 palavras"
+                sub="Recupera uma identidade a partir das palavras"
                 onClick={() => setMode('bip39-import')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-                title="recupera identidade a partir de 12-24 palavras BIP39"
-              >
-                <DownloadIcon size={14} />
-                importar palavras
-              </button>
-            </div>
+              />
+            </Group>
           </>
         )}
 
         {mode === 'create' && (
-          <div className="space-y-3 pl-3">
-            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
-              Vai gerar uma nova chave criptográfica local. Não substitui a
-              ativa atual — só adiciona à lista.
-            </p>
+          <FormSection title="Criar nova">
             {/* Item #7 fricção UX iniciante 2026-05-23: antes de criar
-                nova identidade, mostrar preview do que vai acontecer.
-                User iniciante não sabia o que esperar — clicava sem
-                modelo mental de "criação local" vs "trocar ativa" vs
-                "backup obrigatório depois". Card preview reduz fricção
-                e reforça manifesto §3 (dispositivo descartável,
-                identidade não — backup ANTES de qualquer ação destrutiva). */}
-            <div
-              className="rounded-xl border border-drift-accent2/20 bg-drift-accent2/5 px-4 py-3 space-y-2 font-sans text-[11px] leading-relaxed text-drift-body/85"
-              role="note"
-              aria-label="passos da criação"
-            >
-              <p className="font-display text-[11px] uppercase tracking-tag text-drift-accent2">
-                o que vai acontecer
-              </p>
-              <ol className="space-y-1.5 list-none">
+                nova identidade, mostrar o que vai acontecer (criação local
+                vs trocar a em uso vs backup obrigatório depois). Reforça
+                manifesto §3 (dispositivo descartável, identidade não). */}
+            <Callout>
+              <p className="font-semibold text-drift-text">O que vai acontecer</p>
+              <ol className="mt-1.5 list-none space-y-1.5" aria-label="Passos da criação">
                 <li>
-                  <span className="text-drift-accent2 font-medium">1.</span>{' '}
-                  Gera uma nova chave secp256k1 local, criptografada com a
-                  master key do seu dispositivo (AES-GCM 256).
+                  <span className="font-semibold text-drift-text">1.</span> Cria uma chave nova, guardada
+                  cifrada neste aparelho.
                 </li>
                 <li>
-                  <span className="text-drift-accent2 font-medium">2.</span>{' '}
-                  A identidade entra na sua lista — não troca a ativa. Você
-                  pode trocar depois explicitamente.
+                  <span className="font-semibold text-drift-text">2.</span> Ela entra na lista, mas não passa a
+                  ser usada. Você troca quando quiser.
                 </li>
                 <li>
-                  <span className="text-drift-accent2 font-medium">3.</span>{' '}
-                  Trocar a identidade ativa exige reload do app (sync e feed
-                  resetam). Por isso, faça <strong>backup do nsec antes</strong>
-                  {' '}de trocar — sem o nsec exportado e este dispositivo
-                  perdido, a identidade some pra sempre (manifesto §3).
+                  <span className="font-semibold text-drift-text">3.</span> Trocar de identidade recarrega o
+                  app. Faça o <strong>backup da chave</strong> antes: sem ele, se você perder este aparelho, a
+                  identidade some para sempre.
                 </li>
               </ol>
-            </div>
-            <input
-              type="text"
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="label (opcional, ex: ativismo)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+            </Callout>
+            {labelField}
+            <FormActions
+              onCancel={backToList}
+              onConfirm={() => void handleCreate()}
+              confirmLabel={working ? 'Criando…' : 'Criar'}
+              disabled={working}
             />
-            <div className="flex gap-2">
-              <button
-                onClick={() => setMode('list')}
-                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                cancelar
-              </button>
-              <button
-                onClick={handleCreate}
-                disabled={working}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                {working ? (
-                  'criando…'
-                ) : (
-                  <>
-                    <PlusIcon size={14} />
-                    criar
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+          </FormSection>
         )}
 
         {mode === 'import' && (
-          <div className="space-y-3 pl-3">
-            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
-              Cole um nsec1... existente. Adiciona à lista mas não troca
-              a identidade ativa — você ativa explicitamente depois.
-            </p>
-            <input
-              type="text"
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="label (opcional)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+          <FormSection title="Importar chave">
+            <Callout>
+              Cole uma chave que começa com nsec1. Ela entra na lista, mas não passa a ser usada: você troca
+              depois.
+            </Callout>
+            {labelField}
+            <TextField id="identity-nsec" label="Chave secreta">
+              <textarea
+                id="identity-nsec"
+                value={importNsec}
+                onChange={(e) => setImportNsec(e.target.value)}
+                placeholder="nsec1…"
+                rows={2}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                className={`${INPUT} resize-none break-all py-3`}
+              />
+            </TextField>
+            <FormActions
+              onCancel={backToList}
+              onConfirm={() => void handleImport()}
+              confirmLabel={working ? 'Importando…' : 'Importar'}
+              disabled={working || !importNsec.trim()}
             />
-            <textarea
-              value={importNsec}
-              onChange={(e) => setImportNsec(e.target.value)}
-              placeholder="nsec1..."
-              rows={2}
-              className="w-full resize-none break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
-            />
-            <div className="flex gap-2">
-              <button
-                onClick={() => setMode('list')}
-                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                cancelar
-              </button>
-              <button
-                onClick={handleImport}
-                disabled={working || !importNsec.trim()}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                {working ? (
-                  'importando…'
-                ) : (
-                  <>
-                    <PlusIcon size={14} />
-                    importar
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+          </FormSection>
         )}
 
         {mode === 'bip39-create' && !bip39ShowResult && (
-          <div className="space-y-3 pl-3">
-            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
-              Vai gerar uma nova identidade a partir de 12 palavras BIP39
-              (NIP-06). Mais fácil de anotar que <code>nsec1</code>;
-              compatível com Damus/Snort/Coracle/Iris/Amethyst.
+          <FormSection title="Criar com 12 palavras">
+            <Callout>
+              Gera uma identidade a partir de 12 palavras. São mais fáceis de anotar que a chave e funcionam em
+              outros apps Nostr.
+            </Callout>
+            <p className="text-[13px] font-semibold text-drift-warning">
+              Guarde as palavras em lugar seguro. Quem tem as 12 palavras tem a identidade.
             </p>
-            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-warning">
-              ⚠ Anote ou guarde as palavras em local seguro. Quem tem as
-              12 palavras tem a identidade.
-            </p>
-            <input
-              type="text"
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="label (opcional)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+            {labelField}
+            <FormActions
+              onCancel={backToList}
+              onConfirm={() => void handleBip39Create()}
+              confirmLabel={working ? 'Gerando…' : 'Gerar 12 palavras'}
+              disabled={working}
             />
-            <div className="flex gap-2">
-              <button
-                onClick={() => setMode('list')}
-                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                cancelar
-              </button>
-              <button
-                onClick={handleBip39Create}
-                disabled={working}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                {working ? (
-                  'gerando…'
-                ) : (
-                  <>
-                    <PlusIcon size={14} />
-                    gerar 12 palavras
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+          </FormSection>
         )}
 
         {bip39ShowResult && (
-          <div className="space-y-3 pl-3">
-            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-warning">
-              ⚠ Anote estas 12 palavras AGORA. Não terão como serem
-              recuperadas depois. Quem tem as palavras tem a identidade.
+          <FormSection title="Suas 12 palavras">
+            <p role="alert" className="text-[13px] font-semibold text-drift-warning">
+              Anote estas 12 palavras agora. Não dá para ver de novo depois. Quem tem as palavras tem a
+              identidade.
             </p>
-            <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 p-4">
-              <div className="grid grid-cols-3 gap-2 font-sans text-[12px] text-drift-warning">
-                {bip39ShowResult.mnemonic.split(' ').map((word, i) => (
-                  <div key={i} className="flex gap-1.5">
-                    <span className="w-4 text-right text-drift-warning/60">{i + 1}.</span>
-                    <span>{word}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="break-all px-1 font-sans text-[11px] text-drift-muted/50">
-              npub: <span className="text-drift-text">{bip39ShowResult.npub}</span>
-            </div>
+            <ol className="grid grid-cols-3 gap-2 rounded-[14px] bg-drift-surf2 p-3.5 text-[14px] text-drift-text">
+              {bip39ShowResult.mnemonic.split(' ').map((word, i) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className="w-5 text-right font-mono text-drift-muted">{i + 1}.</span>
+                  <span className="font-mono">{word}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="break-all text-[12px] text-drift-muted">
+              Chave pública: <span className="font-mono text-drift-text">{bip39ShowResult.npub}</span>
+            </p>
             <div className="flex gap-2">
-              <button
+              <Btn
+                kind="line"
+                className="flex-1"
                 onClick={() => {
                   void navigator.clipboard.writeText(bip39ShowResult.mnemonic)
                 }}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                ariaLabel="Copiar as 12 palavras"
               >
-                <CopyIcon size={14} />
-                copiar
-              </button>
-              <button
+                Copiar
+              </Btn>
+              <Btn
+                kind="ink"
+                className="flex-1"
                 onClick={() => {
                   setBip39ShowResult(null)
                   setNewLabel('')
                   setMode('list')
                 }}
-                className="flex-1 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
-                ✓ anotei, fechar
-              </button>
+                Anotei, fechar
+              </Btn>
             </div>
-          </div>
+          </FormSection>
         )}
 
         {mode === 'bip39-import' && (
-          <div className="space-y-3 pl-3">
-            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
-              Cole 12 a 24 palavras BIP39. NIP-06 path padrão. Compatível
-              com identidades criadas em outros clientes Nostr (Damus,
-              Snort, Iris, Amethyst, etc.).
-            </p>
-            <input
-              type="text"
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="label (opcional)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+          <FormSection title="Importar 12 palavras">
+            <Callout>
+              Cole de 12 a 24 palavras. Serve para identidades criadas em outros apps Nostr também.
+            </Callout>
+            {labelField}
+            <TextField id="identity-words" label="Palavras">
+              <textarea
+                id="identity-words"
+                value={bip39Phrase}
+                onChange={(e) => setBip39Phrase(e.target.value)}
+                placeholder="palavra1 palavra2 … palavra12"
+                rows={3}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                className={`${INPUT} resize-none py-3`}
+              />
+            </TextField>
+            <TextField id="identity-passphrase" label="Senha extra (opcional)">
+              <input
+                id="identity-passphrase"
+                type="password"
+                value={bip39Passphrase}
+                onChange={(e) => setBip39Passphrase(e.target.value)}
+                placeholder="Em branco se você não usou"
+                className={INPUT}
+              />
+            </TextField>
+            <FormActions
+              onCancel={backToList}
+              onConfirm={() => void handleBip39Import()}
+              confirmLabel={working ? 'Importando…' : 'Importar'}
+              disabled={working || !bip39Phrase.trim()}
             />
-            <textarea
-              value={bip39Phrase}
-              onChange={(e) => setBip39Phrase(e.target.value)}
-              placeholder="palavra1 palavra2 ... palavra12"
-              rows={3}
-              className="w-full resize-none rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
-            />
-            <input
-              type="password"
-              value={bip39Passphrase}
-              onChange={(e) => setBip39Passphrase(e.target.value)}
-              placeholder="passphrase (opcional, padrão vazio)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
-            />
-            <div className="flex gap-2">
-              <button
-                onClick={() => setMode('list')}
-                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                cancelar
-              </button>
-              <button
-                onClick={handleBip39Import}
-                disabled={working || !bip39Phrase.trim()}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-              >
-                {working ? (
-                  'derivando…'
-                ) : (
-                  <>
-                    <PlusIcon size={14} />
-                    importar
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+          </FormSection>
         )}
       </div>
     </FullPageCard>
+  )
+}
+
+function FormSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3 px-4 pt-1">
+      <h3 className="text-[15px] font-semibold text-drift-text">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+function TextField({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-[13px] font-semibold text-drift-muted">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+function FormActions({
+  onCancel,
+  onConfirm,
+  confirmLabel,
+  disabled,
+}: {
+  onCancel: () => void
+  onConfirm: () => void
+  confirmLabel: string
+  disabled?: boolean
+}) {
+  return (
+    <div className="flex gap-2 pt-1">
+      <Btn kind="line" className="flex-1" onClick={onCancel}>
+        Cancelar
+      </Btn>
+      <Btn kind="ink" className="flex-1" onClick={onConfirm} disabled={disabled}>
+        {confirmLabel}
+      </Btn>
+    </div>
   )
 }

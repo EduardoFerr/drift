@@ -39,15 +39,15 @@ describe('IdentitySwitcher create preview (item #7 fricção iniciante)', () => 
     expect(stripped).toMatch(/>3\.</)
   })
 
-  it('menciona backup do nsec ANTES de trocar (manifesto §3)', () => {
-    expect(SWITCHER).toMatch(/backup do nsec/i)
-    expect(SWITCHER).toMatch(/manifesto §3/)
+  // Rodada 2 · F5: texto público sem "nsec", "reload" nem "§3"; o
+  // conteúdo (backup antes de trocar; trocar recarrega) continua.
+  it('menciona backup da chave ANTES de trocar (manifesto §3)', () => {
+    expect(SWITCHER).toMatch(/backup da chave/i)
+    expect(SWITCHER).toMatch(/some para sempre/)
   })
 
-  it('menciona reload pra trocar identidade ativa', () => {
-    // Manifesto §3: dispositivo descartável, identidade não.
-    // Trocar ativa precisa reload (location.reload em setActiveIdentity).
-    expect(SWITCHER).toMatch(/reload/i)
+  it('menciona que trocar de identidade recarrega o app', () => {
+    expect(SWITCHER).toMatch(/Trocar de identidade recarrega/)
   })
 
   it('NÃO usa vocab proibido ("espalhar", "enterrar") em strings JSX', () => {
