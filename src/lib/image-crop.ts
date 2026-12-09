@@ -135,16 +135,60 @@ function isGif(b: Uint8Array): boolean {
 }
 
 /**
+ * true se os bytes começam com a assinatura "GIF8". Só um GIF de verdade
+ * (não só o MIME image/gif) pode ir "como está".
+ */
+export function hasGifSignature(b: Uint8Array): boolean {
+  return b.length >= 4 && ascii(b, 0, 4) === 'GIF8'
+}
+
+/** Posição do primeiro marcador JPEG a partir de `i`, pulando 0xFF de preenchimento. */
+function jpegMarkerAt(b: Uint8Array, i: number): number {
+  while (i + 2 < b.length && b[i] === 0xff && b[i + 1] === 0xff) i++
+  return i
+}
+
+/** true se a sequência ASCII `needle` aparece em qualquer ponto de `b`. */
+function containsAscii(b: Uint8Array, needle: string): boolean {
+  const n = needle.length
+  const first = needle.charCodeAt(0)
+  outer: for (let i = 0; i + n <= b.length; i++) {
+    if (b[i] !== first) continue
+    for (let k = 1; k < n; k++) if (b[i + k] !== needle.charCodeAt(k)) continue outer
+    return true
+  }
+  return false
+}
+
+/**
+ * Assinaturas de metadados procuradas em qualquer ponto do arquivo:
+ * EXIF cru, pacote XMP (o elemento e o namespace), a extensão de aplicação
+ * XMP do GIF e os "raw profiles" de EXIF/XMP/IPTC do ImageMagick em PNG.
+ */
+const METADATA_SIGNATURES = [
+  'Exif\0\0',
+  '<x:xmpmeta',
+  'http://ns.adobe.com/xap/1.0/',
+  'XMP DataXMP',
+]
+
+/** Chaves de texto PNG (tEXt/zTXt/iTXt) que carregam EXIF/XMP/IPTC. */
+const PNG_RAW_PROFILE = /^Raw profile type (exif|xmp|app1|iptc)\0/i
+
+/**
  * true se os bytes carregam EXIF (onde mora o GPS e o modelo do aparelho)
- * ou XMP: JPEG com APP1 "Exif\0\0"/XMP, PNG com chunk eXIf ou iTXt XMP,
- * WebP com chunk EXIF/XMP. Também varre o arquivo atrás da assinatura
- * "Exif\0\0" como rede de segurança para formatos não reconhecidos.
+ * ou XMP: JPEG com APP1 "Exif\0\0"/XMP (pulando 0xFF de preenchimento),
+ * PNG com chunk eXIf, texto XMP ou "Raw profile type exif|xmp|app1|iptc"
+ * (tEXt/zTXt/iTXt), WebP com chunk EXIF/XMP. Também varre o arquivo atrás
+ * de "Exif\0\0", "<x:xmpmeta", "http://ns.adobe.com/xap/1.0/" e da
+ * extensão de aplicação "XMP DataXMP" do GIF.
  */
 export function hasExifOrGps(bytes: Uint8Array): boolean {
   if (isJpeg(bytes)) {
     let i = 2
     while (i + 4 <= bytes.length) {
       if (bytes[i] !== 0xff) break
+      i = jpegMarkerAt(bytes, i)
       const marker = bytes[i + 1]!
       if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
         i += 2
@@ -164,8 +208,10 @@ export function hasExifOrGps(bytes: Uint8Array): boolean {
       const len = u32be(bytes, i)
       const type = ascii(bytes, i + 4, 4)
       if (type === 'eXIf') return true
-      if ((type === 'iTXt' || type === 'tEXt' || type === 'zTXt') && ascii(bytes, i + 8, 17) === 'XML:com.adobe.xmp')
-        return true
+      if (type === 'iTXt' || type === 'tEXt' || type === 'zTXt') {
+        const key = ascii(bytes, i + 8, Math.min(len, 80))
+        if (key.startsWith('XML:com.adobe.xmp') || PNG_RAW_PROFILE.test(key)) return true
+      }
       if (type === 'IEND') break
       i += 12 + len
     }
@@ -178,12 +224,10 @@ export function hasExifOrGps(bytes: Uint8Array): boolean {
       i += 8 + len + (len % 2)
     }
   }
-  // Rede de segurança: assinatura EXIF em qualquer lugar (formato desconhecido,
-  // contêiner estranho, extensão de aplicação em GIF).
-  for (let i = 0; i + 6 <= bytes.length; i++) {
-    if (bytes[i] === 0x45 && ascii(bytes, i, 6) === 'Exif\0\0') return true
-  }
-  return false
+  // Rede de segurança: assinaturas de EXIF/XMP em qualquer lugar (formato
+  // desconhecido, contêiner estranho, extensão de aplicação em GIF, XMP
+  // fora do APP1).
+  return METADATA_SIGNATURES.some((sig) => containsAscii(bytes, sig))
 }
 
 /** Dimensões lidas do cabeçalho (JPEG SOF, PNG IHDR, GIF, WebP). */
@@ -198,6 +242,8 @@ export function readImageSize(bytes: Uint8Array): { width: number; height: numbe
     let i = 2
     while (i + 9 <= bytes.length) {
       if (bytes[i] !== 0xff) return null
+      i = jpegMarkerAt(bytes, i)
+      if (i + 9 > bytes.length) return null
       const marker = bytes[i + 1]!
       if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
         i += 2
@@ -247,74 +293,109 @@ export interface RenderedImage {
   height: number
 }
 
+type Rect = { sx: number; sy: number; sw: number; sh: number }
+
 let encodeWorker: Worker | null = null
 let encodeSeq = 0
+/** Pedidos em curso no worker atual: id → quem espera a resposta. */
+const encodePending = new Map<number, (v: Blob | undefined) => void>()
+const ENCODE_TIMEOUT_MS = 10_000
+
+/** Descarta o worker (erro ou timeout): termina, e os pedidos dele caem no canvas da página. */
+function dropEncodeWorker(w: Worker): void {
+  if (encodeWorker === w) encodeWorker = null
+  try {
+    w.terminate()
+  } catch {
+    /* já morto */
+  }
+  const waiting = [...encodePending.values()]
+  encodePending.clear()
+  for (const resolve of waiting) resolve(undefined)
+}
 
 /**
- * Codifica no worker (`image-encode.worker.ts`). Devolve `undefined` quando
- * não dá para usar worker (sem Worker/OffscreenCanvas, falha ao criar ou
- * erro no worker): aí `encodeJpeg` cai na thread principal. O bitmap é
- * clonado antes de transferir, para o fallback ainda ter o original.
+ * Worker de codificação, ou `null` sem Worker/OffscreenCanvas ou se não deu
+ * para criar. Os listeners são registrados uma vez, na criação: as
+ * respostas são entregues a `encodePending` pelo id.
  */
-async function encodeInWorker(
-  bitmap: ImageBitmap,
-  rect: { sx: number; sy: number; sw: number; sh: number },
-  width: number,
-  height: number,
-): Promise<Blob | undefined> {
-  if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return undefined
+function getEncodeWorker(): Worker | null {
+  if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return null
+  if (encodeWorker) return encodeWorker
+  let w: Worker
   try {
-    encodeWorker ??= new Worker(new URL('./image-encode.worker.ts', import.meta.url), {
+    w = new Worker(new URL('./image-encode.worker.ts', import.meta.url), {
       type: 'module',
       name: 'drift-image-encode',
     })
   } catch {
-    return undefined
+    return null
   }
-  const w = encodeWorker
-  let copy: ImageBitmap
-  try {
-    copy = await createImageBitmap(bitmap)
-  } catch {
-    return undefined
-  }
+  w.addEventListener('message', (e: MessageEvent<{ id: number; blob?: Blob; error?: string }>) => {
+    const resolve = encodePending.get(e.data?.id)
+    if (!resolve) return
+    encodePending.delete(e.data.id)
+    resolve(e.data.blob && e.data.blob.size > 0 ? e.data.blob : undefined)
+  })
+  w.addEventListener('error', () => dropEncodeWorker(w))
+  encodeWorker = w
+  return w
+}
+
+/**
+ * Manda o bitmap (transferido, sem cópia) ao worker. Devolve `undefined`
+ * se o worker falhar ou não responder em 10 s (aí ele é terminado e o
+ * próximo pedido cria outro): o bitmap já foi transferido, então quem
+ * chamou decodifica de novo para cair na thread principal.
+ */
+function postToWorker(w: Worker, bitmap: ImageBitmap, rect: Rect, width: number, height: number): Promise<Blob | undefined> {
   const id = ++encodeSeq
   return new Promise<Blob | undefined>((resolve) => {
-    const timer = setTimeout(() => finish(undefined), 10_000)
-    function finish(v: Blob | undefined) {
+    const timer = setTimeout(() => {
+      if (encodePending.has(id)) dropEncodeWorker(w)
+    }, ENCODE_TIMEOUT_MS)
+    encodePending.set(id, (v) => {
       clearTimeout(timer)
-      w.removeEventListener('message', onMsg)
-      w.removeEventListener('error', onErr)
       resolve(v)
+    })
+    try {
+      w.postMessage({ id, bitmap, rect, width, height, quality: JPEG_QUALITY }, [bitmap])
+    } catch {
+      bitmap.close()
+      encodePending.get(id)?.(undefined)
+      encodePending.delete(id)
     }
-    function onMsg(e: MessageEvent<{ id: number; blob?: Blob; error?: string }>) {
-      if (e.data?.id !== id) return
-      finish(e.data.blob && e.data.blob.size > 0 ? e.data.blob : undefined)
-    }
-    function onErr() {
-      encodeWorker = null
-      finish(undefined)
-    }
-    w.addEventListener('message', onMsg)
-    w.addEventListener('error', onErr)
-    w.postMessage({ id, bitmap: copy, rect, width, height, quality: JPEG_QUALITY }, [copy])
   })
 }
 
 /**
- * Desenha o recorte e regrava em JPEG. Primeiro no worker (rápido e fora da
- * thread principal); sem ele, no canvas da página, onde o Chromium pode
- * esperar até 1 s por um intervalo ocioso. Em qualquer caminho o canvas só
- * leva os pixels: local e modelo do aparelho não passam.
+ * Recorta e reduz já na decodificação: `createImageBitmap(src, sx, sy, sw,
+ * sh, { resizeWidth, resizeHeight, resizeQuality })`. O bitmap que sai tem
+ * o tamanho final (≤ 1920 px), não a foto cheia. `null` quando o navegador
+ * não aceita essas opções.
  */
-async function encodeJpeg(
-  bitmap: ImageBitmap,
-  rect: { sx: number; sy: number; sw: number; sh: number },
-  width: number,
-  height: number,
-): Promise<Blob | null> {
-  const fromWorker = await encodeInWorker(bitmap, rect, width, height)
-  if (fromWorker) return fromWorker
+async function cropAndShrink(src: ImageBitmap, rect: Rect, width: number, height: number): Promise<ImageBitmap | null> {
+  try {
+    return await createImageBitmap(src, rect.sx, rect.sy, rect.sw, rect.sh, {
+      resizeWidth: width,
+      resizeHeight: height,
+      resizeQuality: 'high',
+    })
+  } catch {
+    return null
+  }
+}
+
+async function decode(file: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file, { imageOrientation: 'from-image' })
+  } catch (err) {
+    throw new ImageProcessError(`decodificar: ${String(err)}`)
+  }
+}
+
+/** Canvas da página: onde o Chromium pode esperar até 1 s por um intervalo ocioso. */
+async function encodeOnCanvas(bitmap: ImageBitmap, rect: Rect, width: number, height: number): Promise<Blob | null> {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -337,21 +418,44 @@ async function encodeJpeg(
  * O canvas não carrega metadados: a saída nunca tem EXIF/GPS. "Original"
  * também passa por aqui (regrava sem cortar).
  *
+ * Memória: a foto cheia é decodificada uma vez; o recorte já reduzido sai
+ * de `createImageBitmap(src, sx, sy, sw, sh, { resize… })`, a foto cheia é
+ * liberada e só o bitmap pequeno vai (transferido) ao worker. Sem suporte
+ * às opções de redução, o bitmap decodificado é transferido como está
+ * (nunca clonado), com o retângulo do recorte. Sem worker, ou se ele
+ * falhar, a codificação cai no canvas da página.
+ *
  * @throws ImageProcessError em qualquer falha (decodificar, canvas, toBlob)
  *   ou se, por qualquer motivo, a saída ainda tiver metadados.
  */
 export async function renderImage(file: Blob, format: CropFormat, view: CropView): Promise<RenderedImage> {
   if (typeof createImageBitmap !== 'function') throw new ImageProcessError('sem createImageBitmap')
-  let bitmap: ImageBitmap
+  // `owned`: bitmap da foto cheia que ainda é nosso (fechar no fim).
+  let owned: ImageBitmap | null = await decode(file)
   try {
-    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-  } catch (err) {
-    throw new ImageProcessError(`decodificar: ${String(err)}`)
-  }
-  try {
-    const rect = cropRect(bitmap.width, bitmap.height, format, view)
+    const rect = cropRect(owned.width, owned.height, format, view)
     const { width, height } = outputSize(rect.sw, rect.sh)
-    const blob = await encodeJpeg(bitmap, rect, width, height)
+    let blob: Blob | null | undefined
+    const w = getEncodeWorker()
+    if (w) {
+      const piece = await cropAndShrink(owned, rect, width, height)
+      let send: ImageBitmap
+      let sendRect: Rect
+      if (piece) {
+        owned.close()
+        send = piece
+        sendRect = { sx: 0, sy: 0, sw: piece.width, sh: piece.height }
+      } else {
+        send = owned
+        sendRect = rect
+      }
+      owned = null // transferido ao worker
+      blob = await postToWorker(w, send, sendRect, width, height)
+    }
+    if (!blob) {
+      owned ??= await decode(file)
+      blob = await encodeOnCanvas(owned, rect, width, height)
+    }
     if (!blob || blob.size === 0) throw new ImageProcessError('toBlob vazio')
     const bytes = new Uint8Array(await blob.arrayBuffer())
     if (hasExifOrGps(bytes)) throw new ImageProcessError('saída com metadados')
@@ -360,6 +464,6 @@ export async function renderImage(file: Blob, format: CropFormat, view: CropView
     if (err instanceof ImageProcessError) throw err
     throw new ImageProcessError(String(err))
   } finally {
-    bitmap.close()
+    owned?.close()
   }
 }

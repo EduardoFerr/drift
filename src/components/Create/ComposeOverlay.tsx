@@ -17,12 +17,14 @@
  *
  * 17g: limite de 250 por parte (o campo para de aceitar em 250/250); a
  * imagem que não subiu fica num cartão com "Tentar de novo" / "Tirar
- * imagem" e NÃO bloqueia o texto, que pode ir para a fila sem ela.
+ * imagem". Revisão do PR #13: enquanto ela estiver lá, "Publicar" fica
+ * bloqueado com aviso (a prévia não mostra a foto que não subiu); tirar a
+ * foto libera o texto, que pode ir para a fila sem ela.
  *
  * Rodada 2 (D2–D4, itens 14 e 15): anexar abre "Ajustar foto"
  * (CropScreen); a foto volta regravada no aparelho, sem EXIF/GPS, e a
- * miniatura (blob: local) aparece antes do upload. GIF vai como está, sem
- * recorte. A prévia é o próprio card do feed (PostViewer em modo prévia).
+ * miniatura (blob: local) aparece antes do upload. GIF de verdade (GIF8)
+ * e sem metadados vai como está, sem recorte; os outros são regravados. A prévia é o próprio card do feed (PostViewer em modo prévia).
  *
  * A casca é a mesma de FullPageCard (classe, animação e foco preso); o
  * cabeçalho é próprio porque o design põe "Cancelar" à esquerda.
@@ -41,7 +43,7 @@ import { inferLayout } from '../../lib/layout-inference'
 import { uploadBlob, BlobError } from '../../lib/blobs'
 import { UploadError } from '../../lib/upload'
 import type { BlobMeta } from '../../lib/nip94'
-import { CROP_LABEL, type CropFormat } from '../../lib/image-crop'
+import { CROP_LABEL, hasExifOrGps, hasGifSignature, type CropFormat } from '../../lib/image-crop'
 import { CropScreen, type CropResult } from './CropScreen'
 import { PostViewer } from '../Post/PostViewer'
 import { useUserMetadata } from '../../lib/profiles'
@@ -156,6 +158,16 @@ function newDraft(text = ''): DraftSubpost {
 
 function revokeDraftUrl(d: DraftSubpost): void {
   if (d.localPreviewUrl) URL.revokeObjectURL(d.localPreviewUrl)
+}
+
+/** Foto anexada cujo envio falhou (rede ou preparo) e ainda está no rascunho. */
+function hasFailedImage(d: DraftSubpost): boolean {
+  return !!d.uploadError && !!d.imageFile && !d.uploading
+}
+
+/** Aviso que acompanha o "Publicar" bloqueado por foto que não subiu. */
+export function failedImageNotice(idx: number): string {
+  return `A foto da parte ${idx + 1} não subiu. Tente de novo ou tire a foto para publicar.`
 }
 
 function isDraftEmpty(d: DraftSubpost): boolean {
@@ -274,12 +286,44 @@ export function ComposeOverlay({
   const customUploadHost = customUploadEndpoint ? safeHost(customUploadEndpoint) : null
   const hasAnyImage = drafts.some((d) => d.imageUrl !== null || d.imageFile !== null || d.localPreviewUrl !== null)
   // "Ajustar foto" aberta para uma parte (file = original, só em memória).
-  const [cropping, setCropping] = useState<{ draftId: string; file: File; format: CropFormat | null } | null>(null)
+  const [cropping, setCropping] = useState<{ draftId: string; file: File; format: CropFormat | null; token: number } | null>(null)
+  // Pedido de recorte vigente. "Usar" só vale se o pedido que o originou
+  // ainda é o atual: cancelar (ou abrir outro) invalida o antigo, mesmo que
+  // a regravação dele termine depois.
+  const cropTokenRef = useRef(0)
+  const cropSeqRef = useRef(0)
+  function openCrop(draftId: string, file: File, format: CropFormat | null) {
+    const token = ++cropSeqRef.current
+    cropTokenRef.current = token
+    setCropping({ draftId, file, format, token })
+  }
+  function closeCrop() {
+    cropTokenRef.current = 0
+    setCropping(null)
+  }
 
-  // Libera os blob: das miniaturas ao fechar o Novo drift.
+  // Envio em curso por parte. Tirar a foto, trocar por outra, remover a
+  // parte ou fechar o Novo drift aborta o envio; resultado de envio que já
+  // não é o vigente é descartado (nunca publica a foto removida/antiga).
+  const uploadsRef = useRef(new Map<string, AbortController>())
+  function abortUpload(id: string) {
+    const ctrl = uploadsRef.current.get(id)
+    if (!ctrl) return
+    uploadsRef.current.delete(id)
+    ctrl.abort()
+  }
+
+  // Libera os blob: das miniaturas e aborta envios ao fechar o Novo drift.
   const draftsRef = useRef(drafts)
   draftsRef.current = drafts
-  useEffect(() => () => draftsRef.current.forEach(revokeDraftUrl), [])
+  useEffect(() => {
+    const uploads = uploadsRef.current
+    return () => {
+      draftsRef.current.forEach(revokeDraftUrl)
+      for (const ctrl of uploads.values()) ctrl.abort()
+      uploads.clear()
+    }
+  }, [])
 
   const safeIdx = Math.max(0, Math.min(currentIdx, drafts.length - 1))
 
@@ -301,7 +345,10 @@ export function ComposeOverlay({
   function removeAt(idx: number) {
     if (drafts.length === 1) return
     const gone = drafts[idx]
-    if (gone) revokeDraftUrl(gone)
+    if (gone) {
+      abortUpload(gone.id)
+      revokeDraftUrl(gone)
+    }
     setDrafts((arr) => arr.filter((_, i) => i !== idx))
     setCurrentIdx((i) => Math.max(0, i >= idx ? i - 1 : i))
   }
@@ -334,6 +381,10 @@ export function ComposeOverlay({
     size: { width: number; height: number } | null,
     attempts: number,
   ) {
+    abortUpload(id)
+    const ctrl = new AbortController()
+    uploadsRef.current.set(id, ctrl)
+    const current = () => uploadsRef.current.get(id) === ctrl
     updateById(id, {
       imageFile: blob,
       imageSize: size,
@@ -344,9 +395,14 @@ export function ComposeOverlay({
     })
     try {
       // Track B.2: uploadBlob retorna BlobMeta completo (url + hash + dim ...).
-      const meta = await uploadBlob(blob, size ? { processed: size } : {})
+      const meta = await uploadBlob(blob, size ? { processed: size, signal: ctrl.signal } : { signal: ctrl.signal })
+      if (!current()) return
+      uploadsRef.current.delete(id)
       updateById(id, { imageUrl: meta.url, blobMeta: meta, uploading: false, uploadError: null })
     } catch (err) {
+      // Envio abortado ou substituído: quem abortou já cuidou do rascunho.
+      if (!current()) return
+      uploadsRef.current.delete(id)
       // A imagem não subiu: guarda os bytes para "Tentar de novo". O texto
       // segue livre para publicar (e ir para a fila) sem ela. Se a foto não
       // pôde ser preparada, nada foi enviado (D3).
@@ -365,28 +421,48 @@ export function ComposeOverlay({
     const d = drafts[safeIdx]
     if (!d) return
     if (file.type === 'image/gif') {
-      // GIF não carrega EXIF e perderia a animação no canvas: vai como está
-      // (uploadBlob confere que não há metadados). Sem tela de recorte.
-      revokeDraftUrl(d)
-      updateById(d.id, { sourceFile: null, cropFormat: null, localPreviewUrl: URL.createObjectURL(file) })
-      void uploadFor(d.id, file, null, 1)
+      void handleGif(d.id, file)
       return
     }
     // Qualquer outra foto passa por "Ajustar foto" e é regravada no aparelho.
-    setCropping({ draftId: d.id, file, format: null })
+    openCrop(d.id, file, null)
+  }
+
+  /**
+   * GIF perderia a animação no canvas: vai como está, sem recorte, mas só se
+   * for GIF de verdade (assinatura GIF8, não só o MIME) e sem EXIF/XMP.
+   * Senão abre "Ajustar foto" em Original e é regravado como imagem
+   * estática (perde a animação, não o local).
+   */
+  async function handleGif(draftId: string, file: File) {
+    let bytes: Uint8Array | null = null
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer())
+    } catch {
+      bytes = null
+    }
+    const d = draftsRef.current.find((x) => x.id === draftId)
+    if (!d) return
+    if (!bytes || !hasGifSignature(bytes) || hasExifOrGps(bytes)) {
+      openCrop(draftId, file, 'original')
+      return
+    }
+    revokeDraftUrl(d)
+    updateById(draftId, { sourceFile: null, cropFormat: null, localPreviewUrl: URL.createObjectURL(file) })
+    void uploadFor(draftId, file, null, 1)
   }
 
   function reopenCrop(idx: number) {
     const d = drafts[idx]
     if (!d?.sourceFile) return
-    setCropping({ draftId: d.id, file: d.sourceFile, format: d.cropFormat })
+    openCrop(d.id, d.sourceFile, d.cropFormat)
   }
 
-  function handleCropDone(r: CropResult) {
-    const c = cropping
-    setCropping(null)
-    if (!c) return
-    const d = drafts.find((x) => x.id === c.draftId)
+  function handleCropDone(c: { draftId: string; file: File; token: number }, r: CropResult) {
+    // Pedido cancelado ou substituído: descarta (nada anexa, nada sobe).
+    if (cropTokenRef.current !== c.token) return
+    closeCrop()
+    const d = draftsRef.current.find((x) => x.id === c.draftId)
     if (!d) return
     // Item 15: a miniatura aparece já, antes do upload terminar.
     revokeDraftUrl(d)
@@ -408,7 +484,10 @@ export function ComposeOverlay({
 
   function clearImage(idx: number) {
     const d = drafts[idx]
-    if (d) revokeDraftUrl(d)
+    if (d) {
+      abortUpload(d.id)
+      revokeDraftUrl(d)
+    }
     updateAt(idx, {
       imageUrl: null,
       imageFile: null,
@@ -418,6 +497,7 @@ export function ComposeOverlay({
       cropFormat: null,
       blobMeta: null,
       alt: '',
+      uploading: false,
       uploadError: null,
       processFailed: false,
       uploadAttempts: 0,
@@ -428,7 +508,11 @@ export function ComposeOverlay({
   const anyUploading = drafts.some((d) => d.uploading)
   const anyOverLimit = drafts.some((d) => d.text.length > MAX)
   const allEmpty = drafts.every(isDraftEmpty)
-  const blocked = publishing || anyUploading || allEmpty || anyOverLimit
+  // Foto anexada que não subiu: "Publicar" espera a pessoa decidir (tentar
+  // de novo ou tirar a foto). Sem isso a prévia e o post divergiam.
+  const failedImageIdx = drafts.findIndex(hasFailedImage)
+  const blocked = publishing || anyUploading || allEmpty || anyOverLimit || failedImageIdx >= 0
+  const blockedImageText = failedImageIdx >= 0 ? failedImageNotice(failedImageIdx) : null
 
   async function handlePublish() {
     if (blocked) return
@@ -677,6 +761,16 @@ export function ComposeOverlay({
         )}
       </div>
 
+      {blockedImageText && (
+        <p
+          role="alert"
+          data-publish-blocked-image="true"
+          className="mx-4 mb-2 shrink-0 font-sans text-[13px] font-semibold leading-[1.4] text-drift-warning"
+        >
+          {blockedImageText}
+        </p>
+      )}
+
       {/* Rodapé: imagem · Prévia · Publicar (único botão cheio). */}
       <div className="flex shrink-0 items-center gap-2.5 border-t border-drift-line px-3 pb-7 pt-2.5">
         <button
@@ -728,6 +822,7 @@ export function ComposeOverlay({
           fallbackName={chosenIdentity?.label?.trim() || null}
           publishLabel={publishLabel}
           publishDisabled={blocked}
+          blockedNotice={blockedImageText}
           onEdit={() => setShowPreview(false)}
           onPublish={() => void handlePublish()}
         />
@@ -738,8 +833,8 @@ export function ComposeOverlay({
           key={`${cropping.draftId}-${cropping.file.name}-${cropping.file.size}`}
           file={cropping.file}
           initialFormat={cropping.format ?? undefined}
-          onCancel={() => setCropping(null)}
-          onDone={handleCropDone}
+          onCancel={closeCrop}
+          onDone={(r) => handleCropDone(cropping, r)}
         />
       )}
     </m.div>
@@ -981,16 +1076,18 @@ function PartCard({
 
 // ─── Prévia ──────────────────────────────────────────────────────────
 
-/** Parte que aparece na prévia: com texto ou com foto local/enviada. */
+/**
+ * Parte que aparece na prévia: com texto ou com foto local/enviada. Foto
+ * com erro de envio (rede ou preparo) não aparece: ela não seria publicada.
+ */
 function previewSubposts(drafts: DraftSubpost[]): Subpost[] {
-  const filled = drafts.filter(
-    (d) => d.text.trim() || ((d.localPreviewUrl || d.imageUrl) && !d.processFailed),
-  )
+  const showsImage = (d: DraftSubpost) => !!(d.localPreviewUrl || d.imageUrl) && !d.processFailed && !d.uploadError
+  const filled = drafts.filter((d) => d.text.trim() || showsImage(d))
   if (filled.length === 0) {
     return [{ id: 'preview-empty', type: 'text', text: '(vazio)', imageUrl: null, order: 0, layout: 'text' }]
   }
   return filled.map((d, i) => {
-    const imageUrl = d.processFailed ? null : (d.localPreviewUrl ?? d.imageUrl)
+    const imageUrl = showsImage(d) ? (d.localPreviewUrl ?? d.imageUrl) : null
     const dim = d.imageSize ? `${d.imageSize.width}x${d.imageSize.height}` : d.blobMeta?.dim
     const meta: BlobMeta | undefined = imageUrl && dim ? { dim } : undefined
     const text = d.text.trim() || null
@@ -1021,6 +1118,7 @@ function ComposePreview({
   fallbackName,
   publishLabel,
   publishDisabled,
+  blockedNotice,
   onEdit,
   onPublish,
 }: {
@@ -1030,6 +1128,7 @@ function ComposePreview({
   fallbackName: string | null
   publishLabel: string
   publishDisabled: boolean
+  blockedNotice: string | null
   onEdit: () => void
   onPublish: () => void
 }) {
@@ -1088,6 +1187,15 @@ function ComposePreview({
           />
         </div>
       </div>
+      {blockedNotice && (
+        <p
+          role="alert"
+          data-publish-blocked-image="true"
+          className="mx-4 mt-3 shrink-0 font-sans text-[13px] font-semibold leading-[1.4] text-drift-warning"
+        >
+          {blockedNotice}
+        </p>
+      )}
       <div className="flex shrink-0 items-center justify-end gap-2.5 px-3 pb-7 pt-3">
         <Btn kind="line" onClick={onEdit}>
           Editar

@@ -403,9 +403,35 @@ const TINY_SIDE = 16
 const TINY_CACHE_MAX = 200
 /**
  * LRU simples: src → blob: URL da miniatura 16×16 (PNG), ou `null` quando
- * o canvas não pôde ler. Ao sair do cache, o blob: é revogado.
+ * o canvas não pôde ler. Ao sair do cache (ou ser sobrescrito), o blob: é
+ * revogado — mas só quando nenhum card montado ainda o usa.
  */
 const tinyCache = new Map<string, string | null>()
+/** Quantos cards montados usam cada blob: (contagem de referências). */
+const tinyRefs = new Map<string, number>()
+/** blob: que já saiu do cache mas ainda está em uso: revoga no último release. */
+const tinyOrphans = new Set<string>()
+
+function retainTiny(url: string): void {
+  tinyRefs.set(url, (tinyRefs.get(url) ?? 0) + 1)
+}
+
+function releaseTiny(url: string): void {
+  const n = (tinyRefs.get(url) ?? 0) - 1
+  if (n > 0) {
+    tinyRefs.set(url, n)
+    return
+  }
+  tinyRefs.delete(url)
+  if (tinyOrphans.delete(url)) URL.revokeObjectURL(url)
+}
+
+/** Tira o blob: de circulação: revoga já, ou no desmonte do último que o usa. */
+function dropTiny(url: string | null | undefined): void {
+  if (!url || !url.startsWith('blob:')) return
+  if ((tinyRefs.get(url) ?? 0) > 0) tinyOrphans.add(url)
+  else URL.revokeObjectURL(url)
+}
 
 function cacheGet(src: string): string | null | undefined {
   if (!tinyCache.has(src)) return undefined
@@ -416,6 +442,8 @@ function cacheGet(src: string): string | null | undefined {
 }
 
 function cacheSet(src: string, v: string | null): void {
+  const prev = tinyCache.get(src)
+  if (prev !== v) dropTiny(prev)
   tinyCache.delete(src)
   tinyCache.set(src, v)
   while (tinyCache.size > TINY_CACHE_MAX) {
@@ -423,7 +451,7 @@ function cacheSet(src: string, v: string | null): void {
     if (oldest === undefined) break
     const url = tinyCache.get(oldest)
     tinyCache.delete(oldest)
-    if (url && url.startsWith('blob:')) URL.revokeObjectURL(url)
+    dropTiny(url)
   }
 }
 
@@ -442,10 +470,22 @@ export function _tinyThumbCacheSize(): number {
 export function useTinyThumb(src: string): string | null | undefined {
   const [thumb, setThumb] = useState<string | null | undefined>(() => cacheGet(src))
   useEffect(() => {
+    // blob: que este card está usando; liberado no desmonte / troca de src.
+    let held: string | null = null
+    const hold = (v: string | null) => {
+      if (!v || held === v) return
+      retainTiny(v)
+      held = v
+    }
+    const letGo = () => {
+      if (held) releaseTiny(held)
+      held = null
+    }
     const hit = cacheGet(src)
     if (hit !== undefined) {
+      hold(hit)
       setThumb(hit)
-      return
+      return letGo
     }
     setThumb(undefined)
     if (typeof document === 'undefined') return
@@ -461,8 +501,19 @@ export function useTinyThumb(src: string): string | null | undefined {
       }
     }
     const done = (v: string | null) => {
-      cacheSet(src, v)
-      if (alive) setThumb(v)
+      if (tinyCache.has(src)) {
+        // Outro card com a mesma foto terminou antes: usa a miniatura dele
+        // e revoga a nossa, que sobrou.
+        const existing = cacheGet(src) ?? null
+        if (existing !== v && v && v.startsWith('blob:')) URL.revokeObjectURL(v)
+        v = existing
+      } else {
+        cacheSet(src, v)
+      }
+      if (alive) {
+        hold(v)
+        setThumb(v)
+      }
     }
     probe.onload = () => {
       try {
@@ -484,6 +535,7 @@ export function useTinyThumb(src: string): string | null | undefined {
       alive = false
       probe.onload = null
       probe.onerror = null
+      letGo()
     }
   }, [src])
   return thumb

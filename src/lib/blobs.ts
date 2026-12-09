@@ -39,7 +39,7 @@
 import imageCompression from 'browser-image-compression'
 import { uploadImage, UploadError } from './upload'
 import { sha256Hex, type BlobMeta } from './nip94'
-import { hasExifOrGps, readImageSize, PROCESS_FAILED_MESSAGE } from './image-crop'
+import { hasExifOrGps, hasGifSignature, readImageSize, PROCESS_FAILED_MESSAGE } from './image-crop'
 import {
   DEFAULT_IPFS_GATEWAYS,
   gatewayUrl,
@@ -178,6 +178,7 @@ export async function uploadBlob(
   const { blob, bytes } = prepared
 
   const hash = await sha256Hex(bytes)
+  if (options.signal?.aborted) throw new BlobError('upload cancelado', 'aborted')
   const size = bytes.byteLength
   const mime = blob.type || 'application/octet-stream'
 
@@ -191,6 +192,10 @@ export async function uploadBlob(
     httpPromise,
     heliaPromise,
   ])
+
+  // Abortado durante o envio (foto tirada ou trocada): mesmo que o servidor
+  // tenha respondido, o resultado não serve mais.
+  if (options.signal?.aborted) throw new BlobError('upload cancelado', 'aborted')
 
   if (urlResult.status === 'rejected') {
     // Wrap pra preservar a UploadError original
@@ -220,8 +225,9 @@ function dimOf(w: number, h: number): string | undefined {
  * Prepara os bytes que vão sair do aparelho. **Nunca** devolve uma imagem
  * com EXIF/GPS (rodada 2, D3/item 14):
  *   - `processed` (compositor, já regravado no canvas): só confere.
- *   - GIF: não carrega EXIF; vai como está (preserva animação) se a
- *     conferência de metadados passar.
+ *   - GIF: vai como está (preserva animação) só com a assinatura GIF8 e
+ *     sem metadados (EXIF/XMP). Sem assinatura ou com metadados, é
+ *     regravado como imagem estática (JPEG) pelo caminho abaixo.
  *   - outra imagem (ReplySheet): recomprime com preserveExif:false; se a
  *     compressão falhar, devolver o próprio arquivo ou ainda tiver
  *     metadados → BlobError 'process-failed' e nada é enviado.
@@ -239,7 +245,18 @@ async function prepareForUpload(
     return { blob: file, bytes, dim: dimOf(options.processed.width, options.processed.height) }
   }
 
-  if (file.type === 'image/gif' || !file.type.startsWith('image/')) {
+  let staticFromGif = false
+  if (file.type === 'image/gif') {
+    // Só GIF de verdade (assinatura GIF8) e sem metadados vai como está.
+    // Sem assinatura, ou com XMP/EXIF: regrava como imagem estática (perde
+    // a animação, mas nada sai com metadados).
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (hasGifSignature(bytes) && !hasExifOrGps(bytes)) {
+      const size = readImageSize(bytes)
+      return { blob: file, bytes, dim: size ? dimOf(size.width, size.height) : undefined }
+    }
+    staticFromGif = true
+  } else if (!file.type.startsWith('image/')) {
     const bytes = new Uint8Array(await file.arrayBuffer())
     if (hasExifOrGps(bytes)) throw processFailed(`${file.type || 'arquivo'} com metadados`)
     const size = readImageSize(bytes)
@@ -248,7 +265,10 @@ async function prepareForUpload(
 
   let out: Blob
   try {
-    out = await imageCompression(file as File, COMPRESSION_OPTIONS)
+    out = await imageCompression(
+      file as File,
+      staticFromGif ? { ...COMPRESSION_OPTIONS, fileType: 'image/jpeg' } : COMPRESSION_OPTIONS,
+    )
   } catch (err) {
     throw processFailed(err)
   }

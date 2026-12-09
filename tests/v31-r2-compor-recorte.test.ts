@@ -189,7 +189,7 @@ describe('F2 · Ajustar foto — prova', () => {
     expect(H.render).toHaveBeenCalledTimes(1)
     expect(H.render.mock.calls[0]![1]).toBe('retrato')
     expect(H.upload).toHaveBeenCalledTimes(1)
-    expect(H.upload.mock.calls[0]![1]).toEqual({ processed: { width: 1536, height: 1920 } })
+    expect(H.upload.mock.calls[0]![1]).toEqual({ processed: { width: 1536, height: 1920 }, signal: expect.any(AbortSignal) })
     // item 15: a miniatura já está lá enquanto o upload ainda corre.
     const thumb = document.querySelector('[data-thumb-local="true"]') as HTMLImageElement
     expect(thumb.getAttribute('src')).toMatch(/^blob:/)
@@ -219,7 +219,7 @@ describe('F2 · Ajustar foto — prova', () => {
     expect(document.querySelector('[data-crop-screen="true"]')).toBeNull()
     expect(H.upload).toHaveBeenCalledTimes(1)
     expect(H.upload.mock.calls[0]![0]).toBe(gif)
-    expect(H.upload.mock.calls[0]![1]).toEqual({})
+    expect(H.upload.mock.calls[0]![1]).toEqual({ signal: expect.any(AbortSignal) })
     expect(screen.getByText('GIF · vai como está')).toBeTruthy()
   })
 })
