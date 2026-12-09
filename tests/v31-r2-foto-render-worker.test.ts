@@ -126,3 +126,35 @@ describe('achado 5 · regravação sem clonar o bitmap inteiro', () => {
     expect(msg.rect).toEqual(cropRect(3000, 4000, 'quadrada', initialView()))
   })
 })
+
+describe('achado 6 · ciclo de vida do worker', () => {
+  it('contraprova: listeners registrados uma vez, na criação do worker', async () => {
+    const { renderImage, initialView } = await import('../src/lib/image-crop')
+    await renderImage(FILE(), 'retrato', initialView())
+    await renderImage(FILE(), 'paisagem', initialView())
+    expect(FakeWorker.instances).toHaveLength(1)
+    const w = FakeWorker.instances[0]!
+    expect(w.addEventListener.mock.calls.filter((c) => c[0] === 'message')).toHaveLength(1)
+    expect(w.addEventListener.mock.calls.filter((c) => c[0] === 'error')).toHaveLength(1)
+    expect(w.removeEventListener).not.toHaveBeenCalled()
+  })
+
+  it('contraprova: no timeout chama terminate() e o próximo pedido cria um worker novo', async () => {
+    vi.useFakeTimers()
+    FakeWorker.respond = false
+    const { renderImage, initialView } = await import('../src/lib/image-crop')
+    const p = renderImage(FILE(), 'retrato', initialView())
+    const settled = p.then(
+      () => 'ok',
+      () => 'erro',
+    )
+    await vi.advanceTimersByTimeAsync(10_000)
+    // sem document no Node: o caminho da thread principal falha, e tudo bem.
+    expect(await settled).toBe('erro')
+    expect(FakeWorker.instances[0]!.terminate).toHaveBeenCalledTimes(1)
+    FakeWorker.respond = true
+    vi.useRealTimers()
+    await renderImage(FILE(), 'retrato', initialView())
+    expect(FakeWorker.instances).toHaveLength(2)
+  })
+})

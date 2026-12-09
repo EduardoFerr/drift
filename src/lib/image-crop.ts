@@ -297,51 +297,73 @@ type Rect = { sx: number; sy: number; sw: number; sh: number }
 
 let encodeWorker: Worker | null = null
 let encodeSeq = 0
+/** Pedidos em curso no worker atual: id → quem espera a resposta. */
+const encodePending = new Map<number, (v: Blob | undefined) => void>()
+const ENCODE_TIMEOUT_MS = 10_000
 
-/** Worker de codificação, ou `null` sem Worker/OffscreenCanvas ou se não deu para criar. */
+/** Descarta o worker (erro ou timeout): termina, e os pedidos dele caem no canvas da página. */
+function dropEncodeWorker(w: Worker): void {
+  if (encodeWorker === w) encodeWorker = null
+  try {
+    w.terminate()
+  } catch {
+    /* já morto */
+  }
+  const waiting = [...encodePending.values()]
+  encodePending.clear()
+  for (const resolve of waiting) resolve(undefined)
+}
+
+/**
+ * Worker de codificação, ou `null` sem Worker/OffscreenCanvas ou se não deu
+ * para criar. Os listeners são registrados uma vez, na criação: as
+ * respostas são entregues a `encodePending` pelo id.
+ */
 function getEncodeWorker(): Worker | null {
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return null
+  if (encodeWorker) return encodeWorker
+  let w: Worker
   try {
-    encodeWorker ??= new Worker(new URL('./image-encode.worker.ts', import.meta.url), {
+    w = new Worker(new URL('./image-encode.worker.ts', import.meta.url), {
       type: 'module',
       name: 'drift-image-encode',
     })
   } catch {
     return null
   }
-  return encodeWorker
+  w.addEventListener('message', (e: MessageEvent<{ id: number; blob?: Blob; error?: string }>) => {
+    const resolve = encodePending.get(e.data?.id)
+    if (!resolve) return
+    encodePending.delete(e.data.id)
+    resolve(e.data.blob && e.data.blob.size > 0 ? e.data.blob : undefined)
+  })
+  w.addEventListener('error', () => dropEncodeWorker(w))
+  encodeWorker = w
+  return w
 }
 
 /**
  * Manda o bitmap (transferido, sem cópia) ao worker. Devolve `undefined`
- * se o worker falhar: o bitmap já foi transferido, então quem chamou
- * decodifica de novo para cair na thread principal.
+ * se o worker falhar ou não responder em 10 s (aí ele é terminado e o
+ * próximo pedido cria outro): o bitmap já foi transferido, então quem
+ * chamou decodifica de novo para cair na thread principal.
  */
 function postToWorker(w: Worker, bitmap: ImageBitmap, rect: Rect, width: number, height: number): Promise<Blob | undefined> {
   const id = ++encodeSeq
   return new Promise<Blob | undefined>((resolve) => {
-    const timer = setTimeout(() => finish(undefined), 10_000)
-    function finish(v: Blob | undefined) {
+    const timer = setTimeout(() => {
+      if (encodePending.has(id)) dropEncodeWorker(w)
+    }, ENCODE_TIMEOUT_MS)
+    encodePending.set(id, (v) => {
       clearTimeout(timer)
-      w.removeEventListener('message', onMsg)
-      w.removeEventListener('error', onErr)
       resolve(v)
-    }
-    function onMsg(e: MessageEvent<{ id: number; blob?: Blob; error?: string }>) {
-      if (e.data?.id !== id) return
-      finish(e.data.blob && e.data.blob.size > 0 ? e.data.blob : undefined)
-    }
-    function onErr() {
-      encodeWorker = null
-      finish(undefined)
-    }
-    w.addEventListener('message', onMsg)
-    w.addEventListener('error', onErr)
+    })
     try {
       w.postMessage({ id, bitmap, rect, width, height, quality: JPEG_QUALITY }, [bitmap])
     } catch {
       bitmap.close()
-      finish(undefined)
+      encodePending.get(id)?.(undefined)
+      encodePending.delete(id)
     }
   })
 }

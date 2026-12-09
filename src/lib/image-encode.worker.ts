@@ -7,6 +7,10 @@
  * esse 1 s. Aqui o worker está sempre ocioso e volta em milissegundos.
  *
  * Recebe o ImageBitmap (transferido) e o retângulo; devolve só o Blob.
+ * O bitmap normalmente já vem recortado e reduzido (`rect` = ele inteiro);
+ * sem suporte a `resizeWidth`, vem a foto decodificada com o retângulo do
+ * recorte. Quem chama (`image-crop.ts`) registra os listeners uma vez e
+ * termina o worker se ele não responder em 10 s.
  * O canvas leva apenas pixels: local e modelo do aparelho não passam.
  */
 export interface EncodeRequest {
