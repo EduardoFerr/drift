@@ -213,11 +213,21 @@ export function PostViewer({
       },
     })
   }
-  function cancelHold() {
-    holdRef.current?.cancel()
+  function cancelHold(e: React.PointerEvent) {
+    // Só o ponteiro que começou o gesto o interrompe.
+    holdRef.current?.cancel(e.pointerId)
+  }
+  function handleCardPointerUp(e: React.PointerEvent) {
+    holdRef.current?.up(e.pointerId)
   }
   function handleCardPointerDown(e: React.PointerEvent) {
     if (preview) return
+    // Segundo dedo com o gesto em curso: cancela (o anel some), não reinicia.
+    const current = holdRef.current
+    if (current?.active) {
+      current.down(e.clientX, e.clientY, e.pointerId)
+      if (!current.active) return
+    }
     // Botões de toque direto (⋯, trilho, autor, alcance, ver mais) e links
     // optam fora com `data-no-longpress`.
     const target = e.target as Element | null
@@ -229,10 +239,10 @@ export function PostViewer({
       holdFadeRef.current = null
     }
     setHold({ x: e.clientX - rect.left, y: e.clientY - rect.top, phase: 'filling' })
-    holdRef.current?.down(e.clientX, e.clientY)
+    holdRef.current?.down(e.clientX, e.clientY, e.pointerId)
   }
   function handleCardPointerMove(e: React.PointerEvent) {
-    holdRef.current?.move(e.clientX, e.clientY)
+    holdRef.current?.move(e.clientX, e.clientY, e.pointerId)
   }
   useEffect(
     () => () => {
@@ -639,7 +649,7 @@ export function PostViewer({
         className="relative flex-1"
         onPointerDown={handleCardPointerDown}
         onPointerMove={handleCardPointerMove}
-        onPointerUp={cancelHold}
+        onPointerUp={handleCardPointerUp}
         onPointerCancel={cancelHold}
         onPointerLeave={cancelHold}
       >

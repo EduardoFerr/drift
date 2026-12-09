@@ -23,49 +23,71 @@ export interface HoldDeps<T = unknown> {
 }
 
 export interface Hold {
-  /** Dedo encostou em (x, y). Reinicia se já havia um gesto. */
-  down(x: number, y: number): void
-  /** Dedo mexeu: além de HOLD_SLOP_PX do ponto inicial, cancela. */
-  move(x: number, y: number): void
-  /** Dedo saiu antes do tempo: cancela. Depois de completar, nada. */
-  up(): void
-  /** Interrupção externa (pointercancel, desmontar). */
-  cancel(): void
+  /**
+   * Dedo encostou em (x, y). Reinicia se já havia um gesto do mesmo
+   * ponteiro; um segundo ponteiro (outro dedo) com o gesto em curso
+   * cancela.
+   */
+  down(x: number, y: number, pointerId?: number): void
+  /** Dedo mexeu: além de HOLD_SLOP_PX do ponto inicial, cancela. Outro ponteiro: ignora. */
+  move(x: number, y: number, pointerId?: number): void
+  /** Dedo saiu antes do tempo: cancela. Depois de completar, nada. Outro ponteiro: ignora. */
+  up(pointerId?: number): void
+  /**
+   * Interrupção externa (pointercancel, desmontar). Com `pointerId` de
+   * outro ponteiro, ignora; sem `pointerId`, sempre cancela.
+   */
+  cancel(pointerId?: number): void
   readonly active: boolean
 }
 
 export function createHold<T>(deps: HoldDeps<T>): Hold {
   let timer: T | null = null
   let start: { x: number; y: number } | null = null
+  /** Ponteiro que começou o gesto (undefined = quem chama não informou). */
+  let owner: number | undefined
 
   function clear(): void {
     if (timer !== null) deps.clearTimer(timer)
     timer = null
     start = null
+    owner = undefined
   }
 
-  function cancel(): void {
-    if (start === null) return
+  /** Evento de outro ponteiro que não o dono do gesto. */
+  function foreign(pointerId: number | undefined): boolean {
+    return pointerId !== undefined && owner !== undefined && pointerId !== owner
+  }
+
+  function cancel(pointerId?: number): void {
+    if (start === null || foreign(pointerId)) return
     clear()
     deps.onCancel?.()
   }
 
   return {
-    down(x, y) {
+    down(x, y, pointerId) {
+      // Segundo dedo com o gesto em curso: é pinça ou outro gesto, não segurar.
+      if (start !== null && foreign(pointerId)) {
+        cancel()
+        return
+      }
       clear()
       start = { x, y }
+      owner = pointerId
       timer = deps.setTimer(() => {
         timer = null
         start = null
+        owner = undefined
         deps.onComplete()
       }, HOLD_MS)
     },
-    move(x, y) {
-      if (start === null) return
+    move(x, y, pointerId) {
+      if (start === null || foreign(pointerId)) return
       if (Math.hypot(x - start.x, y - start.y) > HOLD_SLOP_PX) cancel()
     },
-    up() {
-      cancel()
+    up(pointerId) {
+      cancel(pointerId)
     },
     cancel,
     get active() {
