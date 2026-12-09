@@ -290,10 +290,28 @@ export function ComposeOverlay({
     setCropping(null)
   }
 
-  // Libera os blob: das miniaturas ao fechar o Novo drift.
+  // Envio em curso por parte. Tirar a foto, trocar por outra, remover a
+  // parte ou fechar o Novo drift aborta o envio; resultado de envio que já
+  // não é o vigente é descartado (nunca publica a foto removida/antiga).
+  const uploadsRef = useRef(new Map<string, AbortController>())
+  function abortUpload(id: string) {
+    const ctrl = uploadsRef.current.get(id)
+    if (!ctrl) return
+    uploadsRef.current.delete(id)
+    ctrl.abort()
+  }
+
+  // Libera os blob: das miniaturas e aborta envios ao fechar o Novo drift.
   const draftsRef = useRef(drafts)
   draftsRef.current = drafts
-  useEffect(() => () => draftsRef.current.forEach(revokeDraftUrl), [])
+  useEffect(() => {
+    const uploads = uploadsRef.current
+    return () => {
+      draftsRef.current.forEach(revokeDraftUrl)
+      for (const ctrl of uploads.values()) ctrl.abort()
+      uploads.clear()
+    }
+  }, [])
 
   const safeIdx = Math.max(0, Math.min(currentIdx, drafts.length - 1))
 
@@ -315,7 +333,10 @@ export function ComposeOverlay({
   function removeAt(idx: number) {
     if (drafts.length === 1) return
     const gone = drafts[idx]
-    if (gone) revokeDraftUrl(gone)
+    if (gone) {
+      abortUpload(gone.id)
+      revokeDraftUrl(gone)
+    }
     setDrafts((arr) => arr.filter((_, i) => i !== idx))
     setCurrentIdx((i) => Math.max(0, i >= idx ? i - 1 : i))
   }
@@ -348,6 +369,10 @@ export function ComposeOverlay({
     size: { width: number; height: number } | null,
     attempts: number,
   ) {
+    abortUpload(id)
+    const ctrl = new AbortController()
+    uploadsRef.current.set(id, ctrl)
+    const current = () => uploadsRef.current.get(id) === ctrl
     updateById(id, {
       imageFile: blob,
       imageSize: size,
@@ -358,9 +383,14 @@ export function ComposeOverlay({
     })
     try {
       // Track B.2: uploadBlob retorna BlobMeta completo (url + hash + dim ...).
-      const meta = await uploadBlob(blob, size ? { processed: size } : {})
+      const meta = await uploadBlob(blob, size ? { processed: size, signal: ctrl.signal } : { signal: ctrl.signal })
+      if (!current()) return
+      uploadsRef.current.delete(id)
       updateById(id, { imageUrl: meta.url, blobMeta: meta, uploading: false, uploadError: null })
     } catch (err) {
+      // Envio abortado ou substituído: quem abortou já cuidou do rascunho.
+      if (!current()) return
+      uploadsRef.current.delete(id)
       // A imagem não subiu: guarda os bytes para "Tentar de novo". O texto
       // segue livre para publicar (e ir para a fila) sem ela. Se a foto não
       // pôde ser preparada, nada foi enviado (D3).
@@ -422,7 +452,10 @@ export function ComposeOverlay({
 
   function clearImage(idx: number) {
     const d = drafts[idx]
-    if (d) revokeDraftUrl(d)
+    if (d) {
+      abortUpload(d.id)
+      revokeDraftUrl(d)
+    }
     updateAt(idx, {
       imageUrl: null,
       imageFile: null,
@@ -432,6 +465,7 @@ export function ComposeOverlay({
       cropFormat: null,
       blobMeta: null,
       alt: '',
+      uploading: false,
       uploadError: null,
       processFailed: false,
       uploadAttempts: 0,

@@ -178,6 +178,7 @@ export async function uploadBlob(
   const { blob, bytes } = prepared
 
   const hash = await sha256Hex(bytes)
+  if (options.signal?.aborted) throw new BlobError('upload cancelado', 'aborted')
   const size = bytes.byteLength
   const mime = blob.type || 'application/octet-stream'
 
@@ -191,6 +192,10 @@ export async function uploadBlob(
     httpPromise,
     heliaPromise,
   ])
+
+  // Abortado durante o envio (foto tirada ou trocada): mesmo que o servidor
+  // tenha respondido, o resultado não serve mais.
+  if (options.signal?.aborted) throw new BlobError('upload cancelado', 'aborted')
 
   if (urlResult.status === 'rejected') {
     // Wrap pra preservar a UploadError original
