@@ -78,3 +78,27 @@ describe('achado 4 · tocar no próprio nome abre o mesmo "meu perfil" da barra'
     expect(body).toMatch(/pubkey: pub/)
   })
 })
+
+// ─── 5 · foto do kind 0 só se for segura ────────────────────────────────
+
+describe('achado 5 · AuthorChip só usa a foto do kind 0 se isSafeAvatarUrl aprovar', () => {
+  const RESERVA = 'https://cdn.example/reserva.png'
+
+  it('CONTRAPROVA: foto do kind 0 com javascript: → mantém a foto de reserva do post', () => {
+    H.meta = { npub: PUB, displayName: 'Ana', name: null, picture: 'javascript:alert(1)' }
+    const { container } = render(createElement(AuthorChip, { authorPub: PUB, picture: RESERVA }))
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(RESERVA)
+  })
+
+  it('CONTRAPROVA: foto do kind 0 http:// (não https) → mantém a foto de reserva', () => {
+    H.meta = { npub: PUB, displayName: 'Ana', name: null, picture: 'http://inseguro.example/a.png' }
+    const { container } = render(createElement(AuthorChip, { authorPub: PUB, picture: RESERVA }))
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(RESERVA)
+  })
+
+  it('PROVA: foto do kind 0 segura vence a reserva', () => {
+    H.meta = { npub: PUB, displayName: 'Ana', name: null, picture: 'https://cdn.example/ao-vivo.png' }
+    const { container } = render(createElement(AuthorChip, { authorPub: PUB, picture: RESERVA }))
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example/ao-vivo.png')
+  })
+})
