@@ -126,13 +126,9 @@ describe('SettingExplainer — integração com AccordionGroup', () => {
 })
 
 describe('Settings cards — usam AccordionGroup nos cards multi-explainer', () => {
-  const MULTI_EXPLAINER_CARDS = [
-    'FiltersCard',
-    'DiagnosticCard',
-    'SovereigntyCard',
-    'PeersCard',
-    'MenuDetailCard',
-  ] as const
+  // Rodada 2 · F5: DiagnosticCard, SovereigntyCard e MenuDetailCard
+  // passaram ao padrão v3.1 (sem acordeão; grupos sempre abertos).
+  const MULTI_EXPLAINER_CARDS = ['FiltersCard', 'PeersCard'] as const
 
   it.each(MULTI_EXPLAINER_CARDS)(
     '%s usa AccordionGroup com defaultOpen="first"',
@@ -177,8 +173,6 @@ describe('Settings cards — usam AccordionGroup nos cards multi-explainer', () 
     // BlobsCard têm só 1 SettingExplainer cada — standalone é mais
     // limpo (nada pra colapsar entre)
     const SINGLE_EXPLAINER_CARDS = [
-      'LocationCard',
-      'MapViewCard',
       'NetworkModeCard',
       'PermissionsCard',
       'BlobsCard',
