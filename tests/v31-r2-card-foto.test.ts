@@ -148,6 +148,27 @@ describe('D1 · forma da foto — prova', () => {
   })
 })
 
+describe('D1 · fotos do dev-seed (?dev-seed=photos)', () => {
+  it('cinco proporções com dim no imeta; forma confere; URL data: sem espaço', async () => {
+    const { buildPhotoEvents, PHOTO_FIXTURES } = await import('../src/lib/dev-seed/fixtures-photos')
+    const { parseImetaTags } = await import('../src/lib/nip94')
+    const { isPhotosSeed } = await import('../src/lib/dev-seed/seed')
+    const evs = buildPhotoEvents()
+    expect(evs).toHaveLength(5)
+    expect(PHOTO_FIXTURES.map((f) => `${f.w}:${f.h}`)).toEqual(['900:1200', '720:1280', '1200:900', '1000:1000', '1500:500'])
+    evs.forEach((ev, i) => {
+      const [meta] = parseImetaTags(ev)
+      expect(meta?.dim).toBe(`${PHOTO_FIXTURES[i]!.w}x${PHOTO_FIXTURES[i]!.h}`)
+      expect(imageShapeFromDim(meta?.dim)).toBe(PHOTO_FIXTURES[i]!.shape)
+      expect(meta?.url).toMatch(/^data:image\/svg\+xml/)
+      expect(meta?.url).not.toMatch(/\s/)
+    })
+    expect(isPhotosSeed('?dev-seed=photos')).toBe(true)
+    expect(isPhotosSeed('?dev-seed=1')).toBe(false)
+    expect(isPhotosSeed('?dev-seed=lite')).toBe(false)
+  })
+})
+
 describe('D1 · contraprova', () => {
   it('sem filter:/blur( no card, na imagem e no anel', () => {
     const files = [
