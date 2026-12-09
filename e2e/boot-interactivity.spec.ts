@@ -33,22 +33,38 @@
  * único: o CTA EVENTUALMENTE responde (overlay abre) — se travar de vez,
  * aí sim é red.
  *
- * ─── Marcadores de UI usados ──────────────────────────────────────────
- *   - CTA MAPA:   button[aria-label="abrir mapa de propagação"]
- *   - CTA CONFIG: button[aria-label="abrir config"]
- *   - CTA +:      button[aria-label="Novo drift"]
- *   - overlay MAPA aberto:   button[aria-label="fechar mapa"]
- *   - overlay CONFIG aberto: FullPageCard de SettingsRoot (heading config)
- *   - overlay + aberto:      textarea do ComposeOverlay (placeholder legenda)
- *   - badge ready: text "dev seed" (só no modo seed); sem seed usamos os CTAs.
+ * ─── Marcadores de UI usados (v3.1) ──────────────────────────────────
+ * A barra de baixo ("navegação principal") trocou os CTAs MAPA/CONFIG/+
+ * por Início · Mapa · Novo drift · Atividade · Perfil. Ajustes agora mora
+ * no Perfil, então o CTA "CONFIG" virou o "Perfil".
+ *   - CTA MAPA:   nav › button "Mapa"       → aberto: heading "Mapa" (h1)
+ *   - CTA CONFIG: nav › button "Perfil"     → aberto: region "Perfil"
+ *   - CTA +:      nav › button "Novo drift" → aberto: dialog "Novo drift"
+ *   - fechar: Mapa/Perfil voltam por "Início"; o compose por "Cancelar".
+ *   - ready: as abas do feed montadas (só existem depois do BootScreen;
+ *     a barra de baixo some enquanto há camada aberta, ex. onboarding).
+ *
+ * Os contexts fecham todo WebSocket externo (`blockExternalWs`): o boot
+ * sem seed não fala com relay público; só dados sintéticos.
  */
 
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { blockExternalWs } from './v31-ui'
 
-/** Espera o app ficar `ready` (CTA MAPA montado) e devolve o ms desde nav. */
+const navButton = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'navegação principal' }).getByRole('button', { name, exact: true })
+
+/**
+ * Espera o app ficar `ready` e devolve o ms desde nav. v3.1: o marcador é
+ * a barra de abas do feed ("feed"), que só existe depois do BootScreen. A
+ * barra de baixo não serve: ela some enquanto qualquer camada está aberta
+ * — e no primeiro acesso o onboarding abre por cima logo no ready.
+ * includeHidden: o onboarding (modal) tira o resto da árvore de a11y, mas
+ * as abas já estão montadas e pintadas.
+ */
 async function waitInteractive(page: Page): Promise<number> {
-  const mapCta = page.getByRole('button', { name: 'abrir mapa de propagação' })
-  await mapCta.waitFor({ state: 'visible', timeout: 45_000 })
+  const feedTabs = page.getByRole('tablist', { name: 'feed', includeHidden: true })
+  await feedTabs.waitFor({ state: 'visible', timeout: 45_000 })
   // performance.now() no contexto da página, relativo ao navigationStart.
   return page.evaluate(() => Math.round(performance.now()))
 }
@@ -62,21 +78,17 @@ async function measureCta(
   page: Page,
   ctaLabel: string,
   openMarker: () => Locator,
-  closeMarkerLabel?: string,
+  close: () => Promise<void>,
 ): Promise<number> {
-  const cta = page.getByRole('button', { name: ctaLabel })
+  const cta = navButton(page, ctaLabel)
   await cta.waitFor({ state: 'visible' })
   const t0 = await page.evaluate(() => performance.now())
   await cta.click()
   await openMarker().waitFor({ state: 'visible', timeout: 20_000 })
   const t1 = await page.evaluate(() => performance.now())
-  // Fecha overlay (se houver botão) pra próximo CTA partir limpo.
-  if (closeMarkerLabel) {
-    await page
-      .getByRole('button', { name: closeMarkerLabel })
-      .click()
-      .catch(() => {})
-  }
+  // Fecha pra próximo CTA partir limpo.
+  await close().catch(() => {})
+  await expect(openMarker()).toBeHidden()
   return Math.round(t1 - t0)
 }
 
@@ -86,12 +98,14 @@ test.describe('boot interactivity — bug #4 baseline (pré-fix)', () => {
   }) => {
     // ── Storm: dev-seed processa ~3000 eventos antes do ready ──
     const stormCtx = await browser.newContext()
+    await blockExternalWs(stormCtx)
     const stormPage = await stormCtx.newPage()
     await stormPage.goto('/?dev-seed=1')
     const stormInteractiveMs = await waitInteractive(stormPage)
 
     // ── Idle: boot normal, sem seed (SQLite vazio/cache) ──
     const idleCtx = await browser.newContext()
+    await blockExternalWs(idleCtx)
     const idlePage = await idleCtx.newPage()
     await idlePage.goto('/')
     const idleInteractiveMs = await waitInteractive(idlePage)
@@ -121,32 +135,25 @@ test.describe('boot interactivity — bug #4 baseline (pré-fix)', () => {
     browser,
   }) => {
     async function measureAllCtas(page: Page): Promise<Record<string, number>> {
-      // MAPA — overlay abre com botão "fechar mapa". Lazy chunk incluso.
-      const mapa = await measureCta(
-        page,
-        'abrir mapa de propagação',
-        () => page.getByRole('button', { name: 'fechar mapa' }),
-        'fechar mapa',
-      )
+      // O onboarding (dialog com "Pular") cobre a barra no primeiro acesso.
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Pular', exact: true })
+        .click({ timeout: 10_000 })
+        .catch(() => {})
+      const inicio = () => navButton(page, 'Início').click()
+      // MAPA — tela do mapa (lazy chunk incluso); volta por "Início".
+      const mapa = await measureCta(page, 'Mapa', () => page.getByRole('heading', { name: 'Mapa', exact: true, level: 1 }), inicio)
 
-      // CONFIG — SettingsRoot renderiza FullPageCard role="dialog"
-      // aria-label="configurações"; close button aria-label="fechar
-      // configurações" (FullPageCard.tsx). Marcador preciso.
-      const config = await measureCta(
-        page,
-        'abrir config',
-        () => page.getByRole('dialog', { name: 'configurações' }),
-        'fechar configurações',
-      )
+      // CONFIG — v3.1: Ajustes mora no Perfil; o painel Perfil é o marcador.
+      const config = await measureCta(page, 'Perfil', () => page.getByRole('region', { name: 'Perfil' }), inicio)
 
-      // + (criar post) — ComposeOverlay com textarea. Marcador: o textbox
-      // (placeholder "legenda…" ou "novo drift" no título); fecha via
-      // botão aria-label="cancelar" (ComposeOverlay headerRight).
+      // + (criar post) — ComposeOverlay (dialog "Novo drift"); fecha em "Cancelar".
       const compose = await measureCta(
         page,
         'Novo drift',
-        () => page.getByRole('textbox').first(),
-        'cancelar',
+        () => page.getByRole('dialog', { name: 'Novo drift' }),
+        () => page.getByRole('dialog', { name: 'Novo drift' }).getByRole('button', { name: 'Cancelar', exact: true }).click(),
       )
 
       return { mapa, config, compose }
@@ -154,6 +161,7 @@ test.describe('boot interactivity — bug #4 baseline (pré-fix)', () => {
 
     // ── STORM ──
     const stormCtx = await browser.newContext()
+    await blockExternalWs(stormCtx)
     const stormPage = await stormCtx.newPage()
     await stormPage.goto('/?dev-seed=1')
     await waitInteractive(stormPage)
@@ -164,6 +172,7 @@ test.describe('boot interactivity — bug #4 baseline (pré-fix)', () => {
 
     // ── IDLE ──
     const idleCtx = await browser.newContext()
+    await blockExternalWs(idleCtx)
     const idlePage = await idleCtx.newPage()
     await idlePage.goto('/')
     await waitInteractive(idlePage)
