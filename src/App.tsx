@@ -259,6 +259,20 @@ function App() {
       },
     })
   }
+  // "Meu perfil": o botão Perfil da barra e o toque no próprio nome (card,
+  // `?u=` com a própria chave) seguem este mesmo caminho — uma seção só,
+  // nunca um segundo "meu perfil" empilhado.
+  function openMyProfile(): void {
+    if (!boot.identity) {
+      openSettings()
+      return
+    }
+    openSection({
+      id: 'profile',
+      component: ProfileScreen,
+      props: { identity: boot.identity, variant: 'tab', onOpenSettings: openSettings },
+    })
+  }
   const navSection = useLayerStack((s) => activeSection(s.layers))
   // GPS capture pode demorar até 8s (timeout de getCurrentLocation). Sem
   // feedback, parece travado. Trackeamos quais postIds estão capturando
@@ -367,6 +381,11 @@ function App() {
   openPersonProfileRef.current = (pub: string) => {
     const identity = boot.identity
     if (!identity || !/^[0-9a-f]{64}$/.test(pub)) return
+    // O próprio nome: mesmo caminho do botão Perfil da barra.
+    if (pub === identity.npub) {
+      openMyProfile()
+      return
+    }
     const layerId = `profile-${pub.slice(0, 12)}`
     pushLayer({
       id: layerId,
@@ -1414,14 +1433,7 @@ function App() {
               icon: <Icon name="perfil" size={22} />,
               label: 'Perfil',
               active: navSection === 'profile',
-              onClick: () =>
-                boot.identity
-                  ? openSection({
-                      id: 'profile',
-                      component: ProfileScreen,
-                      props: { identity: boot.identity, variant: 'tab', onOpenSettings: openSettings },
-                    })
-                  : openSettings(),
+              onClick: openMyProfile,
               ariaLabel: 'Perfil',
             },
           ]}
