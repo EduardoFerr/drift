@@ -1652,7 +1652,7 @@ function HomeEmpty({ tab, me }: { tab: FeedTab; me: string | null }) {
           // fortalece o laço (0,8) — motor em src/lib/contagion.ts.
           followsSomeone
             ? 'Seguir abre o caminho, mas ainda não basta. Quando você dá Drift em algo de alguém que segue, os posts em que essa pessoa der Drift começam a chegar aqui.'
-            : 'Aqui chegam os posts em que as pessoas que você segue dão Drift, depois que você dá Drift em algo delas. Siga autores ao abrir os posts deles.'
+            : 'Aqui chegam os posts em que as pessoas que você segue dão Drift, depois que você dá Drift em algo delas. Siga quem publica ao abrir os posts.'
         }
       >
         <SecondaryAction onClick={() => void setFeedTab('global')}>Ver Global ›</SecondaryAction>

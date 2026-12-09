@@ -143,3 +143,19 @@ describe('achado 6 · MapScreen: erro passageiro numa recarga mantém o mapa', (
     expect(container.querySelector('[aria-busy="true"]')).toBeNull()
   })
 })
+
+// ─── 7 · texto de Boca a boca vazio ─────────────────────────────────────
+
+describe('achado 7 · Boca a boca vazio para quem não segue ninguém', () => {
+  it('PROVA: "Siga quem publica ao abrir os posts" e "dá Drift" com maiúscula', () => {
+    expect(APP).toContain(
+      'Aqui chegam os posts em que as pessoas que você segue dão Drift, depois que você dá Drift em algo delas. Siga quem publica ao abrir os posts.',
+    )
+  })
+
+  it('CONTRAPROVA: some o "Siga autores ao abrir os posts deles" e não há "dá drift"/"dá sink" minúsculo', () => {
+    expect(APP).not.toContain('Siga autores')
+    const strings = APP.match(/(['"`])(?:(?!\1).)*\1/g) ?? []
+    expect(strings.filter((s) => /\bd[áa]o? (drift|sink)\b/.test(s))).toEqual([])
+  })
+})
