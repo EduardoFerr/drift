@@ -4,7 +4,7 @@
  * trouxe. O gesto corta as recomendações de X (os DRIFTs dele param de
  * trazer post) e dá ao SINK e à denúncia de X o peso de quem o leitor só
  * segue; os posts que X escreve continuam chegando. Fica no aparelho;
- * desfaz aqui mesmo ("desfazer") ou em config → conteúdo → listas → não
+ * desfaz aqui mesmo ("desfazer") ou em Configurações › Pessoas e listas › Não
  * trazem.
  *
  * Por quê: na simulação, com denúncia em só 10% dos spams vistos, a isca
@@ -15,13 +15,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { SlideUpOverlay } from '../UI/SlideUpOverlay'
-import { ModalHeader } from '../UI/ModalHeader'
 import { setNoBring } from '../../lib/contagion-data'
 import { holdFeed, invalidateFeed } from '../../lib/feed'
 import { PersonNameKey } from './ContagionViaChip'
+import { useSheetEscape } from './useSheetEscape'
 
-const ACTION =
-  'rounded-lg border border-drift-border/50 px-3 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-text transition-colors hover:border-drift-accent2 hover:text-drift-accent2 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 disabled:opacity-40'
+// v3.1: mesma família visual da 02c (Por que está aqui) — sem caixa-alta
+// forçada, alvos de 48 px.
+const BTN =
+  'flex min-h-12 items-center justify-center rounded-xl border border-drift-line bg-drift-surface px-4 text-[15px] font-semibold text-drift-text transition-colors hover:bg-drift-surf2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text disabled:opacity-40'
 
 export function ContagionViaSheet({ vias, onClose }: { vias: readonly string[]; onClose: () => void }) {
   const [done, setDone] = useState<ReadonlySet<string>>(new Set())
@@ -70,35 +72,34 @@ export function ContagionViaSheet({ vias, onClose }: { vias: readonly string[]; 
     if (changed) invalidateFeed()
     onClose()
   }
+  useSheetEscape(close)
 
+  const many = vias.length > 1
   return (
-    <SlideUpOverlay onClose={close} ariaLabel="chegou por">
-      <ModalHeader title="chegou por" onClose={close} />
-      <div className="space-y-4 pb-2">
-        <p className="font-sans text-[12px] leading-relaxed text-drift-text/85">
-          {vias.length > 1 ? 'estas pessoas driftaram' : 'esta pessoa driftou'} este post, e você confia
-          nela{vias.length > 1 ? 's' : ''} — por isso ele chegou até você.
+    <SlideUpOverlay variant="bottom-sheet" dragToDismiss dragHandleVisible onClose={close} ariaLabel="Chegou por">
+      <div className="px-4 pb-[max(16px,env(safe-area-inset-bottom))] font-sans" data-testid="via-sheet">
+        <h2 className="font-display text-[22px] font-bold tracking-head text-drift-text">Chegou por</h2>
+        <p className="mt-1 text-[14px] leading-snug text-drift-body">
+          {many ? 'Estas pessoas deram drift' : 'Esta pessoa deu drift'} neste post, e você segue{' '}
+          {many ? 'elas' : 'ela'}. Por isso ele chegou até você.
         </p>
-        <ul className="space-y-2">
+        <ul className="mt-3 flex flex-col gap-2">
           {vias.map((pub) => (
-            <li
-              key={pub}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-drift-border/40 bg-drift-surface/40 px-3 py-2.5"
-            >
-              <span className="flex min-w-0 font-sans text-[12px] text-drift-text">
+            <li key={pub} className="rounded-xl border border-drift-line bg-drift-surface px-3 py-2.5">
+              <span className="flex min-w-0 text-[15px] font-semibold text-drift-text">
                 <PersonNameKey pub={pub} />
               </span>
               {done.has(pub) ? (
-                <span className="flex items-center gap-2">
-                  <span className="font-sans text-[11px] uppercase tracking-meta text-drift-accent2">não traz mais</span>
+                <span className="mt-2 flex items-center justify-between gap-3">
+                  <span className="text-[14px] text-drift-body">Não traz mais posts para você</span>
                   <button
                     type="button"
                     ref={keep(pub)}
                     disabled={busy !== null}
                     onClick={() => void toggle(pub, false)}
-                    className={ACTION}
+                    className={BTN}
                   >
-                    desfazer
+                    Desfazer
                   </button>
                 </span>
               ) : (
@@ -107,11 +108,10 @@ export function ContagionViaSheet({ vias, onClose }: { vias: readonly string[]; 
                   ref={keep(pub)}
                   disabled={busy !== null}
                   onClick={() => void toggle(pub, true)}
-                  className={`${ACTION} max-w-full`}
+                  className={`${BTN} mt-2 w-full py-2 text-center`}
                 >
-                  não trazer mais por{' '}
-                  <span className="inline-flex min-w-0 max-w-full align-bottom">
-                    <PersonNameKey pub={pub} />
+                  <span className="min-w-0">
+                    Não trazer mais por <PersonNameKey pub={pub} />
                   </span>
                 </button>
               )}
@@ -123,21 +123,24 @@ export function ContagionViaSheet({ vias, onClose }: { vias: readonly string[]; 
           {last &&
             (last.cut ? (
               <>
-                pronto: <PersonNameKey pub={last.pub} /> não traz mais posts para a sua aba contágio
+                Pronto: <PersonNameKey pub={last.pub} /> não traz mais posts para a sua aba Boca a boca
               </>
             ) : (
               <>
-                desfeito: <PersonNameKey pub={last.pub} /> volta a trazer posts para a sua aba contágio
+                Desfeito: <PersonNameKey pub={last.pub} /> volta a trazer posts para a sua aba Boca a boca
               </>
             ))}
         </p>
-        <p className="font-sans text-[11px] leading-relaxed text-drift-muted">
-          os posts que essa pessoa escreve continuam aparecendo. ela para de trazer posts de outras
-          pessoas para a sua aba contágio, e o que ela afunda ou denuncia passa a pesar como o de quem
-          você só segue (um post que só ela escondia pode voltar). fica só no seu aparelho — desfaça
-          aqui ou em config → conteúdo → listas → não trazem. se o post é spam ou golpe, denuncie pelo
-          menu ⋮.
+        <p className="mt-3 text-[13px] leading-[1.45] text-drift-muted">
+          Os posts que {many ? 'essas pessoas escrevem' : 'essa pessoa escreve'} continuam aparecendo. Só param
+          de chegar, por {many ? 'elas' : 'ela'}, posts de outras pessoas na aba Boca a boca, e o Sink e a
+          denúncia {many ? 'delas' : 'dela'} passam a pesar como os de quem você só segue. Fica neste aparelho.
+          Dá para desfazer aqui ou em Configurações › Pessoas e listas › Não trazem. Se o post é spam ou
+          golpe, denuncie pelo menu ⋯.
         </p>
+        <button type="button" onClick={close} className={`${BTN} mt-3 w-full`}>
+          Fechar
+        </button>
       </div>
     </SlideUpOverlay>
   )

@@ -169,7 +169,7 @@ async function firstText(page: Page, postId: string): Promise<string> {
   return (JSON.parse(row!.c) as { subposts: { text?: string }[] }).subposts[0]?.text ?? ''
 }
 
-/** Avança o card atual com DRIFT (tecla k). No modo hermético nada é publicado. */
+/** Vai para o próximo card (seta ↑). Só navega: não dá drift nem sink. */
 async function advance(page: Page, times: number): Promise<void> {
   for (let i = 0; i < times; i++) {
     const before = await currentCardId(page)
@@ -212,6 +212,17 @@ async function echoReport(page: Page, postId: string, author: string): Promise<v
     const ev = await n.signDriftEvent({ kind: 9081, tags: [['e', postId], ['p', author], ['reason', 'spam']], content: '' })
     await e.onNostrEvent(ev)
   }, { postId, author })
+}
+
+/**
+ * Configurações › Pessoas e listas (v3.1): Perfil → Ajustes → Pessoas e
+ * listas — o mesmo caminho que a folha "chegou por" e o bloqueio ensinam.
+ */
+async function openPeopleLists(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Perfil', exact: true }).click({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Ajustes', exact: true }).click({ timeout: 10_000 })
+  await page.getByRole('button', { name: /^Pessoas e listas/ }).click({ timeout: 10_000 })
+  await expect(page.getByRole('tablist', { name: 'listas' })).toBeVisible()
 }
 
 const TAB_ID: Record<string, string> = { Global: 'global', Seguindo: 'following', 'Em alta': 'trending', 'Boca a boca': 'contagio' }
@@ -337,7 +348,7 @@ test.describe('aba Contágio', () => {
     }
   })
 
-  test('4. SINK pela interface (tecla j) na aba é gosto: não grava experiência ruim com ninguém (§23)', async ({ browser }) => {
+  test('4. SINK pela interface (botão Sink) na aba é gosto: não grava experiência ruim com ninguém (§23)', async ({ browser }) => {
     const bob = await setupUser(browser, 'bob')
     try {
       const page = bob.page
@@ -351,8 +362,8 @@ test.describe('aba Contágio', () => {
       const author = await authorOf(page, first)
       const card = page.getByText(await firstText(page, first), { exact: true })
       await expect(card.first()).toBeVisible()
-      await page.locator('body').click({ position: { x: 5, y: 5 } })
-      await page.keyboard.press('j')
+      // v3.1: Sink é o botão do card (atalhos de letra saíram na leva 1)
+      await page.getByRole('button', { name: 'Sink', exact: true }).click()
       // sinal positivo de que o SINK rodou: o card enterrado sai da tela
       await expect(card).toHaveCount(0, { timeout: 10_000 })
       await page.waitForTimeout(1_000)
@@ -386,7 +397,8 @@ test.describe('aba Contágio', () => {
       const noteGlobal = await reportCurrentCard(page)
       // Bob não segue o Frank: sem follow o vínculo já é zero — o aviso não
       // promete efeito no autor (os posts dele seguem chegando pelos contatos)
-      expect(noteGlobal, 'autor não seguido: sem promessa sobre ele').not.toContain('o que vem do autor')
+      // contraprova forte: sem follow e sem pílula, o aviso não promete efeito em ninguém
+      expect(noteGlobal, 'autor não seguido: sem promessa sobre ele').not.toContain('passa a chegar menos')
       expect(noteGlobal, 'sem pílula, o aviso não cita ninguém mais').not.toContain('o mesmo vale para')
       const authorElsewhere = await authorOf(page, elsewhere)
       await expect.poll(async () => (await badRows(page, elsewhere)).map((r) => r.s), { timeout: 10_000 }).toEqual([authorElsewhere])
@@ -485,8 +497,15 @@ test.describe('aba Contágio', () => {
       await goToCard(page, direto!)
       await expect(page.getByTestId('contagion-via')).toHaveCount(0)
       const note = await reportCurrentCard(page)
-      expect(note).toContain('o que vem do autor passa a chegar menos')
+      // prova: o aviso nomeia o autor seguido (leva 6: nome, não "o autor")
+      const m = note.match(/^Em Boca a boca, o que vem de (.+?) passa a chegar menos, sem volta\./)
+      expect(m, `aviso fala do autor seguido: "${note}"`).not.toBeNull()
+      const authorName = m![1]!
+      // é o nome que o card mostra para o autor (não um texto genérico)
+      await expect(page.getByText(authorName, { exact: true }).first()).toBeVisible()
+      // contraprova: post direto não cita ninguém mais
       expect(note).not.toContain('que trouxe este post')
+      expect(note).not.toContain('O mesmo vale para')
     } finally {
       await bob.context.close()
     }
@@ -506,7 +525,7 @@ test.describe('aba Contágio', () => {
       await page.getByTestId('contagion-via').first().getByRole('button').click()
       const sheet = page.getByRole('dialog', { name: 'chegou por' })
       await expect(sheet).toBeVisible()
-      const cut = sheet.getByRole('button', { name: /^não trazer mais por/ })
+      const cut = sheet.getByRole('button', { name: /^Não trazer mais por/ })
       const undo = sheet.getByRole('button', { name: 'desfazer' })
       // nome com começo e fim da chave (64 bits): quem copia o nome da Alice
       // não consegue copiar também a chave
@@ -536,14 +555,14 @@ test.describe('aba Contágio', () => {
       for (const id of restantes) expect(await authorOf(page, id), 'só posts diretos da Alice').toBe(alice)
       expect(await strikesOf(page, alice), 'não é punição: o vínculo não muda').toBe(0)
 
-      // desfazer: config → conteúdo → listas → não trazem → voltar a trazer
-      await page.getByRole('button', { name: 'abrir config' }).click({ timeout: 10_000 })
-      await page.locator('[id^="settings-group-"]', { hasText: 'conteúdo' }).click({ timeout: 10_000 })
-      await page.getByRole('button', { name: /^listas/ }).click({ timeout: 10_000 })
-      await page.getByRole('button', { name: /^não trazem/ }).click({ timeout: 10_000 })
+      // desfazer: Configurações › Pessoas e listas › Não trazem › Voltar a trazer
+      await openPeopleLists(page)
+      await page.getByRole('tablist', { name: 'listas' }).getByRole('tab', { name: /^Não trazem/ }).click({ timeout: 10_000 })
       const lista = page.getByTestId('nobring-list')
       await expect(lista).toBeVisible()
-      await lista.getByRole('button', { name: 'voltar a trazer' }).click({ timeout: 10_000 })
+      // prova: a Alice está na lista, com começo e fim da chave
+      await expect(lista).toContainText(`${alice.slice(0, 8)}…${alice.slice(-8)}`)
+      await lista.getByRole('button', { name: 'Voltar a trazer' }).click({ timeout: 10_000 })
       await expect(lista).toHaveCount(0)
       await expect.poll(() => tabIds(page), { timeout: 10_000 }).toContain(target)
     } finally {
@@ -593,16 +612,14 @@ test.describe('aba Contágio', () => {
       await page.getByTestId('contagion-via').first().getByRole('button').click({ timeout: 10_000 })
       const sheet = page.getByRole('dialog', { name: 'chegou por' })
       await expect(sheet).toBeVisible()
-      await inside(sheet.getByRole('button', { name: /^não trazer mais por/ }), 'botão "não trazer mais"')
+      await inside(sheet.getByRole('button', { name: /^Não trazer mais por/ }), 'botão "não trazer mais"')
       await page.waitForTimeout(700) // a captura depois da animação de entrada
       await page.screenshot({ path: test.info().outputPath('folha-chegou-por-320.png') })
       await sheet.getByRole('button', { name: 'fechar' }).click({ timeout: 10_000 })
       await expect(sheet).toHaveCount(0)
-      await page.getByRole('button', { name: 'abrir config' }).click({ timeout: 10_000 })
-      await page.locator('[id^="settings-group-"]', { hasText: 'conteúdo' }).click({ timeout: 10_000 })
-      await page.getByRole('button', { name: /^listas/ }).click({ timeout: 10_000 })
-      for (const [name, what] of [[/^fixados/, 'fixados'], [/^bloqueados/, 'bloqueados'], [/^silenciados/, 'silenciados'], [/^não trazem/, 'não trazem']] as const) {
-        await inside(page.getByRole('button', { name }), `aba "${what}"`)
+      await openPeopleLists(page)
+      for (const [name, what] of [[/^Fixados/, 'Fixados'], [/^Bloqueados/, 'Bloqueados'], [/^Silenciados/, 'Silenciados'], [/^Não trazem/, 'Não trazem']] as const) {
+        await inside(page.getByRole('tablist', { name: 'listas' }).getByRole('tab', { name }), `aba "${what}"`)
       }
       await page.waitForTimeout(700)
       await page.screenshot({ path: test.info().outputPath('listas-locais-320.png') })
@@ -620,7 +637,7 @@ test.describe('aba Contágio', () => {
       const ids = await tabIds(page)
       const pill = page.getByTestId('contagion-via')
       const seen = { via: false, direct: false }
-      // avança com DRIFT (tecla k) até ver os dois casos; confere o card que
+      // avança (seta ↑) até ver os dois casos; confere o card que
       // está de fato na tela, não um índice (a ordem pode mudar no caminho)
       for (let i = 0; i <= ids.length && !(seen.via && seen.direct); i++) {
         const cur = await currentCardId(page)

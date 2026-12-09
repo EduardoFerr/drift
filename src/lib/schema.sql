@@ -251,7 +251,7 @@ CREATE TABLE IF NOT EXISTS muted (
 -- Gesto "não trazer mais por X": os DRIFTs de X deixam de trazer post para
 -- este leitor e o SINK e a denúncia de X pesam como os de quem ele só segue;
 -- os posts diretos de X continuam.
--- Desfazível na própria folha ou em config → conteúdo → listas → não trazem.
+-- Desfazível na própria folha ou em Configurações › Pessoas e listas › Não trazem.
 CREATE TABLE IF NOT EXISTS contagion_no_bring (
   viewer_pub  TEXT NOT NULL,
   subject_pub TEXT NOT NULL,

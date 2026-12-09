@@ -21,7 +21,7 @@ const asPersona = (name: string): Persona => {
 }
 
 test.describe('RS transparência e denúncia', () => {
-  test('RS-09 "chegou por" explica o post no Contágio; no Global não há explicação por post', async ({ browser }) => {
+  test('RS-09 "chegou por" explica o post em Boca a boca; no Global não há explicação por post', async ({ browser }) => {
     const bob = await setupUser(browser, 'bob')
     const page = bob.page
     try {
@@ -29,8 +29,8 @@ test.describe('RS transparência e denúncia', () => {
       const post = postEv(asPersona('frank'), text, { ageS: 120 })
       await ingest(page, [post, spreadEv(asPersona('alice'), post, 60)])
 
-      // PROVA: no Contágio o post vem com "↪ chegou por"
-      await page.getByRole('tab', { name: /contágio/ }).click()
+      // PROVA: em Boca a boca o post vem com "↪ chegou por"
+      await page.getByRole('tab', { name: 'Boca a boca' }).click()
       await page.waitForTimeout(1500)
       const ids = await page.evaluate(async () =>
         (await import('/src/lib/feed.ts')).useFeedStore.getState().posts.map((p: { id: string; arrivedVia?: string[] }) => [p.id, p.arrivedVia ?? []]),
@@ -44,12 +44,13 @@ test.describe('RS transparência e denúncia', () => {
       for (let i = 0; i < 30; i++) {
         if (await page.getByText(text, { exact: true }).isVisible().catch(() => false)) break
         await page.locator('body').click({ position: { x: 5, y: 5 } })
-        await page.keyboard.press('ArrowDown') // navegação sem publicar
+        await page.keyboard.press('ArrowUp') // próximo card, sem publicar
         await page.waitForTimeout(250)
       }
       const chipVisible = await page.getByText(/chegou por/i).first().isVisible().catch(() => false)
       await page.screenshot({ path: test.info().outputPath('rs09-contagio.png') })
       note('pilula-chegou-por', { visivel: chipVisible })
+      expect(chipVisible, 'a pílula "chegou por" aparece no card').toBe(true)
 
       // CONTRAPROVA: o mesmo post no Global não tem nenhuma explicação
       await page.getByRole('tab', { name: 'global' }).click()
@@ -61,11 +62,16 @@ test.describe('RS transparência e denúncia', () => {
       }, post.id)
       expect(globalHasVia).toBe(0)
 
-      // Guia do DERIVA no header: o que explica?
-      await page.getByRole('button', { name: /deriva .* abrir guia/i }).click()
+      // Guia (v3.1: Perfil → Ajustes → Como a ordem funciona): explica a aba
+      // pelo nome público — "Boca a boca" — e nunca diz "contágio"
+      await page.getByRole('button', { name: 'Perfil', exact: true }).click()
+      await page.getByRole('button', { name: 'Ajustes', exact: true }).click()
+      await page.getByRole('button', { name: /^Como a ordem funciona/ }).click()
       await page.waitForTimeout(600)
       const guide = await page.getByRole('dialog').last().innerText().catch(() => '')
-      note('guia-deriva', { trecho: guide.replace(/\s+/g, ' ').slice(0, 400) })
+      note('guia-ordem', { trecho: guide.replace(/\s+/g, ' ').slice(0, 400) })
+      expect(guide.length, 'o guia abriu').toBeGreaterThan(200)
+      expect(guide, 'texto público nunca diz "contágio"').not.toMatch(/contágio/i)
     } finally {
       await bob.context.close()
     }

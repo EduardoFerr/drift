@@ -154,6 +154,20 @@ export function PostViewer({
   // v3.1 leva 2: o mini-mapa (MapLibre) saiu do card; "Ver caminho deste
   // post" no menu abre o Caminho (PostPathScreen, desenhado no app).
   const [showReport, setShowReport] = useState(false)
+  // Denúncia muda o feed (o post pode sair da aba). Atualizar já desmontaria
+  // este card — e com ele a 13c "Denúncia enviada" — antes de a pessoa ler.
+  // O feed se atualiza ao fechar a folha (ou se o card sair por outro motivo).
+  const reportDirtyRef = useRef(false)
+  useEffect(() => () => {
+    if (reportDirtyRef.current) invalidateFeed()
+  }, [])
+  function closeReport() {
+    setShowReport(false)
+    if (reportDirtyRef.current) {
+      reportDirtyRef.current = false
+      invalidateFeed()
+    }
+  }
   // Aba Contágio: quem a pílula "↪ chegou por" mostrava quando a denúncia
   // foi aberta — o modal cita e a denúncia pune exatamente estes.
   const [reportVias, setReportVias] = useState<readonly string[]>([])
@@ -330,7 +344,7 @@ export function PostViewer({
       const { recordReport } = await import('../../lib/contagion-data')
       await reportPost({ postId: post.id, authorPub: post.authorPub, reason })
       await recordReport(post.id, post.authorPub, reportVias)
-      invalidateFeed()
+      reportDirtyRef.current = true // o feed se atualiza ao fechar (closeReport)
       return true
     } catch (err) {
       console.error('report failed', err)
@@ -819,6 +833,11 @@ export function PostViewer({
               className={`h-full w-full transition-[filter] duration-200 ${
                 !revealed ? 'pointer-events-none blur-xl' : ''
               }`}
+              // Fechado pelo aviso: o borrão só esconde dos olhos. Sem isto o
+              // leitor de tela lia o spoiler e o Tab entrava no conteúdo.
+              aria-hidden={!revealed || undefined}
+              // @ts-expect-error -- inert é atributo HTML válido; React 18 não tipa
+              inert={!revealed ? '' : undefined}
             >
               {/* Bloqueado: nem renderiza o conteúdo (só borrar deixava o
                   texto no DOM até o feed se refazer). */}
@@ -894,7 +913,7 @@ export function PostViewer({
               vias={reportVias}
               pending={reporting}
               onSubmit={handleReport}
-              onClose={() => setShowReport(false)}
+              onClose={closeReport}
             />
           </LazyBoundary>
         )}

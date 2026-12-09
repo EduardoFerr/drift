@@ -24,7 +24,6 @@ import { PeopleNames } from './ContagionViaChip'
 import { useFollowsStore } from '../../lib/follows'
 import { useUserMetadata } from '../../lib/profiles'
 import { block, mute, useModLocalStore } from '../../lib/moderation-local'
-import { invalidateFeed } from '../../lib/feed'
 import { Btn, Callout, FOCUS, Group, Row, ToggleRow } from '../Settings/v31-ui'
 import { HeaderIconButton, V31Page } from '../Settings/v31-page'
 import { profileName } from '../Profile/profile-utils'
@@ -65,7 +64,9 @@ export interface ReportModalProps {
    *  vínculo com esta denúncia (13b diz isso antes do envio). */
   vias?: readonly string[]
   pending: boolean
-  /** Envia. `false` = falhou (fica em 13b); qualquer outro retorno = 13c. */
+  /** Envia. `false` = falhou (fica em 13b); qualquer outro retorno = 13c.
+   *  Quem abre o modal atualiza o feed ao fechar: daqui não sai
+   *  `invalidateFeed`, senão o card some e leva a 13c junto. */
   onSubmit: (reason: ReportReason, extra?: ReportExtra) => Promise<void | boolean> | void | boolean
   onClose: () => void
 }
@@ -100,10 +101,7 @@ export function ReportModal({ post, vias = [], pending, onSubmit, onClose }: Rep
     const result = await onSubmit(option.reason, { category: option.value, details: details.trim() })
     if (result === false) return
     // Silenciar junto só se a pessoa ligou o interruptor.
-    if (muteToo) {
-      await mute(post.authorPub)
-      invalidateFeed()
-    }
+    if (muteToo) await mute(post.authorPub)
     setStep('sent')
   }
 
@@ -294,20 +292,20 @@ function SentStep({ name, pub, onClose }: { name: string; pub: string; onClose: 
               muted
                 ? undefined
                 : () => {
-                    void mute(pub).then(() => invalidateFeed())
+                    void mute(pub)
                   }
             }
           />
           <Row
             icon="fechar"
             label={blocked ? `${name} bloqueado` : `Bloquear ${name}`}
-            sub="nada dele aparece para você; ninguém é avisado"
+            sub="nada dessa pessoa aparece para você; ninguém é avisado"
             right={blocked ? <Icon name="check" size={18} /> : undefined}
             onClick={
               blocked
                 ? undefined
                 : () => {
-                    void block(pub).then(() => invalidateFeed())
+                    void block(pub)
                   }
             }
           />

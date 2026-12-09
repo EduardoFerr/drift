@@ -283,7 +283,7 @@ function AcoesTopics() {
               pessoa. Não é denúncia (não vira pedido de moderação). Não
               some o post da rede; apenas baixa o ranking. Use
               livremente: dar SINK é menos político do que denunciar.
-              Na aba contágio, o SINK também não tira confiança de ninguém.
+              Na aba Boca a boca, o SINK também não tira confiança de ninguém.
             </Responsibility>
           </SettingExplainer>
 
@@ -291,7 +291,7 @@ function AcoesTopics() {
             accordionId="guia-acao-report"
             label="denunciar (report)"
             description="Reporta o post como violação grave — spam, ilegal, abuso. Publica um evento kind 9081 com o motivo."
-            impact="Cada denúncia vale peso ÷ 50 pontos, a partir de peso 20 e 8 semanas de âncora (antes disso vale 0). Quando a soma passa do threshold (5 pontos, ou mais em redes grandes; metade pra ilegal), o post recebe -999 e some do feed. Reports são PÚBLICOS na rede Nostr — sua npub fica visível como quem denunciou. Na sua aba contágio, o que vem do autor (se você o segue) — e, se você denunciou ali, de quem trouxe o post (↪) — passa a chegar menos, sem volta."
+            impact="Cada denúncia vale peso ÷ 50 pontos, a partir de peso 20 e 8 semanas de âncora (antes disso vale 0). Quando a soma passa do threshold (5 pontos, ou mais em redes grandes; metade pra ilegal), o post recebe -999 e some do feed. Reports são PÚBLICOS na rede Nostr — sua npub fica visível como quem denunciou. Na sua aba Boca a boca, o que vem do autor (se você o segue) — e, se você denunciou ali, de quem trouxe o post (↪) — passa a chegar menos, sem volta."
             defaultExplained="Não tem default. UI sempre mostra warning sobre privacidade do reporter ANTES de enviar."
             reversible={false}
             warning="Seu npub fica visível como reporter. Reports são eventos públicos Nostr — outras pessoas (e o autor do post) podem ver que você denunciou."
@@ -464,7 +464,7 @@ function AlgosTopics() {
 
           <SettingExplainer
             accordionId="guia-algo-contagio"
-            label="aba contágio — o que chegou pelas pessoas que você segue"
+            label="aba Boca a boca — o que chegou pelas pessoas que você segue"
             description="Recomendação boca a boca: um post de outra pessoa chega quando quem você segue dá DRIFT nele e a confiança somada chega a 0,8. Quem você só segue vale 0,5; quem você já driftou (um post escrito pela pessoa) vale 0,8 e traz sozinho. Posts de até 3 dias de quem você segue entram direto."
             impact="Quem você só segue soma no máximo 0,5 por post, por mais contas que sejam — é a trava contra fazendas de contas falsas. SINK de contatos desconta; denúncias de contatos somando 1,0 escondem o post. O card mostra ↪ chegou por X — toque para não trazer mais pela pessoa (os posts dela continuam; o que ela afunda ou denuncia pesa como o de quem você só segue). Sua denúncia tira 0,5 do autor e, se feita aqui, de quem trouxe; seu SINK não tira de ninguém."
             defaultExplained="Aba opcional. A ordem dentro dela é a mesma do feed global — o que muda é só quem entra, calculado no seu aparelho com as suas escolhas, nunca publicado."
@@ -473,14 +473,14 @@ function AlgosTopics() {
           >
             <P>
               Um feed igual para todos é um alvo único: quem compra o topo
-              compra todo mundo de uma vez. Na aba contágio, cada um vê o que
+              compra todo mundo de uma vez. Na aba Boca a boca, cada um vê o que
               chegou pela própria rede — uma fazenda de 2.000 contas que você
               seguiu de volta vale o mesmo que uma conta só. O que ainda
               passa: contas falsas que postam coisa boa para ganhar seu DRIFT
               e depois trazem spam. Se isso acontecer, denuncie o spam — ou,
               se foi um contato que trouxe, toque em ↪ chegou por e escolha
               não trazer mais por ele (desfaz na hora, na própria folha, ou em
-              config → conteúdo → listas → não trazem).
+              Configurações › Pessoas e listas › Não trazem).
             </P>
           </SettingExplainer>
 
@@ -685,7 +685,7 @@ const SECTIONS: readonly SectionMeta[] = [
     id: 'algos',
     glyph: '∑',
     title: 'os algoritmos',
-    blurb: 'score, weight, threshold, PPR, decay, contágio, lentes',
+    blurb: 'score, weight, threshold, PPR, decay, boca a boca, lentes',
     count: '7 tópicos',
     render: () => <AlgosTopics />,
   },
@@ -723,7 +723,7 @@ function HubLevel({ onOpen }: { onOpen: (id: SectionId) => void }) {
         <P>
           Drift é uma rede social sem dono. Não tem botão "deletar"
           global, não tem moderador-chefe, não tem algoritmo secreto: as
-          regras de todas as abas são públicas, e a aba contágio usa só as
+          regras de todas as abas são públicas, e a aba Boca a boca usa só as
           suas escolhas (quem você segue, o que você driftou e denunciou).
           Cada gesto seu — DRIFT, SINK, denunciar, seguir — cultiva a rede de um
           jeito específico. Escolha um tema abaixo pra entender o que cada
