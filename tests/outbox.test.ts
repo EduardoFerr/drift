@@ -17,6 +17,7 @@ const H = vi.hoisted(() => ({
   },
   publish: vi.fn(),
   hermetic: false,
+  onNostrEvent: vi.fn(async (_e: unknown) => undefined),
 }))
 
 vi.mock('../src/lib/db', () => {
@@ -32,6 +33,10 @@ vi.mock('../src/lib/db', () => {
     },
   }
 })
+
+vi.mock('../src/lib/events', () => ({
+  onNostrEvent: (e: unknown) => H.onNostrEvent(e),
+}))
 
 vi.mock('../src/lib/nostr', () => ({
   publishToRelays: (...a: unknown[]) => H.publish(...a),
@@ -73,6 +78,8 @@ beforeEach(async () => {
   await freshDb()
   __resetOutboxForTests()
   H.publish.mockReset()
+  H.onNostrEvent.mockReset()
+  H.onNostrEvent.mockResolvedValue(undefined)
   H.hermetic = false
 })
 
@@ -95,6 +102,32 @@ describe('outbox', () => {
     expect(H.publish).toHaveBeenCalledTimes(1)
     expect(H.publish.mock.calls[0]![0]).toEqual(e) // mesmo id, mesma assinatura
     expect(useOutboxStore.getState().items).toHaveLength(0)
+  })
+
+  it('achado 3 · PROVA: reenvio com sucesso grava o post local (onNostrEvent), sem depender do eco', async () => {
+    const e = ev('2b')
+    await enqueue(e as never, 'offline')
+    H.publish.mockResolvedValue(OK)
+    await flushOutbox()
+    expect(H.onNostrEvent).toHaveBeenCalledTimes(1)
+    expect(H.onNostrEvent).toHaveBeenCalledWith(e)
+  })
+
+  it('achado 3 · CONTRAPROVA: reenvio que falha não grava local', async () => {
+    await enqueue(ev('2c') as never, 'offline')
+    H.publish.mockResolvedValue(FAIL)
+    await flushOutbox()
+    expect(H.onNostrEvent).not.toHaveBeenCalled()
+  })
+
+  it('achado 3 · CONTRAPROVA: falha ao gravar local não devolve o post à fila', async () => {
+    await enqueue(ev('2d') as never, 'offline')
+    H.publish.mockResolvedValue(OK)
+    H.onNostrEvent.mockRejectedValueOnce(new Error('banco ocupado'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r = await flushOutbox()
+    warn.mockRestore()
+    expect(r).toEqual({ sent: 1, pending: 0 })
   })
 
   it('CONTRAPROVA: continua sem relay → item fica, tentativas sobem, erro atualizado', async () => {
