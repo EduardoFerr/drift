@@ -165,23 +165,20 @@ describe('SettingExplainer — Phase 6 menu detalhado (4 flags granulares)', () 
     expect(prefsSrc).toMatch(/case 'menu_detail_show_action_labels'/)
   })
 
-  it('SettingsCards.tsx tem MenuDetailCard exportado com 5 explainers', () => {
+  it('SettingsCards.tsx tem MenuDetailCard exportado com 4 explainers', () => {
     expect(CARDS_SRC).toMatch(/export\s+function\s+MenuDetailCard/)
     const cardMatch = CARDS_SRC.match(
       /export\s+function\s+MenuDetailCard[\s\S]*?(?=\nexport\s+function|$)/,
     )
     expect(cardMatch).not.toBeNull()
     const explainers = (cardMatch![0].match(/<SettingExplainer/g) ?? []).length
-    expect(explainers).toBe(5)
+    // v3.1 leva 2: "texto dos ícones" saiu (o menu 02a sempre tem texto)
+    expect(explainers).toBe(4)
   })
 
-  it('ActionsFan.tsx consome menu_detail_show_action_labels', () => {
-    // Extraído de PostViewer.tsx em Sprint N+2 P1.5 — primitive dedicado.
-    const actionsFanSrc = readFileSync(
-      'src/components/Post/ActionsFan.tsx',
-      'utf8',
-    )
-    expect(actionsFanSrc).toMatch(/menu_detail_show_action_labels/)
+  it('menu do post (02a) não depende de menu_detail_show_action_labels', () => {
+    const menuSrc = readFileSync('src/components/Post/PostMenuSheet.tsx', 'utf8')
+    expect(menuSrc).not.toMatch(/menu_detail_show_action_labels/)
   })
 
   it("App.tsx NÃO tem mais AdvancedToggle (Phase 6 substitui por menu-detalhado entry)", () => {

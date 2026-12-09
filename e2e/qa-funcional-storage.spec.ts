@@ -13,8 +13,8 @@ import { test, expect } from '@playwright/test'
 test('CONTRAPROVA QA-F2: com OPFS, nenhum aviso de armazenamento em memória', async ({ page }) => {
   await page.goto('/')
   await page
-    .getByRole('dialog', { name: 'onboarding do drift' })
-    .getByRole('button', { name: 'pular' })
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Pular', exact: true })
     .click({ timeout: 30_000 })
   // Lê o modo pela UI (painel de status → linha "storage"): importar o
   // módulo por caminho cru pega outra instância depois de um HMR.

@@ -1514,9 +1514,6 @@ function App() {
                     total: posts.length,
                     next: nextHomePost,
                   }}
-                  onOpenLocationSettings={() => {
-                    pushLayer({ id: 'location', component: LocationCard })
-                  }}
                   myAction={
                     pendingDeferred?.postId === currentPost.id
                       ? pendingDeferred.kind

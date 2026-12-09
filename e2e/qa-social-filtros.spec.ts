@@ -40,7 +40,7 @@ async function afterGesture(page: Page, text: string, table: 'muted' | 'blocked'
   )
   const seen = async () => {
     const main = await visibleCardText(page)
-    return { texto: main.includes(text), overlay: /toque pra revelar/i.test(main) }
+    return { texto: main.includes(text), overlay: /Você escolhe se quer ver|Você bloqueou esta pessoa/i.test(main) }
   }
   const imediato = await seen()
   await page.getByRole('tab', { name: 'seguindo' }).click()
@@ -84,9 +84,9 @@ test.describe('RS filtros locais', () => {
       await goTop(page)
       await expect(page.getByText(text, { exact: true })).toBeVisible()
 
-      // gesto do usuário: ⋮ → silenciar
+      // gesto do usuário: ⋯ → Silenciar (menu 02a)
       await page.getByRole('button', { name: 'menu do post' }).first().click()
-      await page.getByRole('button', { name: 'silenciar' }).click()
+      await page.locator('[data-menu-row="mute"]').click()
       await page.waitForTimeout(800)
       await page.screenshot({ path: test.info().outputPath('rs05-depois-silenciar.png') })
 
@@ -129,12 +129,11 @@ test.describe('RS filtros locais', () => {
       await goTop(page)
       await expect(page.getByText(text, { exact: true })).toBeVisible()
       await page.getByRole('button', { name: 'menu do post' }).first().click()
-      await page.getByRole('button', { name: 'moderar' }).click()
-      await page.getByRole('dialog', { name: 'moderação' }).getByRole('button', { name: /^bloquear/ }).click()
+      await page.locator('[data-menu-row="block"]').click()
       // confirmação explica o efeito antes
-      const confirm = page.getByRole('dialog').filter({ hasText: 'bloquear autor' })
-      await expect(confirm).toContainText('Não muda o score')
-      await confirm.getByRole('button', { name: 'bloquear' }).click()
+      const confirm = page.getByRole('dialog').filter({ hasText: /^Bloquear .+\?/ })
+      await expect(confirm).toContainText('a ordem não muda para ninguém')
+      await confirm.getByRole('button', { name: 'Bloquear' }).click()
       await page.waitForTimeout(800)
       await page.screenshot({ path: test.info().outputPath('rs06-depois-bloquear.png') })
 
@@ -146,8 +145,8 @@ test.describe('RS filtros locais', () => {
       expect(st.aposTrocarAba.texto && !st.aposTrocarAba.overlay).toBe(false)
       expect.soft(ids.includes(post.id), 'post bloqueado continua ocupando card no feed (só borrado)').toBe(false)
 
-      // "toque pra revelar" num post de BLOQUEADO mostra o conteúdo?
-      const reveal = page.getByRole('button', { name: 'toque pra revelar' })
+      // "Mostrar" (aviso 01d) num post de BLOQUEADO mostra o conteúdo?
+      const reveal = page.getByRole('button', { name: 'Mostrar', exact: true })
       if (await reveal.isVisible().catch(() => false)) {
         const overlayLabel = await page.locator('text=/⚠/').first().innerText().catch(() => '')
         await reveal.click()
@@ -169,7 +168,7 @@ test.describe('RS filtros locais', () => {
     }
   })
 
-  test('RS-07 content-warning: nsfw borra, spoiler some com filtro, contraprova com prefs ligadas', async ({ browser }) => {
+  test('RS-07 content-warning: nsfw borra, spoiler fica fechado com filtro, contraprova com prefs ligadas', async ({ browser }) => {
     const alice = await setupUser(browser, 'alice')
     const page = alice.page
     try {
@@ -181,7 +180,7 @@ test.describe('RS filtros locais', () => {
       const tNsfw = `qa-social nsfw ${Date.now()}`
       await pushToTop(page, author, tNsfw, vets, 'nsfw')
       await goTop(page)
-      const overlay = page.getByRole('button', { name: 'toque pra revelar' })
+      const overlay = page.getByRole('button', { name: 'Mostrar', exact: true })
       await expect(overlay).toBeVisible()
       await expect(page.getByText(/⚠ nsfw/i).first()).toBeVisible()
       await page.screenshot({ path: test.info().outputPath('rs07-nsfw.png') })
@@ -191,7 +190,7 @@ test.describe('RS filtros locais', () => {
       // CONTRAPROVA: leitora liga "mostrar NSFW" → sem blur
       await page.evaluate(async () => (await import('/src/lib/prefs.ts')).setPref('show_nsfw_default', true))
       await goTop(page)
-      await expect(page.getByRole('button', { name: 'toque pra revelar' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Mostrar', exact: true })).toHaveCount(0)
       await page.evaluate(async () => (await import('/src/lib/prefs.ts')).setPref('show_nsfw_default', false))
 
       // CW livre ("política") — manifesto §27 aceita string livre
@@ -204,7 +203,8 @@ test.describe('RS filtros locais', () => {
       note('cw-livre', { conteudoSemAviso: freeShown, rotuloPoliticaVisivel: freeLabel })
       expect.soft(freeLabel, 'aviso livre do autor ("política") não aparece em lugar nenhum do card').toBe(true)
 
-      // SPOILER com hide_spoilers=true → deveria SUMIR (hide)
+      // SPOILER com hide_spoilers=true → fica FECHADO até abrir (v3.1, Avisos
+      // de conteúdo: "O post fica fechado até você abrir")
       await page.evaluate(async () => (await import('/src/lib/prefs.ts')).setPref('hide_spoilers', true))
       const tSp = `qa-social spoiler ${Date.now()}`
       const sp = postEv(author, tSp, { ageS: 10, cw: 'spoiler' })
@@ -212,9 +212,29 @@ test.describe('RS filtros locais', () => {
       await goTop(page)
       const ids = await storeIds(page)
       const main = await visibleCardText(page)
-      note('spoiler-hide', { noStore: ids.includes(sp.id), textoNaTela: main.includes(tSp), overlay: /toque pra revelar/i.test(main) })
-      expect(main.includes(tSp) && !/toque pra revelar/i.test(main)).toBe(false)
-      expect.soft(ids.includes(sp.id), '"esconder spoilers" só borra, o card continua no feed').toBe(false)
+      note('spoiler-hide', { noStore: ids.includes(sp.id), textoNaTela: main.includes(tSp), overlay: /Você escolhe se quer ver|Você bloqueou esta pessoa/i.test(main) })
+      expect(main.includes(tSp) && !/Você escolhe se quer ver|Você bloqueou esta pessoa/i.test(main)).toBe(false)
+      // prova: o card continua no feed, fechado; o texto só aparece ao abrir
+      expect(ids.includes(sp.id), 'o post com spoiler continua no feed').toBe(true)
+      const gate = page.getByTestId('content-warning-gate')
+      await expect(gate).toBeVisible()
+      await expect(gate).toContainText(/spoiler/i)
+      // fechado também para leitor de tela e teclado (o borrão só tapa os olhos)
+      const spText = page.getByText(tSp, { exact: true })
+      await expect(page.locator('[aria-hidden="true"][inert]').getByText(tSp, { exact: true })).toHaveCount(1)
+      await gate.getByRole('button', { name: 'Mostrar', exact: true }).click()
+      await expect(spText).toBeVisible()
+      // aberto: sai do aria-hidden/inert
+      await expect(page.locator('[aria-hidden="true"]').getByText(tSp, { exact: true })).toHaveCount(0)
+
+      // CONTRAPROVA: com hide_spoilers=false o spoiler chega aberto, sem aviso
+      await page.evaluate(async () => (await import('/src/lib/prefs.ts')).setPref('hide_spoilers', false))
+      const tSp2 = `qa-social spoiler aberto ${Date.now()}`
+      const sp2 = postEv(author, tSp2, { ageS: 5, cw: 'spoiler' })
+      await ingest(page, [sp2, ...vets.map((v) => spreadEv(v, sp2, 2))])
+      await goTop(page)
+      await expect(page.getByText(tSp2, { exact: true })).toBeVisible()
+      await expect(page.getByTestId('content-warning-gate')).toHaveCount(0)
     } finally {
       await alice.context.close()
     }

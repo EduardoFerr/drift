@@ -16,24 +16,6 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 const HOOK = readFileSync('src/hooks/useSpreadMap.ts', 'utf8')
-const MAP = readFileSync('src/components/Feed/SpreadMap.tsx', 'utf8')
-
-describe('SpreadMap — lente SÓ no network (§24, deliberação 2026-05-30)', () => {
-  it('lensShowInMap é gateado por mode === network (não pinta global/post)', () => {
-    // §24: a lente (PPR colors) só tinge a MINHA WoT (network). global/post
-    // são canônicos/compartilhados → nunca personalizados pela lente. O gate
-    // combina a pref com o modo.
-    expect(MAP).toMatch(/lens_show_in_map/)
-    expect(MAP).toMatch(/lensShowInMap\s*=\s*lensShowInMapPref\s*&&\s*mode === 'network'/)
-  })
-
-  it('getFillColor da lente usa o valor GATEADO (não a pref crua)', () => {
-    // pinColor(ppr) só quando lensShowInMap (já = pref && network).
-    expect(MAP).toMatch(/getFillColor:\s*lensShowInMap/)
-    // a pref crua não pode ser usada direto no getFillColor (furaria §24).
-    expect(MAP).not.toMatch(/getFillColor:\s*lensShowInMapPref/)
-  })
-})
 
 describe('SpreadMap network mode — type system', () => {
   it('declares SpreadMapMode type with 3 values', () => {
@@ -42,13 +24,6 @@ describe('SpreadMap network mode — type system', () => {
     )
   })
 
-  it('SpreadMap.tsx importa SpreadMapMode (não declara inline)', () => {
-    expect(MAP).toMatch(
-      /import\s*\{[^}]*SpreadMapMode[^}]*\}\s*from\s*['"][^'"]*useSpreadMap['"]/,
-    )
-    // Não deve ter type literal 'post' | 'global' inline (single SoT)
-    expect(MAP).not.toMatch(/'post'\s*\|\s*'global'\s*\|\s*'network'/)
-  })
 })
 
 describe('SpreadMap network mode — SQL scope (Satoshi)', () => {
@@ -94,57 +69,7 @@ describe('SpreadMap network mode — hook signature', () => {
   })
 })
 
-describe('SpreadMap network mode — UI ModeToggle', () => {
-  it('ModeToggle renderiza 3 ModeBtn', () => {
-    // Captura ModeToggle até começar próxima `function ` declaration
-    const toggleMatch = MAP.match(/function ModeToggle[\s\S]*?(?=\nfunction )/m)
-    expect(toggleMatch).not.toBeNull()
-    const body = toggleMatch![0]
-    expect(body).toMatch(/onModeChange\('post'\)/)
-    expect(body).toMatch(/onModeChange\('global'\)/)
-    expect(body).toMatch(/onModeChange\('network'\)/)
-  })
-
-  it('ModeBtn network é disabled quando !activeNpub', () => {
-    const toggleMatch = MAP.match(/function ModeToggle[\s\S]*?(?=\nfunction )/m)
-    expect(toggleMatch![0]).toMatch(/networkDisabled\s*=\s*!activeNpub/)
-    expect(toggleMatch![0]).toMatch(/disabled=\{networkDisabled\}/)
-  })
-
-  it('ModeBtn suporta prop disabled + title (a11y)', () => {
-    expect(MAP).toMatch(/disabled\?:\s*boolean/)
-    expect(MAP).toMatch(/title\?:\s*string/)
-    expect(MAP).toMatch(/aria-pressed=\{active\}/)
-  })
-})
-
 describe('SpreadMap WoT colors opt-in (Satoshi+Ted plan D)', () => {
-  it('pinColor é função pura — 4-tier discreto', async () => {
-    const { pinColor, PIN_COLOR_DEFAULT } = await import('../src/lib/trust/map-color')
-    // undefined → default (sem edge)
-    expect(pinColor(undefined)).toEqual(PIN_COLOR_DEFAULT)
-    // 0/negativo → default (proteção)
-    expect(pinColor(0)).toEqual(PIN_COLOR_DEFAULT)
-    expect(pinColor(-0.5)).toEqual(PIN_COLOR_DEFAULT)
-    expect(pinColor(NaN)).toEqual(PIN_COLOR_DEFAULT)
-    // < 0.3 → low blue
-    expect(pinColor(0.1)).toEqual([100, 150, 180, 180])
-    expect(pinColor(0.29)).toEqual([100, 150, 180, 180])
-    // 0.3-0.7 → mid yellow
-    expect(pinColor(0.3)).toEqual([200, 180, 80, 200])
-    expect(pinColor(0.5)).toEqual([200, 180, 80, 200])
-    expect(pinColor(0.69)).toEqual([200, 180, 80, 200])
-    // ≥ 0.7 → high orange
-    expect(pinColor(0.7)).toEqual([244, 130, 14, 220])
-    expect(pinColor(1.0)).toEqual([244, 130, 14, 220])
-  })
-
-  it('pinColor determinístico — mesmo input → mesmo output', async () => {
-    const { pinColor } = await import('../src/lib/trust/map-color')
-    const out1 = pinColor(0.45)
-    const out2 = pinColor(0.45)
-    expect(out1).toEqual(out2)
-  })
 
   it('UserPrefs declara lens_show_in_map default false', () => {
     const types = readFileSync('src/types/drift.ts', 'utf8')
@@ -158,20 +83,12 @@ describe('SpreadMap WoT colors opt-in (Satoshi+Ted plan D)', () => {
     expect(prefs).toMatch(/target\.lens_show_in_map\s*=\s*value === '1'/)
   })
 
-  it('SpreadMap importa pinColor + usa em getFillColor condicional', () => {
-    expect(MAP).toMatch(/import\s*\{[^}]*pinColor[^}]*\}/)
-    expect(MAP).toMatch(/lensShowInMap\s*\?\s*\(d:.*\)\s*=>\s*pinColor/)
-  })
-
   it('SuaLenteCard tem MapColorsToggle (3º toggle isActive)', () => {
     const card = readFileSync('src/components/Settings/SuaLenteCard.tsx', 'utf8')
     expect(card).toMatch(/MapColorsToggle/)
     expect(card).toMatch(/setPref\('lens_show_in_map'/)
   })
 
-  it('social-nodes layer passa npub no data (pra pinColor lookup)', () => {
-    expect(MAP).toMatch(/npub:\s*n\.npub/)
-  })
 })
 
 describe('SpreadMap global como rede social geográfica (Satoshi+Ted plan E)', () => {
@@ -202,15 +119,6 @@ describe('SpreadMap global como rede social geográfica (Satoshi+Ted plan E)', (
     expect(postMatch![0]).toMatch(/nodes:\s*\[\]/)
   })
 
-  it('GlobalModeMap renderiza ScatterplotLayer social-nodes', () => {
-    expect(MAP).toMatch(/id:\s*['"]social-nodes['"]/)
-    expect(MAP).toMatch(/Math\.sqrt\(d\.count\)/)
-    expect(MAP).toMatch(/socialNodes\.length\s*>\s*0/)
-  })
-
-  it('stats label mostra "N pessoas" quando há nodes dedupados', () => {
-    expect(MAP).toMatch(/data\.nodes\.length === 1 \? 'pessoa' : 'pessoas'/)
-  })
 })
 
 describe('SpreadMap K=1 doxx defense (Satoshi devsec C 2026-05-21)', () => {
@@ -228,25 +136,6 @@ describe('SpreadMap K=1 doxx defense (Satoshi devsec C 2026-05-21)', () => {
     expect(HOOK).toMatch(/data\.firstSpread\?\.spreaderPub\s*===\s*activeNpub/)
   })
 
-  it('SpreadMap renderiza SoloSpreaderWarning quando trigger ativo', () => {
-    expect(MAP).toMatch(/import\s*\{[^}]*isUserSoloSpreader[^}]*\}/)
-    expect(MAP).toMatch(/function SoloSpreaderWarning/)
-    expect(MAP).toMatch(/showK1Warning\s*=\s*isUserSoloSpreader/)
-  })
-
-  it('Warning é dismissable via session state (useState, não persisted)', () => {
-    expect(MAP).toMatch(/k1WarningDismissed.*useState\(false\)|useState<.*>\(false\)/)
-    expect(MAP).toMatch(/setK1WarningDismissed\(true\)/)
-  })
-
-  it('Warning aparece APENAS em PostModeMap (não global/network)', () => {
-    // GlobalModeMap não chama SoloSpreaderWarning nem usa
-    // isUserSoloSpreader — só PostModeMap (modo onde K=1 faz sentido)
-    const globalMatch = MAP.match(/function GlobalModeMap[\s\S]*?(?=\nfunction )/m)
-    expect(globalMatch).not.toBeNull()
-    expect(globalMatch![0]).not.toMatch(/SoloSpreaderWarning|isUserSoloSpreader/)
-  })
-
   it('threat-model-maps.md existe + cobre 5 vetores', () => {
     const doc = readFileSync('Docs/threat-model-maps.md', 'utf8')
     expect(doc).toMatch(/K=1.*doxx|K=1-DOXX/i)
@@ -256,92 +145,6 @@ describe('SpreadMap K=1 doxx defense (Satoshi devsec C 2026-05-21)', () => {
     expect(doc).toMatch(/Trust coloration/i)
   })
 })
-
-describe('SpreadMap DRY — loadMapDeps shared (B refactor 2026-05-21)', () => {
-  const DEPS = readFileSync('src/components/Feed/useMapDeps.ts', 'utf8')
-
-  it('useMapDeps.ts exporta loadMapDeps async', () => {
-    expect(DEPS).toMatch(/export async function loadMapDeps\(\)/)
-  })
-
-  it('loadMapDeps faz Promise.all dos 3 imports (maplibre + deck + layers)', () => {
-    expect(DEPS).toMatch(/import\(['"]maplibre-gl['"]\)/)
-    expect(DEPS).toMatch(/import\(['"]@deck\.gl\/mapbox['"]\)/)
-    expect(DEPS).toMatch(/import\(['"]\.\/spreadMapLayers['"]\)/)
-  })
-
-  it('SpreadMap consome loadMapDeps via useMapInstance OU await direto (sem duplicar imports)', () => {
-    // Ted refactor B 2026-05-22: PostModeMap migrou pra useMapInstance
-    // (que internamente chama loadMapDeps). GlobalModeMap mantém await
-    // direto (animation loop tem ciclo próprio). Total = 1 direct + 1
-    // via hook.
-    const HOOK = readFileSync('src/components/Feed/useMapInstance.ts', 'utf8')
-    const directCalls = MAP.match(/await loadMapDeps\(\)/g) ?? []
-    const hookCalls = HOOK.match(/await loadMapDeps\(\)/g) ?? []
-    expect(directCalls.length + hookCalls.length).toBeGreaterThanOrEqual(2)
-    // SpreadMap importa useMapInstance (refactor #1 Ted)
-    expect(MAP).toMatch(/from\s+'\.\/useMapInstance'/)
-    // SpreadMap NÃO pode importar maplibre-gl direto (ficou em useMapDeps)
-    expect(MAP).not.toMatch(/import\(['"]maplibre-gl['"]\)/)
-  })
-})
-
-describe('Stats deemphasis (Satoshi A3 2026-05-22)', () => {
-  it('stats badge usa text-[10px] + text-drift-muted/60 (deemphasis)', () => {
-    // LOCK_VIA_TEST Gap #1 audit: número agregado perde primacy visual.
-    expect(MAP).toMatch(/text-\[10px\][^"]*text-drift-muted\/60/)
-  })
-})
-
-describe('Mode badge REMOVIDO (user 2026-05-29: toast ruído)', () => {
-  // Histórico: o badge "modo: este post/sua rede/rede inteira" foi um toast
-  // transiente (2s) que aparecia ao trocar de modo no mapa. Passou por várias
-  // iterações de posicionamento (V-4/V-5/V-6, centro do mapa) pra não colidir
-  // com controles. User decidiu removê-lo de vez: o ModeToggle (POST/GLOBAL/
-  // NETWORK) já mostra o modo ativo via estado visual selecionado — o toast
-  // era redundante. Estes testes garantem que ele não volte a existir.
-
-  it('SpreadMap não declara badgeMode/setBadgeMode (estado morto removido)', () => {
-    expect(MAP).not.toMatch(/badgeMode/)
-    expect(MAP).not.toMatch(/setBadgeMode/)
-  })
-
-  it('SpreadMap não tem prevModeRef nem SAFE TOAST ZONE (badge effect removido)', () => {
-    expect(MAP).not.toMatch(/prevModeRef/)
-    expect(MAP).not.toMatch(/SAFE TOAST ZONE/)
-    expect(MAP).not.toMatch(/initialModeRef/)
-  })
-
-  it('topo limpo: ModeToggle é o único controle top-left (badge não compete)', () => {
-    // ModeToggle ancora em top-3 left-3 (controle permanente). Garante que
-    // nenhum toast transiente reintroduz top-3 left-1/2 (centro do topo).
-    expect(MAP).not.toMatch(/left-1\/2 top-3/)
-    expect(MAP).not.toMatch(/top-3 left-1\/2/)
-  })
-})
-
-
-describe('SpreadMap network mode — empty states', () => {
-  it('network + anônimo: placeholder "modo rede desativado"', () => {
-    expect(MAP).toMatch(/modo rede desativado/)
-  })
-
-  it('network + sem follows: placeholder "sua rede está vazia"', () => {
-    expect(MAP).toMatch(/sua rede está vazia/)
-  })
-
-  it('network + follows mas sem GPS: placeholder específico', () => {
-    expect(MAP).toMatch(/sua rede sem GPS por enquanto/)
-  })
-
-  it('PostMode + global mode: copy original preservada (zero regression)', () => {
-    // Backward compat — defesa contra regressão em modos existentes
-    expect(MAP).toMatch(/sem dados de localização globais/)
-    expect(MAP).toMatch(/GPS desativado nas suas configurações/)
-  })
-})
-
-
 
 // v3.1 leva 5: o MapOverlay (MapLibre) saiu da barra; o Mapa é o MapScreen
 // (SVG local). Os invariantes de entrada se mantêm nele.

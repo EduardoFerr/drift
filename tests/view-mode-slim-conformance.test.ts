@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 const POST_VIEWER = readFileSync('src/components/Post/PostViewer.tsx', 'utf8')
-const ACTIONS_FAN = readFileSync('src/lib/actions-fan.ts', 'utf8')
+const POST_MENU = readFileSync('src/lib/post-menu.ts', 'utf8')
 
 describe('Segurar o post — de-para v3.1 F29–F30', () => {
   const stripped = POST_VIEWER.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
@@ -50,14 +50,16 @@ describe('Segurar o post — de-para v3.1 F29–F30', () => {
   })
 })
 
-describe('ActionsFan — item moderar shipped', () => {
-  it('buildFanItems inclui key="moderar" pra posts de terceiros', () => {
-    // Pattern do build: items.push({ key: 'moderar', ... })
-    expect(ACTIONS_FAN).toMatch(/key:\s*['"]moderar['"]/)
+describe('Menu do post (02a) — moderação direta, sem submenu', () => {
+  it('prova: silenciar, bloquear e denunciar são linhas do menu', () => {
+    expect(POST_MENU).toMatch(/key:\s*'mute'/)
+    expect(POST_MENU).toMatch(/key:\s*'block'/)
+    expect(POST_MENU).toMatch(/key:\s*'report'/)
   })
 
-  it('FanHandlers tem onOpenModeration', () => {
-    expect(ACTIONS_FAN).toMatch(/onOpenModeration\s*:\s*\(\)\s*=>\s*void/)
+  it('contraprova: não há mais o item "moderar" nem o modal de moderação', () => {
+    expect(POST_MENU).not.toMatch(/moderar|onOpenModeration/)
+    expect(POST_VIEWER).not.toMatch(/ModerationModal|setModerationOpen/)
   })
 })
 

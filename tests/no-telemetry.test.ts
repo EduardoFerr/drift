@@ -237,16 +237,16 @@ describe('Marshall finding: sovereignty endpoints customizáveis via UserPrefs',
     expect(src).toMatch(/fetchWithProgress\(getUploadEndpoint\(\)/)
   })
 
-  it('SpreadMap.tsx lê de UserPrefs.map_tile_url_template via buildMapStyle()', () => {
-    const src = readFileSync('src/components/Feed/SpreadMap.tsx', 'utf8')
-    // Default CARTO preservado como array
-    expect(src).toMatch(/CARTO_TILE_URLS_DEFAULT/)
-    // Builder function que aceita override
-    expect(src).toMatch(/function\s+buildMapStyle/)
-    // Componentes leem da pref
-    expect(src).toMatch(/usePrefsStore\(\(s\)\s*=>\s*s\.map_tile_url_template\)/)
-    // maplibregl.Map style usa buildMapStyle(tileTemplate), não MAP_STYLE constante
-    expect(src).toMatch(/style:\s*buildMapStyle\(tileTemplate\)/)
+  // v3.1 leva 2: o mini-mapa MapLibre saiu e, com ele, o único pedido de
+  // tile a servidor de mapa (CARTO). O Mapa e o Caminho são SVG local.
+  it('nenhum código do app pede tile de mapa a servidor externo', () => {
+    const files = [
+      ...readdirSyncRec('src').filter((f) => /\.(ts|tsx)$/.test(f)),
+    ]
+    for (const f of files) {
+      const src = readFileSync(f, 'utf8')
+      expect(src, f).not.toMatch(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org|maplibre-gl|@deck\.gl\//)
+    }
   })
 
   it('moderation.ts getReportThreshold aceita override (UserPrefs.report_threshold_override)', () => {
@@ -271,4 +271,14 @@ function formatHits(hits: Match[]): string {
   return hits
     .map((h) => `  ${h.file}:${h.line} [${h.pattern}] ${h.text}`)
     .join('\n')
+}
+
+function readdirSyncRec(dir: string): string[] {
+  const out: string[] = []
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const full = `${dir}/${e.name}`
+    if (e.isDirectory()) out.push(...readdirSyncRec(full))
+    else out.push(full)
+  }
+  return out
 }

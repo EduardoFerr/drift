@@ -115,7 +115,7 @@ export async function setupUser(browser: Browser, name: string): Promise<UserSes
 
   // Boot ready = badge "DEV SEED" no header (devSeedActive=true). Espera
   // explícita evita race entre navegação e materialização do SQLite.
-  await page.getByText('dev seed', { exact: true }).waitFor({ state: 'visible' })
+  await page.getByText('dados de teste', { exact: true }).waitFor({ state: 'visible' })
 
   // CRÍTICO: o badge aparece no INÍCIO do seed; o fix de bug #4 deixa a UI
   // interativa DURANTE o drain (batches com yield). Os asserts leem o SQLite
@@ -127,8 +127,8 @@ export async function setupUser(browser: Browser, name: string): Promise<UserSes
   // intercepta cliques (causa das falhas antigas de smoke-multi-user: o
   // clique nas abas esperava 60 s atrás dele). Contexto novo = sempre aparece.
   await page
-    .getByRole('dialog', { name: 'onboarding do drift' })
-    .getByRole('button', { name: 'pular' })
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Pular', exact: true })
     .click({ timeout: 5_000 })
     .catch(() => {})
 

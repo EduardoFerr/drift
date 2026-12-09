@@ -248,7 +248,7 @@ test.beforeAll(async ({ browser }) => {
   // dev-seed=lite: drain em segundos (full = minutos > timeout, drain floor).
   // Preserva a cascata A→B→C→D que esta suite valida.
   await page.goto('/?dev-seed=lite&as=alice')
-  await page.getByText('dev seed', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
+  await page.getByText('dados de teste', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
   await waitForDb(page)
   await waitSeedSettled(page) // drain + recalc completos antes de inventariar a cascata
 

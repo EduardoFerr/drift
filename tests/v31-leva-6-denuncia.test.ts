@@ -24,8 +24,11 @@ vi.mock('../src/lib/moderation-local', async () => {
   }
 })
 
+vi.mock('../src/lib/feed', () => ({ invalidateFeed: vi.fn() }))
+
 import { ReportModal, REPORT_CATEGORIES, showsOfficialChannels } from '../src/components/Post/ReportModal'
 import { mute, block } from '../src/lib/moderation-local'
+import { invalidateFeed } from '../src/lib/feed'
 import type { Post } from '../src/types/drift'
 
 const post = {
@@ -123,5 +126,56 @@ describe('leva 6 · Denunciar — contraprova', () => {
       fireEvent.click(screen.getByTestId('report-send'))
     })
     expect(screen.queryByTestId('report-sent')).toBeNull()
+  })
+})
+
+// ─── 13c não some sozinha (o feed só se atualiza ao fechar) ───────────
+
+describe('13c fica até "Voltar ao feed"', () => {
+  async function toSent(onClose = vi.fn()) {
+    render(createElement(ReportModal, { post, pending: false, onSubmit: vi.fn(async () => true), onClose }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Spam ou golpe' }))
+    fireEvent.click(screen.getByTestId('report-continue'))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('report-send'))
+    })
+    return onClose
+  }
+
+  it('prova: enviar e silenciar na 13c não atualizam o feed; a 13c continua; "Voltar ao feed" fecha', async () => {
+    const onClose = await toSent()
+    await act(async () => {
+      fireEvent.click(screen.getByText(/^Silenciar /))
+    })
+    expect(mute).toHaveBeenCalledTimes(1)
+    expect(invalidateFeed).not.toHaveBeenCalled()
+    expect(screen.getByTestId('report-sent')).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('report-done'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('prova: o card atualiza o feed ao fechar a folha, só se a denúncia foi enviada', () => {
+    const pv = readFileSync('src/components/Post/PostViewer.tsx', 'utf8')
+    const handle = pv.slice(pv.indexOf('async function handleReport'), pv.indexOf('async function handleTogglePin'))
+    expect(handle).not.toMatch(/invalidateFeed\(\)/)
+    // marca "sujo" só depois de publicar e registrar, dentro do try
+    expect(handle).toMatch(/await recordReport\([^)]*\)\s*\n\s*reportDirtyRef\.current = true/)
+    expect(pv).toMatch(/function closeReport\(\) \{\s*setShowReport\(false\)\s*if \(reportDirtyRef\.current\) \{\s*reportDirtyRef\.current = false\s*invalidateFeed\(\)/)
+    expect(pv).toMatch(/onClose=\{closeReport\}/)
+  })
+
+  it('contraprova: denúncia que falhou não marca o feed (fecha sem atualizar)', () => {
+    const pv = readFileSync('src/components/Post/PostViewer.tsx', 'utf8')
+    const handle = pv.slice(pv.indexOf('async function handleReport'), pv.indexOf('async function handleTogglePin'))
+    const catchBlock = handle.slice(handle.indexOf('} catch'))
+    expect(catchBlock).not.toMatch(/reportDirtyRef\.current = true/)
+    expect(catchBlock).toMatch(/return false/)
+  })
+
+  it('contraprova: o modal não chama invalidateFeed em nenhum caminho', () => {
+    const rm = readFileSync('src/components/Post/ReportModal.tsx', 'utf8')
+    expect(rm).not.toMatch(/invalidateFeed\(/)
+    expect(rm).not.toMatch(/nada dele /)
   })
 })

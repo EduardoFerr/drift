@@ -100,9 +100,9 @@ export default defineConfig(async (): Promise<UserConfig> => ({
         // 2026-12-07: antes só `index-*`, e os chunks `vendor-*`,
         // `nostr-extras-*`, os imports dinâmicos do boot e o
         // `assets/sqlite3-*.wasm` ficavam de fora → tela preta offline).
-        // Ficam fora só os chunks lazy grandes e opt-in — mapa
-        // (maplibre-gl, deck.gl/webgl, spreadMapLayers) e Track B
+        // Ficam fora só os chunks lazy grandes e opt-in — Track B
         // (helia/libp2p) — cacheados ao primeiro uso via runtimeCaching.
+        // (v3.1 leva 2: o mapa MapLibre/deck.gl saiu; o Mapa é SVG local.)
         globPatterns: [
           'index.html',
           'manifest.webmanifest',
@@ -111,10 +111,6 @@ export default defineConfig(async (): Promise<UserConfig> => ({
           '*.{svg,png,ico}',
         ],
         globIgnores: [
-          '**/assets/maplibre-gl-*.js',
-          '**/assets/tesselator-*.js',
-          '**/assets/webgl-*.js',
-          '**/assets/spreadMapLayers-*.js',
           '**/assets/helia-*.js',
           '**/assets/*-latin-ext-*.woff2',
         ],
@@ -155,9 +151,9 @@ export default defineConfig(async (): Promise<UserConfig> => ({
             },
           },
           {
-            // Lazy chunks do mapa + Track B (helia/libp2p): cacheia ao
-            // primeiro uso, mantém indefinidamente.
-            urlPattern: /\/assets\/(maplibre-gl|tesselator|webgl-[a-z-]+|spreadMapLayers|helia|helia-deps)-[^.]+\.js$/,
+            // Lazy chunks do Track B (helia/libp2p): cacheia ao primeiro
+            // uso, mantém indefinidamente.
+            urlPattern: /\/assets\/(helia|helia-deps)-[^.]+\.js$/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'lazy-chunks',
@@ -293,14 +289,12 @@ export default defineConfig(async (): Promise<UserConfig> => ({
       resolveDependencies: (_filename: string, deps: string[]) => {
         // Lazy chunks que NÃO devem ser preloaded:
         //   - helia-deps    Track B (NIP-94 blobs/pin), Settings → Pin
-        //   - maplibre-gl   Mapa overlay (1.1 MB)
-        //   - tesselator    Deck.gl ArcLayer (467 KB)
         //   - rebroadcast   re-broadcast oportunista (Fase 5)
         //   - verify.worker verify Schnorr off-main (Ted RFC 2026-05).
         //     `new Worker(url)` emite chunk separado; modulepreload do
         //     main NÃO deve baixá-lo (worker carrega seu próprio módulo
         //     ao spawnar — pre-loading antecipa custo sem necessidade).
-        const lazyChunks = /^(?:helia-deps|maplibre-gl|tesselator|rebroadcast|vendor-identity|nostr-extras|verify\.worker|verify-worker)/
+        const lazyChunks = /^(?:helia-deps|rebroadcast|vendor-identity|nostr-extras|verify\.worker|verify-worker)/
         return deps.filter((d: string) => !lazyChunks.test(d))
       },
     },

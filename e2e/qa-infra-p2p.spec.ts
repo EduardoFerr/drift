@@ -27,7 +27,7 @@ interface HeliaHooks {
 async function openUser(context: BrowserContext, name: string): Promise<Page> {
   const page = await context.newPage()
   await page.goto(`/?dev-seed=lite&as=${name}`)
-  await page.getByText('dev seed', { exact: true }).waitFor({ state: 'visible', timeout: 60_000 })
+  await page.getByText('dados de teste', { exact: true }).waitFor({ state: 'visible', timeout: 60_000 })
   await page.waitForFunction(() => !!(window as unknown as Partial<HeliaHooks>).driftHelia)
   return page
 }

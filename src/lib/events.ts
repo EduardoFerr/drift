@@ -559,9 +559,12 @@ async function persistPost(event: SignedEvent, deferSideEffects: boolean): Promi
   const postId = event.id
   const isFirstSeen = !seenPostIds.has(postId)
   await runWrite(
+    // v3.1 · 02d: post que o autor apagou neste aparelho não volta,
+    // mesmo que um relay ignore o pedido de remoção (kind 5).
     `INSERT OR IGNORE INTO posts
      (id, author_pub, content, created_at, category, location, client, content_warning, raw_event, score, spreads, buries)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0
+     WHERE NOT EXISTS (SELECT 1 FROM deleted_posts WHERE post_id = ?)`,
     [
       postId,
       event.pubkey,
@@ -572,6 +575,7 @@ async function persistPost(event: SignedEvent, deferSideEffects: boolean): Promi
       getTag(event, 'client'),
       getTag(event, 'content-warning'),
       JSON.stringify(event),
+      postId,
     ],
   )
   if (isFirstSeen) {

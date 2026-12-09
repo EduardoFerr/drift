@@ -13,7 +13,6 @@
 @import '@fontsource/ibm-plex-mono/600.css';
 @import './styles/themes.css';
 @import './styles/ripple.css';
-@import './styles/timeline-scrubber.css';
 
 @tailwind base;
 @tailwind components;
