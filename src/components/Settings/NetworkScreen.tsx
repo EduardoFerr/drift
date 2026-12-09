@@ -2,13 +2,14 @@
  * Rede (v3.1 · tela 10a) — relays, moderação de cada um e latência.
  *
  * Substitui a sanfona "Rede" das configurações antigas. O que importa
- * para quem usa: se os posts estão saindo ("Tudo certo"), para quantos
- * relays, e o nível de moderação de cada relay, sempre visível na linha
- * (manifesto §17 adendo). "O que significa cada nível" abre a folha 17f.
+ * para quem usa: se os posts estão saindo, para quantos relays, e o nível
+ * de moderação de cada relay, sempre visível na linha (manifesto §17
+ * adendo). "O que significa cada nível" abre a folha 17f.
  *
- * Verde só aqui: o ponto de "funcionando" de cada relay. Latência vem
- * do probe NIP-11 (lib/relay-probe, 3 s, cache de 30 s): mesmo host do
- * WSS, nada novo vaza.
+ * O estado ("Tudo certo" só com todos respondendo; "2 de 3 respondendo";
+ * "Nenhum relay respondeu") vem de `lib/relay-status`, a mesma fonte de
+ * Ajustes e Diagnóstico. Latência vem do probe NIP-11 (no máx. 1 teste a
+ * cada 30 s por relay): mesmo host do WSS, nada novo vaza.
  *
  * Relays com moderação nunca entram por padrão (invariante #18): o
  * SEED só tem "Só antispam" e "Livre"; aqui eles entram só se você
@@ -32,11 +33,11 @@ import {
   removeRelay,
   setRelayEnabled,
   useRelaysStore,
-  type RelayRecord,
 } from '../../lib/relays'
 import { usePrefsStore } from '../../lib/prefs'
 import { pushLayer, popLayer } from '../../lib/layer-stack'
 import { db } from '../../lib/db'
+import { relayStatusSummary, useRelayStatus } from '../../lib/relay-status'
 import { Btn, Card, FOCUS, Group, Note, Row, fmtInt } from './v31-ui'
 import type { NetworkMode } from '../../types/drift'
 
@@ -62,48 +63,6 @@ export function relayTierOf(url: string): RelayTier {
   return deriveRelayTier({ curatedPolicy: findRelayByUrl(url)?.policy })
 }
 
-type Probe = { reachable: boolean; latencyMs: number | null } | 'checking'
-
-/** Mede alcance/latência de cada relay ativo (best-effort, sem bloquear). */
-function useRelayProbes(urls: readonly string[]): Record<string, Probe> {
-  const [probes, setProbes] = useState<Record<string, Probe>>({})
-  const key = urls.join(' ')
-  useEffect(() => {
-    let cancelled = false
-    setProbes(Object.fromEntries(urls.map((u) => [u, 'checking' as const])))
-    void import('../../lib/relay-probe')
-      .then(({ probeRelayReachable }) =>
-        Promise.all(
-          urls.map(async (u) => {
-            try {
-              const r = await probeRelayReachable(u)
-              if (!cancelled) setProbes((p) => ({ ...p, [u]: { reachable: r.reachable, latencyMs: r.latencyMs } }))
-            } catch {
-              if (!cancelled) setProbes((p) => ({ ...p, [u]: { reachable: false, latencyMs: null } }))
-            }
-          }),
-        ),
-      )
-      .catch(() => {
-        /* sem probe: as linhas ficam em "…" */
-      })
-    return () => {
-      cancelled = true
-    }
-    // `key` resume a lista; `urls` muda de identidade a cada render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-  return probes
-}
-
-/** Um relay está "ok" se o probe respondeu ou o último contato deu certo. */
-function relayOk(r: RelayRecord, probe: Probe | undefined): boolean | null {
-  if (probe && probe !== 'checking') return probe.reachable
-  if (r.lastErr && !r.lastOkAt) return false
-  if (r.lastOkAt) return true
-  return null
-}
-
 const NETWORK_MODE_LABEL: Record<NetworkMode, string> = {
   clearnet: 'Internet comum',
   tor: 'Tor',
@@ -119,7 +78,8 @@ export function NetworkScreen({ onClose }: { onClose: () => void }) {
 
   const active = list.filter((r) => r.enabled)
   const writeCount = active.filter((r) => r.write).length
-  const probes = useRelayProbes(active.map((r) => r.url))
+  const relayStatus = useRelayStatus()
+  const summary = relayStatusSummary(relayStatus, writeCount)
 
   useEffect(() => {
     let cancelled = false
@@ -134,12 +94,6 @@ export function NetworkScreen({ onClose }: { onClose: () => void }) {
     }
   }, [])
 
-  const states = active.map((r) => relayOk(r, probes[r.url]))
-  const anyOk = states.some((s) => s === true)
-  const allUnknown = states.every((s) => s === null)
-  const status: 'ok' | 'checking' | 'down' =
-    anyOk ? 'ok' : allUnknown && active.length > 0 ? 'checking' : 'down'
-
   return (
     <FullPageCard onClose={onClose} title="Rede" ariaLabel="Rede">
       <div className="pb-6 font-sans">
@@ -148,21 +102,16 @@ export function NetworkScreen({ onClose }: { onClose: () => void }) {
             <span
               aria-hidden="true"
               className={`h-2 w-2 shrink-0 rounded-full ${
-                status === 'ok' ? 'bg-drift-ok' : status === 'down' ? 'bg-drift-warning' : 'bg-drift-muted'
+                summary.tone === 'ok'
+                  ? 'bg-drift-ok'
+                  : summary.tone === 'checking'
+                    ? 'bg-drift-muted'
+                    : 'bg-drift-warning'
               }`}
             />
-            {status === 'ok' ? 'Tudo certo' : status === 'checking' ? 'Verificando os relays…' : 'Nenhum relay respondeu'}
+            {summary.title}
           </div>
-          <p className="mt-1 text-[13px] leading-[1.45] text-drift-body">
-            {status === 'down' ? (
-              <>Seus posts ficam na fila e saem quando um relay voltar.</>
-            ) : (
-              <>
-                Seus posts saem para <b className="font-mono font-semibold">{writeCount}</b>{' '}
-                {writeCount === 1 ? 'relay' : 'relays'} ao mesmo tempo. Basta um para o post existir.
-              </>
-            )}
-          </p>
+          <p className="mt-1 text-[13px] leading-[1.45] text-drift-body">{summary.text}</p>
         </Card>
 
         <div className="mx-4 mb-1.5 mt-3.5 flex items-center justify-between gap-2">
@@ -184,8 +133,8 @@ export function NetworkScreen({ onClose }: { onClose: () => void }) {
             <div className="px-4 py-4 text-[13px] text-drift-muted">Nenhum relay. Adicione um para publicar.</div>
           )}
           {list.map((r) => {
-            const probe = probes[r.url]
-            const ok = r.enabled ? relayOk(r, probe) : null
+            const st = relayStatus.byUrl[r.url]
+            const ok = r.enabled ? (st?.ok ?? null) : null
             const tier = relayTierOf(r.url)
             return (
               <button
@@ -224,9 +173,9 @@ export function NetworkScreen({ onClose }: { onClose: () => void }) {
                     'pausado'
                   ) : ok === false ? (
                     'sem resposta'
-                  ) : probe && probe !== 'checking' && probe.latencyMs !== null ? (
+                  ) : st && st.latencyMs !== null ? (
                     <>
-                      <span className="font-mono">{probe.latencyMs}</span> ms
+                      <span className="font-mono">{st.latencyMs}</span> ms
                     </>
                   ) : (
                     '…'
@@ -315,7 +264,7 @@ export function ModerationLevelsSheet({ onClose }: { onClose: () => void }) {
             O que cada nível significa
           </h2>
           <p className="mb-1 mt-1.5 text-[14px] leading-[1.45] text-drift-body">
-            Cada relay declara o que filtra. O drift mostra; quem escolhe os relays é você (§17).
+            Cada relay declara o que filtra. O drift mostra; quem escolhe os relays é você.
           </p>
         </div>
         <ul data-testid="tier-levels">
