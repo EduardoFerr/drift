@@ -21,8 +21,8 @@
  *
  * Rodada 2 (D2–D4, itens 14 e 15): anexar abre "Ajustar foto"
  * (CropScreen); a foto volta regravada no aparelho, sem EXIF/GPS, e a
- * miniatura (blob: local) aparece antes do upload. GIF vai como está, sem
- * recorte. A prévia é o próprio card do feed (PostViewer em modo prévia).
+ * miniatura (blob: local) aparece antes do upload. GIF de verdade (GIF8)
+ * e sem metadados vai como está, sem recorte; os outros são regravados. A prévia é o próprio card do feed (PostViewer em modo prévia).
  *
  * A casca é a mesma de FullPageCard (classe, animação e foco preso); o
  * cabeçalho é próprio porque o design põe "Cancelar" à esquerda.
@@ -41,7 +41,7 @@ import { inferLayout } from '../../lib/layout-inference'
 import { uploadBlob, BlobError } from '../../lib/blobs'
 import { UploadError } from '../../lib/upload'
 import type { BlobMeta } from '../../lib/nip94'
-import { CROP_LABEL, type CropFormat } from '../../lib/image-crop'
+import { CROP_LABEL, hasExifOrGps, hasGifSignature, type CropFormat } from '../../lib/image-crop'
 import { CropScreen, type CropResult } from './CropScreen'
 import { PostViewer } from '../Post/PostViewer'
 import { useUserMetadata } from '../../lib/profiles'
@@ -409,15 +409,35 @@ export function ComposeOverlay({
     const d = drafts[safeIdx]
     if (!d) return
     if (file.type === 'image/gif') {
-      // GIF não carrega EXIF e perderia a animação no canvas: vai como está
-      // (uploadBlob confere que não há metadados). Sem tela de recorte.
-      revokeDraftUrl(d)
-      updateById(d.id, { sourceFile: null, cropFormat: null, localPreviewUrl: URL.createObjectURL(file) })
-      void uploadFor(d.id, file, null, 1)
+      void handleGif(d.id, file)
       return
     }
     // Qualquer outra foto passa por "Ajustar foto" e é regravada no aparelho.
     openCrop(d.id, file, null)
+  }
+
+  /**
+   * GIF perderia a animação no canvas: vai como está, sem recorte, mas só se
+   * for GIF de verdade (assinatura GIF8, não só o MIME) e sem EXIF/XMP.
+   * Senão abre "Ajustar foto" em Original e é regravado como imagem
+   * estática (perde a animação, não o local).
+   */
+  async function handleGif(draftId: string, file: File) {
+    let bytes: Uint8Array | null = null
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer())
+    } catch {
+      bytes = null
+    }
+    const d = draftsRef.current.find((x) => x.id === draftId)
+    if (!d) return
+    if (!bytes || !hasGifSignature(bytes) || hasExifOrGps(bytes)) {
+      openCrop(draftId, file, 'original')
+      return
+    }
+    revokeDraftUrl(d)
+    updateById(draftId, { sourceFile: null, cropFormat: null, localPreviewUrl: URL.createObjectURL(file) })
+    void uploadFor(draftId, file, null, 1)
   }
 
   function reopenCrop(idx: number) {
