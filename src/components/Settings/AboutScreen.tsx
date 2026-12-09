@@ -3,13 +3,18 @@
  * manifesto em poucas frases.
  *
  * Substitui o `AboutCardLayer` de App.tsx (sanfonas em caixa alta, "§17",
- * setas e emoji). Abre direto da linha "Versão …" de Ajustes. A lógica de
- * atualizar é a mesma do antigo `UpdateVersionButton` (sem atualização
- * silenciosa: só quando a pessoa toca); a de limpar é a do antigo
- * `ClearCacheButton`, agora com confirmação.
+ * setas e emoji). Abre direto da linha "Versão …" de Ajustes. Atualizar
+ * segue o antigo `UpdateVersionButton` (sem atualização silenciosa: só
+ * quando a pessoa toca); limpar é o antigo `ClearCacheButton`, agora com
+ * confirmação.
+ *
+ * Atualizar fala direto com `navigator.serviceWorker` em vez do hook
+ * `useRegisterSW` (`virtual:pwa-register/react`): é o mesmo protocolo
+ * (`{ type: 'SKIP_WAITING' }` para o service worker em espera, como o
+ * `messageSkipWaiting` do workbox-window), sem módulo virtual — que não
+ * existe fora do build e impedia testar a tela.
  */
-import { lazy, useState } from 'react'
-import { useRegisterSW } from 'virtual:pwa-register/react'
+import { lazy, useEffect, useState } from 'react'
 import { FullPageCard } from '../UI/FullPageCard'
 import { pushLayer } from '../../lib/layer-stack'
 import { dialog } from '../../lib/dialog'
@@ -32,13 +37,39 @@ export const MANIFESTO_SUMMARY: readonly string[] = [
   'Nada muda no app sem você aceitar.',
 ]
 
-type UpdateStatus = 'idle' | 'checking' | 'applying' | 'latest'
+type UpdateStatus = 'idle' | 'checking' | 'applying' | 'latest' | 'unavailable'
 
 const UPDATE_STATUS_TEXT: Record<UpdateStatus, string> = {
   idle: '',
   checking: 'Procurando versão nova…',
   applying: 'Aplicando a versão nova. O app vai recarregar.',
   latest: 'Você já está na versão mais recente.',
+  unavailable: 'Este navegador não deixou procurar. Recarregue a página para pegar a versão nova.',
+}
+
+/** Pede ao service worker em espera para assumir (mesmo recado do workbox-window). */
+export function updateServiceWorker(waiting: Pick<ServiceWorker, 'postMessage'>): void {
+  waiting.postMessage({ type: 'SKIP_WAITING' })
+}
+
+function swContainer(): Pick<ServiceWorkerContainer, 'getRegistration'> | null {
+  return typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration ? navigator.serviceWorker : null
+}
+
+/** Espera a versão baixada ficar pronta (instalada) ou falhar; no máx. `ms`. */
+function waitInstalled(sw: ServiceWorker, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(t)
+      sw.removeEventListener('statechange', onChange)
+      resolve()
+    }
+    const onChange = () => {
+      if (sw.state === 'installed' || sw.state === 'redundant' || sw.state === 'activated') done()
+    }
+    const t = setTimeout(done, ms)
+    sw.addEventListener('statechange', onChange)
+  })
 }
 
 export interface AboutScreenProps {
@@ -54,33 +85,53 @@ export function AboutScreen({ onClose, layerId = ABOUT_LAYER_ID, reload }: About
   const [status, setStatus] = useState<UpdateStatus>('idle')
   const [busy, setBusy] = useState(false)
   const [clearing, setClearing] = useState(false)
-  const {
-    needRefresh: [needRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onRegisterError() {
-      /* sem service worker aqui: o botão só procura e avisa */
-    },
-  })
+  const [waiting, setWaiting] = useState<ServiceWorker | null>(null)
+  const needRefresh = waiting !== null
+
+  useEffect(() => {
+    let cancelled = false
+    void swContainer()
+      ?.getRegistration()
+      .then((reg) => {
+        if (!cancelled) setWaiting(reg?.waiting ?? null)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   async function handleUpdate() {
     if (busy) return
     setBusy(true)
     try {
-      if (needRefresh) {
+      if (waiting) {
         setStatus('applying')
-        // Não espera: em alguns navegadores a promessa não resolve.
-        void updateServiceWorker(true)
+        updateServiceWorker(waiting)
         await new Promise((r) => setTimeout(r, 800))
         // Recarrega mesmo se o service worker não recarregou sozinho.
         doReload()
         return
       }
+      const container = swContainer()
+      if (!container) {
+        setStatus('unavailable')
+        return
+      }
       setStatus('checking')
-      const reg = await navigator.serviceWorker?.getRegistration?.()
-      if (reg) await reg.update()
-      await new Promise((r) => setTimeout(r, 2000))
-      setStatus('latest')
+      const reg = await container.getRegistration()
+      if (reg) {
+        await reg.update()
+        if (reg.installing) await waitInstalled(reg.installing, 10_000)
+      }
+      if (reg?.waiting) {
+        setWaiting(reg.waiting)
+        setStatus('idle')
+      } else {
+        setStatus('latest')
+      }
+    } catch {
+      setStatus('unavailable')
     } finally {
       setBusy(false)
     }
