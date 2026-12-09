@@ -1,18 +1,44 @@
 /**
  * Alcance do post (de-para v3.1, "Alcance do post"): "214 espalharam ·
- * 31 cidades". Pessoas = drifts distintos do post (a tabela `spreads`
- * já é UNIQUE por post+pessoa). Cidades = locais distintos entre quem
- * declarou local: nome da cidade quando o evento traz, senão a célula
- * de ~11 km (lat/lng com 1 casa, a mesma granularidade "cidade" do app).
+ * 31 cidades".
+ *
+ * Rodada 2 (item 5): UMA regra só, a mesma do Caminho, da Atividade, do
+ * Mapa e do Perfil — `reachFromPath` (post-path.ts):
+ *   - pessoas = quem espalhou (distintas, sem o autor);
+ *   - cidades = lugares distintos EXIBIDOS (k-anonimato K = 3) entre a
+ *     origem e quem espalhou, mostrado só quando alguém espalhou.
+ * O app grava `city` vazia no local (geolocation.ts), então nada aqui lê
+ * o nome da cidade do evento: o lugar vem de lat/lng pelo gazetteer local.
  * Sink nunca entra aqui.
  */
 import { db } from './db'
+import { derivePostPath, reachFromPath } from './post-path'
+
+export { reachFromPath }
 
 export interface PostReach {
   people: number
   cities: number
 }
 
+type Loc = { lat: number; lng: number }
+
+function parseLoc(raw: string | null | undefined): Loc | null {
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as { lat?: unknown; lng?: unknown }
+    if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return null
+    if (!Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return null
+    return { lat: v.lat, lng: v.lng }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * @deprecated Regra antiga (só quem espalhou, nome da cidade do evento).
+ * Nenhuma tela usa mais; fica só para testes antigos. Use `reachFromPath`.
+ */
 export function cityKey(location: string | null): string | null {
   if (!location) return null
   try {
@@ -27,7 +53,10 @@ export function cityKey(location: string | null): string | null {
   }
 }
 
-/** Puro: conta pessoas e cidades a partir das linhas de drift. */
+/**
+ * @deprecated Regra antiga (só quem espalhou). Nenhuma tela usa mais; fica
+ * só para testes antigos. Use `reachFromPath`.
+ */
 export function countReach(rows: readonly { spreader_pub: string; location: string | null }[]): PostReach {
   const people = new Set<string>()
   const cities = new Set<string>()
@@ -39,12 +68,57 @@ export function countReach(rows: readonly { spreader_pub: string; location: stri
   return { people: people.size, cities: cities.size }
 }
 
+// Cache por post + estado dos drifts (quantos e o mais recente): o card
+// pede o alcance a cada montagem; só refaz a conta quando chega drift novo.
+const CACHE_MAX = 500
+const cache = new Map<string, { sig: string; reach: PostReach }>()
+
+function remember(postId: string, sig: string, reach: PostReach): void {
+  cache.delete(postId)
+  cache.set(postId, { sig, reach })
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string)
+}
+
+/** Só para testes. */
+export function __clearReachCache(): void {
+  cache.clear()
+}
+
 export async function loadPostReach(postId: string): Promise<PostReach> {
-  const rows = await db.exec<{ spreader_pub: string; location: string | null }>(
-    'SELECT spreader_pub, location FROM spreads WHERE post_id = ?',
-    [postId],
-  )
-  return countReach(rows)
+  const [post, spreads] = await Promise.all([
+    db.get<{ author_pub: string; created_at: number; location: string | null }>(
+      'SELECT author_pub, created_at, location FROM posts WHERE id = ?',
+      [postId],
+    ),
+    db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
+      'SELECT spreader_pub, created_at, location FROM spreads WHERE post_id = ? ORDER BY created_at ASC, spreader_pub ASC',
+      [postId],
+    ),
+  ])
+  // Assinatura barata (texto) do que entra na conta; a parte cara é casar
+  // cada ponto com o gazetteer, e essa só roda quando algo mudou.
+  const sig = [
+    post?.author_pub ?? '',
+    post?.created_at ?? '',
+    post?.location ?? '',
+    ...spreads.map((s) => `${s.spreader_pub}@${s.created_at}@${s.location ?? ''}`),
+  ].join('|')
+  const hit = cache.get(postId)
+  if (hit && hit.sig === sig) return hit.reach
+  const firstAt = spreads.reduce((m, s) => Math.min(m, s.created_at), Number.POSITIVE_INFINITY)
+  const path = derivePostPath({
+    post: {
+      id: postId,
+      // Sem o post no banco: sem origem (só quem espalhou entra).
+      authorPub: post?.author_pub ?? '',
+      createdAt: post?.created_at ?? (Number.isFinite(firstAt) ? firstAt : 0),
+      location: parseLoc(post?.location),
+    },
+    spreads: spreads.map((s) => ({ pub: s.spreader_pub, createdAt: s.created_at, location: parseLoc(s.location) })),
+  })
+  const reach = reachFromPath(path)
+  remember(postId, sig, reach)
+  return reach
 }
 
 /** "1 espalhou" / "214 espalharam" — nunca "drifts". */

@@ -6,27 +6,71 @@
  * `spreads.created_at` e `posts.created_at` estão em segundos unix.
  */
 import { db } from '../../lib/db'
+import { assignDisplayPlaces, countDisplayPlaces, resolvePlace } from '../../lib/map-places'
+import { derivePostPath, reachFromPath } from '../../lib/post-path'
 import { firstTextOf } from './profile-utils'
+
+// Rodada 2 (item 5): "cidades" segue a regra única do alcance
+// (`reachFromPath`): lugares EXIBIDOS (k-anonimato K = 3) entre a origem e
+// quem espalhou, lidos de lat/lng. O app grava `city` vazia no local, então
+// nada aqui lê o nome da cidade de dentro do JSON.
+
+type Loc = { lat: number; lng: number }
+
+function parseLoc(raw: string | null | undefined): Loc | null {
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as { lat?: unknown; lng?: unknown }
+    if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return null
+    if (!Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return null
+    return { lat: v.lat, lng: v.lng }
+  } catch {
+    return null
+  }
+}
+
+function marks(n: number): string {
+  return Array.from({ length: n }, () => '?').join(',')
+}
 
 export interface OwnStats {
   posts: number
   /** Pessoas (distintas, fora você) que deram drift em posts seus. */
   spreaders: number
-  /** Cidades distintas de onde vieram esses drifts (só de quem mostra o local). */
+  /**
+   * Lugares exibidos (k-anônimos) entre a origem e quem espalhou, somando
+   * todos os seus posts que alguém espalhou — a mesma regra do card.
+   */
   cities: number
 }
 
 export async function loadOwnStats(pub: string): Promise<OwnStats> {
-  const row = await db.get<{ posts: number; spreaders: number; cities: number }>(
-    `SELECT
-       (SELECT COUNT(*) FROM posts WHERE author_pub = ?) AS posts,
-       (SELECT COUNT(DISTINCT s.spreader_pub) FROM spreads s JOIN posts p ON p.id = s.post_id
-          WHERE p.author_pub = ? AND s.spreader_pub <> ?) AS spreaders,
-       (SELECT COUNT(DISTINCT json_extract(s.location, '$.city')) FROM spreads s JOIN posts p ON p.id = s.post_id
-          WHERE p.author_pub = ? AND s.location IS NOT NULL) AS cities`,
-    [pub, pub, pub, pub],
-  )
-  return { posts: row?.posts ?? 0, spreaders: row?.spreaders ?? 0, cities: row?.cities ?? 0 }
+  const [row, reachRows] = await Promise.all([
+    db.get<{ posts: number; spreaders: number }>(
+      `SELECT
+         (SELECT COUNT(*) FROM posts WHERE author_pub = ?) AS posts,
+         (SELECT COUNT(DISTINCT s.spreader_pub) FROM spreads s JOIN posts p ON p.id = s.post_id
+            WHERE p.author_pub = ? AND s.spreader_pub <> ?) AS spreaders`,
+      [pub, pub, pub],
+    ),
+    db.exec<{ post_id: string; post_location: string | null; spreader_pub: string; location: string | null }>(
+      `SELECT s.post_id, p.location AS post_location, s.spreader_pub, s.location
+         FROM spreads s JOIN posts p ON p.id = s.post_id
+        WHERE p.author_pub = ? AND s.spreader_pub <> ?`,
+      [pub, pub],
+    ),
+  ])
+  // Origem de cada post que alguém espalhou + cada pessoa que espalhou.
+  const points: { pub: string; loc: Loc | null }[] = []
+  const origins = new Set<string>()
+  for (const r of reachRows) {
+    if (!origins.has(r.post_id)) {
+      origins.add(r.post_id)
+      points.push({ pub, loc: parseLoc(r.post_location) })
+    }
+    points.push({ pub: r.spreader_pub, loc: parseLoc(r.location) })
+  }
+  return { posts: row?.posts ?? 0, spreaders: row?.spreaders ?? 0, cities: countDisplayPlaces(points) }
 }
 
 export interface OtherStats {
@@ -35,27 +79,33 @@ export interface OtherStats {
   reached: number
   /** Posts seus que ela espalhou. */
   spreadMine: number
-  /** Cidade do post mais recente dela com local (se ela mostra). */
+  /**
+   * Lugar do post mais recente dela com local (se ela mostra), com o mesmo
+   * k-anonimato do mapa: uma pessoa só nunca nomeia a cidade — sobe para o
+   * estado (ou país).
+   */
   city: string | null
 }
 
 export async function loadOtherStats(pub: string, me: string): Promise<OtherStats> {
-  const row = await db.get<{ posts: number; reached: number; spread_mine: number; city: string | null }>(
+  const row = await db.get<{ posts: number; reached: number; spread_mine: number; last_location: string | null }>(
     `SELECT
        (SELECT COUNT(*) FROM posts WHERE author_pub = ?) AS posts,
        (SELECT COUNT(DISTINCT p.id) FROM posts p JOIN spreads s ON s.post_id = p.id
           WHERE p.author_pub = ? AND s.spreader_pub <> ?) AS reached,
        (SELECT COUNT(*) FROM spreads s JOIN posts p ON p.id = s.post_id
           WHERE s.spreader_pub = ? AND p.author_pub = ?) AS spread_mine,
-       (SELECT json_extract(location, '$.city') FROM posts
-          WHERE author_pub = ? AND location IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS city`,
+       (SELECT location FROM posts
+          WHERE author_pub = ? AND location IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS last_location`,
     [pub, pub, pub, pub, me, pub],
   )
+  const where = parseLoc(row?.last_location)
+  const place = where ? assignDisplayPlaces([where], (x) => x, () => pub)[0] ?? null : null
   return {
     posts: row?.posts ?? 0,
     reached: row?.reached ?? 0,
     spreadMine: row?.spread_mine ?? 0,
-    city: row?.city ?? null,
+    city: place?.label ?? null,
   }
 }
 
@@ -83,22 +133,46 @@ function firstImageOf(content: string): string | null {
   return null
 }
 
+/**
+ * Alcance de cada miniatura pela regra única (`reachFromPath`): pessoas =
+ * quem espalhou; cidades = lugares exibidos entre a origem e quem espalhou.
+ */
 async function withCities(rows: { id: string; content: string; spreads: number | null }[]): Promise<PostTile[]> {
   if (rows.length === 0) return []
-  const marks = rows.map(() => '?').join(',')
-  const cityRows = await db.exec<{ post_id: string; n: number }>(
-    `SELECT post_id, COUNT(DISTINCT json_extract(location, '$.city')) AS n FROM spreads
-      WHERE post_id IN (${marks}) AND location IS NOT NULL GROUP BY post_id`,
-    rows.map((r) => r.id),
-  )
-  const byId = new Map(cityRows.map((r) => [r.post_id, r.n]))
-  return rows.map((r) => ({
-    id: r.id,
-    text: firstTextOf(r.content),
-    imageUrl: firstImageOf(r.content),
-    spreads: r.spreads ?? 0,
-    cities: byId.get(r.id) ?? 0,
-  }))
+  const ids = rows.map((r) => r.id)
+  const [posts, spreads] = await Promise.all([
+    db.exec<{ id: string; author_pub: string; created_at: number; location: string | null }>(
+      `SELECT id, author_pub, created_at, location FROM posts WHERE id IN (${marks(ids.length)})`,
+      ids,
+    ),
+    db.exec<{ post_id: string; spreader_pub: string; created_at: number; location: string | null }>(
+      `SELECT post_id, spreader_pub, created_at, location FROM spreads WHERE post_id IN (${marks(ids.length)})`,
+      ids,
+    ),
+  ])
+  const postById = new Map(posts.map((p) => [p.id, p]))
+  const spreadsByPost = new Map<string, typeof spreads>()
+  for (const s of spreads) {
+    const arr = spreadsByPost.get(s.post_id)
+    if (arr) arr.push(s)
+    else spreadsByPost.set(s.post_id, [s])
+  }
+  return rows.map((r) => {
+    const post = postById.get(r.id)
+    const reach = post
+      ? reachFromPath(derivePostPath({
+          post: { id: r.id, authorPub: post.author_pub, createdAt: post.created_at, location: parseLoc(post.location) },
+          spreads: (spreadsByPost.get(r.id) ?? []).map((s) => ({ pub: s.spreader_pub, createdAt: s.created_at, location: parseLoc(s.location) })),
+        }))
+      : null
+    return {
+      id: r.id,
+      text: firstTextOf(r.content),
+      imageUrl: firstImageOf(r.content),
+      spreads: reach ? reach.people : r.spreads ?? 0,
+      cities: reach ? reach.cities : 0,
+    }
+  })
 }
 
 /** Posts de uma pessoa, mais novos primeiro. */
@@ -141,41 +215,65 @@ export interface Stats16e {
 export async function loadStats16e(pub: string, nowSec: number = Math.floor(Date.now() / 1000)): Promise<Stats16e> {
   const base = await loadOwnStats(pub)
   const since = nowSec - WEEKS * 7 * 86400
-  const rows = await db.exec<{ spreader_pub: string; created_at: number; city: string | null; country: string | null }>(
-    `SELECT s.spreader_pub, s.created_at,
-            json_extract(s.location, '$.city') AS city,
-            json_extract(s.location, '$.country') AS country
+  const raw = await db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
+    `SELECT s.spreader_pub, s.created_at, s.location
        FROM spreads s JOIN posts p ON p.id = s.post_id
       WHERE p.author_pub = ? AND s.spreader_pub <> ? AND s.created_at >= ?`,
     [pub, pub, since],
   )
+  // Lugar de lat/lng pelo gazetteer local (o mesmo do mapa); o k-anonimato
+  // fica com aggregateStats (cidade com < 3 pessoas sobe para o estado/país).
+  const rows = raw.map((r) => {
+    const where = parseLoc(r.location)
+    const resolved = where ? resolvePlace(where) : null
+    return {
+      spreader_pub: r.spreader_pub,
+      created_at: r.created_at,
+      city: resolved?.city?.label ?? null,
+      country: null,
+      region: resolved?.region.label ?? null,
+    }
+  })
   return { ...base, ...aggregateStats(rows, nowSec) }
 }
 
 /** Parte pura de 16e (testável): semanas e lugares com k-anonimato. */
 export function aggregateStats(
-  rows: { spreader_pub: string; created_at: number; city: string | null; country: string | null }[],
+  rows: {
+    spreader_pub: string
+    created_at: number
+    city: string | null
+    country: string | null
+    /** Estado/país já com nome exibível (ex.: "Bahia"); tem prioridade sobre `country`. */
+    region?: string | null
+  }[],
   nowSec: number,
 ): { weekly: number[]; places: { name: string; people: number }[] } {
   const weeks: Set<string>[] = Array.from({ length: WEEKS }, () => new Set<string>())
-  const byCity = new Map<string, { country: string | null; people: Set<string> }>()
+  const byCity = new Map<string, { country: string | null; region: string | null; people: Set<string> }>()
+  const places = new Map<string, Set<string>>()
+  const addTo = (name: string, who: Iterable<string>) => {
+    const set = places.get(name) ?? new Set<string>()
+    for (const p of who) set.add(p)
+    places.set(name, set)
+  }
   for (const r of rows) {
     const t = r.created_at > 1e12 ? Math.floor(r.created_at / 1000) : r.created_at
     const ago = Math.floor((nowSec - t) / (7 * 86400))
     if (ago >= 0 && ago < WEEKS) weeks[WEEKS - 1 - ago]!.add(r.spreader_pub)
     if (r.city) {
-      const e = byCity.get(r.city) ?? { country: r.country, people: new Set<string>() }
+      const e = byCity.get(r.city) ?? { country: r.country, region: r.region ?? null, people: new Set<string>() }
       e.people.add(r.spreader_pub)
       byCity.set(r.city, e)
+    } else if (r.region) {
+      // Ponto grosso (sem cidade): já é o estado/país.
+      addTo(r.region, [r.spreader_pub])
     }
   }
-  const places = new Map<string, Set<string>>()
   for (const [city, e] of byCity) {
-    const name = e.people.size >= MIN_PEOPLE_PER_CITY ? city : e.country ? `${e.country} (país)` : null
+    const name = e.people.size >= MIN_PEOPLE_PER_CITY ? city : e.region ?? (e.country ? `${e.country} (país)` : null)
     if (!name) continue
-    const set = places.get(name) ?? new Set<string>()
-    for (const p of e.people) set.add(p)
-    places.set(name, set)
+    addTo(name, e.people)
   }
   return {
     weekly: weeks.map((s) => s.size),

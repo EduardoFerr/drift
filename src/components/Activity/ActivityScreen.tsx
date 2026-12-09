@@ -14,8 +14,8 @@ import { useBootStore } from '../../lib/bootstrap'
 import { pushLayer } from '../../lib/layer-stack'
 import { useModLocalStore } from '../../lib/moderation-local'
 import { activityDetail, activityText, deriveActivity, shortAgo, type ActivityFeed, type ActivityItem } from '../../lib/activity'
-import { firstName, formatDuration, plural } from '../../lib/post-path'
-import { fallbackName, loadActivityEvents, loadNames } from '../Map/loaders'
+import { firstName, formatDuration, plural, reachFromPath, type PostPath } from '../../lib/post-path'
+import { fallbackName, loadActivityEvents, loadFollowLinks, loadNames } from '../Map/loaders'
 import { FOCUS_RING, ScreenShell } from '../Map/ScreenShell'
 import { PostPathScreen } from '../Path/PostPathScreen'
 
@@ -51,7 +51,9 @@ export function ActivityScreen({ onClose, variant = 'layer', onCompose, onOpenPo
     setState({ status: 'loading' })
     void (async () => {
       const events = await loadActivityEvents(me).catch(() => [])
-      const feed = deriveActivity(me, events, { hidden: new Set([...blocked, ...muted]) })
+      const spreaders = events.filter((e) => e.kind === 9079).map((e) => e.pubkey)
+      const follows = await loadFollowLinks([me, ...spreaders]).catch(() => [])
+      const feed = deriveActivity(me, events, { hidden: new Set([...blocked, ...muted]), follows })
       const names = await loadNames(feed.items.map((i) => i.actor)).catch(() => new Map<string, string>())
       if (!cancelled) setState({ status: 'ready', feed, names, now })
     })()
@@ -74,12 +76,7 @@ export function ActivityScreen({ onClose, variant = 'layer', onCompose, onOpenPo
               <DriftSymbol size={56} />
               <div className="min-w-0 flex-1">
                 <p className="tracking-head font-display text-[19px] font-semibold leading-tight">Seu post pegou.</p>
-                <p className="mt-1 text-[13px] opacity-75">
-                  <b className="font-mono font-semibold opacity-100">{state.feed.hero.path.spreaderCount}</b>{' '}
-                  {plural(state.feed.hero.path.spreaderCount, 'pessoa espalhou', 'pessoas espalharam')}
-                  {state.feed.hero.path.placeCount > 0 && `, em ${state.feed.hero.path.placeCount} ${plural(state.feed.hero.path.placeCount, 'cidade', 'cidades')}`}
-                  , em {formatDuration(state.feed.hero.path.durationSec)}
-                </p>
+                <HeroLine path={state.feed.hero.path} />
                 <button
                   type="button"
                   onClick={() => openPath(state.feed.hero!.postId)}
@@ -109,6 +106,19 @@ export function ActivityScreen({ onClose, variant = 'layer', onCompose, onOpenPo
         </>
       )}
     </ScreenShell>
+  )
+}
+
+/** "14 pessoas espalharam, em 7 cidades, em 9 horas" — mesma regra do card (reachFromPath). */
+function HeroLine({ path }: { path: PostPath }) {
+  const { people, cities } = reachFromPath(path)
+  return (
+    <p className="mt-1 text-[13px] opacity-75">
+      <b className="font-mono font-semibold opacity-100">{people}</b>{' '}
+      {plural(people, 'pessoa espalhou', 'pessoas espalharam')}
+      {cities > 0 && `, em ${cities} ${plural(cities, 'cidade', 'cidades')}`}
+      , em {formatDuration(path.durationSec)}
+    </p>
   )
 }
 

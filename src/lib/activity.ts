@@ -16,7 +16,7 @@
 
 import type { GeoPoint } from '../types/drift'
 import type { Place } from './map-places'
-import { derivePostPath, firstName, fromPersonText, type PostPath } from './post-path'
+import { derivePostPath, firstName, fromPersonText, type FollowLink, type PostPath } from './post-path'
 
 export const KIND_POST = 9078
 export const KIND_DRIFT = 9079
@@ -60,7 +60,11 @@ const MAX_ITEMS = 60
 export function deriveActivity(
   me: string | null,
   events: readonly ActivityEvent[],
-  opts: { hidden?: ReadonlySet<string> } = {},
+  opts: {
+    hidden?: ReadonlySet<string>
+    /** Laços "quem segue quem" (loadFollowLinks): base do "a partir de". */
+    follows?: ReadonlyArray<FollowLink>
+  } = {},
 ): ActivityFeed {
   if (!me) return { hero: null, items: [] }
   const hidden = opts.hidden ?? new Set<string>()
@@ -100,6 +104,7 @@ export function deriveActivity(
       post: { id: postId, authorPub: me, createdAt: post.created_at, location: post.location ?? null },
       spreads: spreads.map((s) => ({ pub: s.pubkey, createdAt: s.created_at, location: s.location ?? null })),
       comments: comments.map((c) => ({ pub: c.pubkey, createdAt: c.created_at })),
+      follows: opts.follows,
     })
     const byPub = new Map(path.people.filter((p) => p.role === 'spread').map((p) => [p.pub, p]))
     for (const s of spreads) {
