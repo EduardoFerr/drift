@@ -478,7 +478,9 @@ function WideLayout({
         className="pointer-events-none absolute inset-0"
         style={{ background: 'rgba(0,0,0,.55)' }}
       />
-      <div className="relative z-[1] flex h-full w-full flex-col">
+      {/* Recuo = o quanto a faixa de status cobre o topo do card (0 sem
+          faixa, e fora do feed). Ver Feed/FeedCardFrame.tsx. */}
+      <div className="relative z-[1] flex h-full w-full flex-col" style={{ paddingTop: 'var(--status-band-inset, 0px)' }}>
         <div
           data-testid="wide-photo"
           className="relative w-full shrink-0 overflow-hidden"

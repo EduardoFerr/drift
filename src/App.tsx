@@ -1,6 +1,6 @@
 ﻿import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { OPEN_PROFILE_EVENT } from './lib/open-profile'
-import { FEED_CARD_FRAME_CLASS } from './components/Post/feed-card-frame'
+import { FeedCardFrame } from './components/Feed/FeedCardFrame'
 import { AnimatePresence, m, useReducedMotion } from 'framer-motion'
 import { OPTIMISTIC_TIMEOUT_MS, FEED_SNAPSHOT_STALE_MS } from './config/constants'
 import {
@@ -1317,7 +1317,8 @@ function App() {
                 `queue` (PostViewer.tsx:778-790). Shadow visual era
                 redundante. Pra restaurar pattern Tinder-like correto:
                 seguir DRIFT_CARD_SHADOW_BACK_CLASS em UI/DriftCard.tsx. */}
-            <div className={FEED_CARD_FRAME_CLASS}>
+            {/* No modo slim o header (e a faixa) saem da tela: sem recuo. */}
+            <FeedCardFrame bandVisible={!slimMode}>
               <AnimatePresence mode="wait" custom={exitDir}>
                 <PostViewer
                   key={currentPost.id}
@@ -1347,7 +1348,7 @@ function App() {
                   }}
                 />
               </AnimatePresence>
-            </div>
+            </FeedCardFrame>
           </>
         ) : null}
       </main>

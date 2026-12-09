@@ -6,8 +6,12 @@
  *
  * Prova, em 320, 390 e 430 px de largura:
  *  - retrato cobre 100% do card (caixa da foto = caixa do card, cover);
- *  - larga encosta no topo (img.top === card.top) e o título fica abaixo
- *    da foto (h2.top >= img.bottom).
+ *  - larga encosta no topo (img.top === card.top, ou logo abaixo da faixa
+ *    de status quando ela aparece) e o título fica abaixo da foto
+ *    (h2.top >= img.bottom);
+ *  - com a faixa de status visível, a borda magenta do topo da foto larga
+ *    não fica coberta (elementFromPoint), o card não se mexe e o retrato
+ *    continua cobrindo o card inteiro.
  * Contraprova:
  *  - a foto nunca é esticada (object-fit cover/contain; na larga, a caixa
  *    tem a proporção do arquivo com tolerância de 1%, ou contain quando a
@@ -58,6 +62,8 @@ interface Measure {
   fit: string
   naturalW: number
   naturalH: number
+  /** recuo do bloco largo por causa da faixa de status (0 sem faixa) */
+  inset: number
 }
 
 /** Mede o card que está sozinho na tela (espera a troca de card assentar). */
@@ -82,6 +88,7 @@ async function measure(page: Page): Promise<Measure | null> {
         fit: getComputedStyle(img).objectFit,
         naturalW: img.naturalWidth,
         naturalH: img.naturalHeight,
+        inset: parseFloat(getComputedStyle(card.querySelector('[data-testid="wide-photo"]')?.parentElement ?? card).paddingTop) || 0,
       }
     })
     if (m !== 'busy') return m
@@ -145,8 +152,9 @@ for (const vp of VIEWPORTS) {
         expect(Math.abs(m.img.height - m.card.height), f.label).toBeLessThanOrEqual(1)
       } else {
         expect(m.fit, f.label).toBe('contain')
-        // prova: encosta no topo; título abaixo da foto
-        expect(Math.abs(m.img.top - m.card.top), f.label).toBeLessThanOrEqual(1)
+        // prova: encosta no topo (abaixo da faixa de status, se houver);
+        // título abaixo da foto
+        expect(Math.abs(m.img.top - (m.card.top + m.inset)), f.label).toBeLessThanOrEqual(1)
         expect(m.title, f.label).not.toBeNull()
         expect(m.title!.top, f.label).toBeGreaterThanOrEqual(m.img.bottom - 1)
         // contraprova: proporção do arquivo (1%) salvo quando a altura
@@ -164,5 +172,84 @@ for (const vp of VIEWPORTS) {
         expect(Math.abs(c.w / c.h - natural) / natural, f.label).toBeLessThanOrEqual(0.01)
       }
     }
+  })
+}
+
+/** Força a faixa "Funcionando com limites neste aparelho" (modo degradado). */
+async function forceStatusBand(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const b = await import('/src/lib/bootstrap.ts')
+    b.useBootStore.setState({ degradedReasons: [{ code: 'PROBE_FAILED', message: 'e2e' }] })
+  })
+  await expect(page.getByTestId('status-band')).toBeVisible()
+}
+
+/** 'ok' quando a borda magenta do topo da foto larga está à vista: em três
+ *  pontos do topo da imagem desenhada, elementFromPoint cai na foto (não na
+ *  faixa), e a faixa termina acima da foto. */
+function wideTopUncovered(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const band = document.querySelector('[data-testid="status-band"]')!.getBoundingClientRect()
+    const wide = document.querySelector<HTMLElement>('main [data-testid="wide-photo"]')
+    const img = wide?.querySelector('img')
+    if (!wide || !img || !img.complete) return 'sem foto'
+    const r = img.getBoundingClientRect()
+    const s = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight)
+    const w = img.naturalWidth * s
+    const left = r.left + (r.width - w) / 2
+    // a borda magenta é desenhada a 2–6 px do topo do arquivo
+    const y = r.top + 4 * s
+    const misses: string[] = []
+    for (const fx of [0.1, 0.5, 0.75]) {
+      const hit = document.elementFromPoint(left + w * fx, y)
+      if (!hit || !wide.contains(hit)) {
+        misses.push(`${fx}: ${hit?.getAttribute('data-testid') ?? hit?.tagName ?? 'nada'}`)
+      }
+    }
+    if (band.bottom > r.top) misses.push(`faixa até ${band.bottom} > foto em ${r.top}`)
+    return misses.length ? misses.join('; ') : 'ok'
+  })
+}
+
+const frameRect = (page: Page) =>
+  page.evaluate(() => {
+    const f = document.querySelector('main [data-shape]')?.closest('main > div')
+      ?? document.querySelector('main [data-testid="post-card-body"]')
+    return JSON.parse(JSON.stringify(f!.getBoundingClientRect())) as DOMRect
+  })
+
+for (const vp of [VIEWPORTS[0]!, VIEWPORTS[1]!]) {
+  test(`D1 · faixa de status não cobre o topo da foto larga em ${vp.width} px`, async ({ page }) => {
+    test.setTimeout(180_000)
+    await page.setViewportSize(vp)
+    await bootPhotos(page)
+    expect(await measure(page), 'card com foto na tela').not.toBeNull()
+    const before = await frameRect(page)
+    await forceStatusBand(page)
+
+    // a faixa continua flutuando: o card não se mexe nem encolhe
+    const after = await frameRect(page)
+    expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1)
+
+    const seen = new Set<string>()
+    for (let i = 0; i < FIXTURES.length + 3 && seen.size < FIXTURES.length; i++) {
+      const m = await measure(page)
+      expect(m, 'card com foto na tela').not.toBeNull()
+      const f = FIXTURES.find((x) => x.label === m!.label)
+      if (f && !seen.has(f.label)) {
+        seen.add(f.label)
+        if (f.shape === 'portrait') {
+          // retrato segue cobrindo o card inteiro (a faixa não o recorta)
+          expect(m!.fit, f.label).toBe('cover')
+          expect(Math.abs(m!.img.top - m!.card.top), f.label).toBeLessThanOrEqual(1)
+          expect(Math.abs(m!.img.height - m!.card.height), f.label).toBeLessThanOrEqual(1)
+        } else {
+          await expect.poll(() => wideTopUncovered(page), { timeout: 5_000, message: f.label }).toBe('ok')
+        }
+      }
+      await nextCard(page, m!.label)
+    }
+    expect([...seen].sort()).toEqual(FIXTURES.map((f) => f.label).sort())
   })
 }
