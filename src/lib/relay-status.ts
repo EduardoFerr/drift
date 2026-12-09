@@ -53,10 +53,21 @@ export interface RelayStatusSummary {
   text: string
 }
 
-/** Um relay está ok se o teste respondeu; sem teste, vale o último contato. */
-export function relayOk(r: Pick<RelayRecord, 'lastOkAt' | 'lastErr'>, probe: RelayProbe | undefined): boolean | null {
+/**
+ * Um relay está ok se o teste respondeu; sem teste, vale o último contato.
+ * Erro mais recente que o último contato bom não conta como ok: um
+ * contato bom apaga `lastErr` (`recordRelayOk`), então `lastErr` presente
+ * já é a falha mais nova. Com `lastErrAt` (ms), compara as datas.
+ */
+export function relayOk(
+  r: Pick<RelayRecord, 'lastOkAt' | 'lastErr'> & { lastErrAt?: number | null },
+  probe: RelayProbe | undefined,
+): boolean | null {
   if (probe && probe !== 'checking') return probe.reachable
-  if (r.lastErr && !r.lastOkAt) return false
+  if (r.lastErr) {
+    const errAfterOk = r.lastOkAt === null || r.lastErrAt == null || r.lastErrAt >= r.lastOkAt
+    if (errAfterOk) return false
+  }
   if (r.lastOkAt) return true
   return null
 }
@@ -84,7 +95,9 @@ export function computeRelayStatus(
 
 /**
  * Pura: o que dizer sobre os relays. "Tudo certo" só quando todos
- * respondem; um sem resposta já vira "2 de 3 respondendo".
+ * respondem; um sem resposta já vira "2 de 3 respondendo". Com falhas e
+ * alguns ainda verificando, as falhas aparecem ("0 de 3 respondendo ·
+ * verificando 1"); "Verificando" sozinho só quando ninguém falhou ainda.
  */
 export function relayStatusSummary(
   s: Pick<RelayStatus, 'total' | 'responding' | 'checking'>,
@@ -107,13 +120,22 @@ export function relayStatusSummary(
       text: 'Seus posts ficam na fila e saem quando um relay voltar.',
     }
   }
-  if (failed === 0 || responding === 0) {
+  if (failed === 0) {
     return { tone: 'checking', title: 'Verificando os relays…', text: 'Isso leva poucos segundos.' }
+  }
+  const falhas = failed === 1 ? 'Um relay não respondeu' : `${failed} relays não responderam`
+  const verificando = checking > 0 ? ` · verificando ${checking}` : ''
+  if (responding === 0) {
+    return {
+      tone: 'down',
+      title: `0 de ${total} respondendo${verificando}`,
+      text: `${falhas}. Seus posts ficam na fila e saem quando um relay voltar.`,
+    }
   }
   return {
     tone: 'partial',
-    title: `${responding} de ${total} respondendo`,
-    text: `${failed === 1 ? 'Um relay não respondeu' : `${failed} relays não responderam`}. ${saem}`,
+    title: `${responding} de ${total} respondendo${verificando}`,
+    text: `${falhas}. ${saem}`,
   }
 }
 
