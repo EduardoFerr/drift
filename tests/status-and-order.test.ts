@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { statusBandState } from '../src/lib/status-band'
 import { orderTerms } from '../src/components/Post/OrderSheet'
-import { buildFanItems } from '../src/lib/actions-fan'
+import { buildPostMenu } from '../src/lib/post-menu'
 
 const ok = { online: true, syncActive: true, queued: 0, degraded: 0 }
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
@@ -50,12 +50,13 @@ describe('DERIVA → "Como este post foi ordenado" — prova', () => {
     expect(t.divisor).toBeCloseTo(Math.pow(5, 1.5))
   })
   it('o menu do post tem o item "como foi ordenado"', () => {
-    const noop = () => {}
-    const items = buildFanItems({
-      isMine: false, pinned: false, isFollowing: false, currentHasImage: false,
-      handlers: { onPinToggle: noop, onFollowToggle: noop, onMute: noop, onSharePost: noop, onShareImage: noop, onOpenModeration: noop, onOpenOrder: noop },
-    })
-    expect(items.map((i) => i.key)).toContain('ordem')
+    for (const isMine of [false, true]) {
+      const { rows } = buildPostMenu({
+        isMine, pinned: false, isFollowing: false, authorFirst: 'Ana', viaFirst: null,
+        reachLine: '3 espalharam', currentHasImage: false,
+      })
+      expect(rows.map((r) => r.key)).toContain('order')
+    }
   })
 })
 

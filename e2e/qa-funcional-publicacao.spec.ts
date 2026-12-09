@@ -29,8 +29,8 @@ test('publicar com 0 relays alcançáveis avisa e põe o post na fila (não some
   try {
     await page.goto('/')
     await page
-      .getByRole('dialog', { name: 'onboarding do drift' })
-      .getByRole('button', { name: 'pular' })
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Pular', exact: true })
       .click({ timeout: 30_000 })
     await page.getByRole('button', { name: 'Novo drift' }).click()
     const text = `qa-sem-relay-${Date.now()}`
@@ -55,8 +55,8 @@ test('publicar com 0 relays alcançáveis avisa e põe o post na fila (não some
     // A fila sobrevive ao reload (SQLite) e o indicador volta no boot.
     await page.reload()
     await page
-      .getByRole('dialog', { name: 'onboarding do drift' })
-      .getByRole('button', { name: 'pular' })
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Pular', exact: true })
       .click({ timeout: 5_000 })
       .catch(() => {})
     await expect(page.getByRole('button', { name: /1 post pendente de reenvio/ })).toBeVisible({ timeout: 30_000 })

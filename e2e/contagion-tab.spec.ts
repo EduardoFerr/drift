@@ -127,7 +127,7 @@ async function sql<R>(page: Page, query: string, params: unknown[] = []): Promis
 
 /** `setupUser` já fecha o onboarding; aqui só garante que nada cobre as abas. */
 async function dismissOnboarding(page: Page): Promise<void> {
-  await expect(page.getByRole('dialog', { name: 'onboarding do drift' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Pular', exact: true })).toHaveCount(0)
 }
 
 /** "Quem trouxe" do post na última leitura da aba (o que a pílula mostra). */
@@ -177,31 +177,30 @@ async function advance(page: Page, times: number): Promise<void> {
     // trocou antes de seguir, senão aperta de novo (sem pular card)
     for (let attempt = 0; attempt < 3; attempt++) {
       await page.locator('body').click({ position: { x: 5, y: 5 } })
-      await page.keyboard.press('k')
+      await page.keyboard.press('ArrowUp') // v3.1: setas (atalhos de letra saíram na leva 1)
       const changed = await expect.poll(() => currentCardId(page), { timeout: 2_000 }).not.toBe(before).then(() => true, () => false)
       if (changed) break
     }
   }
 }
 
-/** Denuncia o card atual pelo caminho do usuário: ⋮ → moderar → denunciar → spam → confirmar. */
 /**
- * Denuncia o card atual pelo caminho do usuário: ⋮ → moderar → denunciar →
- * spam → confirmar. Devolve o aviso que o passo de confirmação mostrou
+ * Denuncia o card atual pelo caminho do usuário (v3.1): ⋯ → Denunciar
+ * (menu 02a) → Spam ou golpe → Continuar → Enviar denúncia (13a–13c). Devolve o aviso que o passo de confirmação mostrou
  * ANTES do envio (manifesto §24: nenhum sinal escondido).
  */
 async function reportCurrentCard(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'menu do post' }).first().click()
-  await page.getByRole('button', { name: 'moderar' }).click()
-  await page.getByRole('dialog', { name: 'moderação' }).getByRole('button', { name: /^denunciar/ }).click()
-  const modal = page.getByRole('dialog', { name: 'denunciar post' })
-  await modal.getByRole('button', { name: /^spam/ }).click()
-  await modal.getByRole('button', { name: 'continuar →' }).click()
-  const note = modal.getByTestId('report-contagion-note')
+  await page.locator('[data-menu-row="report"]').click()
+  await page.getByRole('radio', { name: 'Spam ou golpe' }).click()
+  await page.getByTestId('report-continue').click()
+  const note = page.getByTestId('report-contagion-note')
   await expect(note).toBeVisible()
   const text = (await note.textContent()) ?? ''
-  await modal.getByRole('button', { name: 'denunciar', exact: true }).click()
-  await expect(modal).toHaveCount(0, { timeout: 10_000 })
+  await page.getByTestId('report-send').click()
+  // 13c "Denúncia enviada": só fecha pelo botão de voltar ao feed
+  await page.getByTestId('report-done').click()
+  await expect(page.getByTestId('report-done')).toHaveCount(0, { timeout: 10_000 })
   return text
 }
 

@@ -11,7 +11,7 @@
 //      embedded/overlay-default) com copy + legenda + disclaimer §28
 //   3. Long-press wired em PostViewer botão 🗺 (mini-map)
 //   4. Long-press wired em NavBar action (App.tsx MAPA)
-//   5. Long-press wired em SpreadMap ModeBtn (post/global/network)
+//   5. (v3.1 leva 2) SpreadMap removido; explicador no segurar do Mapa
 //   6. Disclaimer §28 presente em todos os contextos (privacy)
 
 import { describe, it, expect } from 'vitest'
@@ -25,7 +25,6 @@ const HOOK = readFileSync('src/hooks/useLongPress.ts', 'utf8')
 const EXPLAINER = readFileSync('src/components/Feed/MapExplainerCard.tsx', 'utf8')
 const POST_VIEWER = readFileSync('src/components/Post/PostViewer.tsx', 'utf8')
 const APP = readFileSync('src/App.tsx', 'utf8')
-const SPREAD_MAP = readFileSync('src/components/Feed/SpreadMap.tsx', 'utf8')
 const NAV_BAR = readFileSync('src/components/UI/NavBar.tsx', 'utf8')
 
 describe('useLongPress — hook API', () => {
@@ -184,13 +183,10 @@ describe('MapExplainerCard — export + copy + legenda', () => {
 describe('Long-press wiring — botões de ação dos mapas', () => {
   // v3.1: o botão de mapa saiu do card; o Mapa vive na barra de baixo
   // (com o long-press do explicador) e no menu do post.
-  it('PostViewer mantém o MapExplainerCard e não tem mais botão de mapa no card', () => {
-    expect(POST_VIEWER).toMatch(/MapExplainerCard/)
-    expect(POST_VIEWER).not.toMatch(/\{\.\.\.mapLongPress\.handlers\}/)
-  })
-
-  it('PostViewer renderiza MapExplainerCard com context="embedded"', () => {
-    expect(POST_VIEWER).toMatch(/<MapExplainerCard[\s\S]{0,200}context="embedded"/)
+  // v3.1 leva 2: o mini-mapa (MapLibre) saiu do card e, com ele, o
+  // explicador embutido. O explicador fica no segurar do Mapa da barra.
+  it('PostViewer não tem mais mini-mapa nem explicador embutido', () => {
+    expect(POST_VIEWER).not.toMatch(/SpreadMap|MapExplainerCard|mapLongPress/)
   })
 
   it('NavBar action suporta onLongPress opcional', () => {
@@ -201,15 +197,5 @@ describe('Long-press wiring — botões de ação dos mapas', () => {
   it('App.tsx MAPA NavBar tem onLongPress abrindo MapExplainerCard', () => {
     // matcher tolerant: aceita qualquer formatting da prop
     expect(APP).toMatch(/onLongPress[\s:]+\(\)\s*=>[\s\S]{0,200}MapExplainerCard/)
-  })
-
-  it('SpreadMap ModeBtn aceita onLongPress prop', () => {
-    expect(SPREAD_MAP).toMatch(/onLongPress\?:\s*\(\)\s*=>\s*void/)
-  })
-
-  it('SpreadMap ModeToggle wira long-press em post/global/network', () => {
-    expect(SPREAD_MAP).toMatch(/onLongPress=\{\(\)\s*=>\s*setExplainer\('post'\)\}/)
-    expect(SPREAD_MAP).toMatch(/onLongPress=\{\(\)\s*=>\s*setExplainer\('global'\)\}/)
-    expect(SPREAD_MAP).toMatch(/onLongPress=\{\(\)\s*=>\s*setExplainer\('network'\)\}/)
   })
 })

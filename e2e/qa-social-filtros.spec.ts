@@ -40,7 +40,7 @@ async function afterGesture(page: Page, text: string, table: 'muted' | 'blocked'
   )
   const seen = async () => {
     const main = await visibleCardText(page)
-    return { texto: main.includes(text), overlay: /toque pra revelar/i.test(main) }
+    return { texto: main.includes(text), overlay: /Você escolhe se quer ver|Você bloqueou esta pessoa/i.test(main) }
   }
   const imediato = await seen()
   await page.getByRole('tab', { name: 'seguindo' }).click()
@@ -84,9 +84,9 @@ test.describe('RS filtros locais', () => {
       await goTop(page)
       await expect(page.getByText(text, { exact: true })).toBeVisible()
 
-      // gesto do usuário: ⋮ → silenciar
+      // gesto do usuário: ⋯ → Silenciar (menu 02a)
       await page.getByRole('button', { name: 'menu do post' }).first().click()
-      await page.getByRole('button', { name: 'silenciar' }).click()
+      await page.locator('[data-menu-row="mute"]').click()
       await page.waitForTimeout(800)
       await page.screenshot({ path: test.info().outputPath('rs05-depois-silenciar.png') })
 
@@ -129,12 +129,11 @@ test.describe('RS filtros locais', () => {
       await goTop(page)
       await expect(page.getByText(text, { exact: true })).toBeVisible()
       await page.getByRole('button', { name: 'menu do post' }).first().click()
-      await page.getByRole('button', { name: 'moderar' }).click()
-      await page.getByRole('dialog', { name: 'moderação' }).getByRole('button', { name: /^bloquear/ }).click()
+      await page.locator('[data-menu-row="block"]').click()
       // confirmação explica o efeito antes
-      const confirm = page.getByRole('dialog').filter({ hasText: 'bloquear autor' })
-      await expect(confirm).toContainText('Não muda o score')
-      await confirm.getByRole('button', { name: 'bloquear' }).click()
+      const confirm = page.getByRole('dialog').filter({ hasText: /^Bloquear .+\?/ })
+      await expect(confirm).toContainText('a ordem não muda para ninguém')
+      await confirm.getByRole('button', { name: 'Bloquear' }).click()
       await page.waitForTimeout(800)
       await page.screenshot({ path: test.info().outputPath('rs06-depois-bloquear.png') })
 
@@ -146,8 +145,8 @@ test.describe('RS filtros locais', () => {
       expect(st.aposTrocarAba.texto && !st.aposTrocarAba.overlay).toBe(false)
       expect.soft(ids.includes(post.id), 'post bloqueado continua ocupando card no feed (só borrado)').toBe(false)
 
-      // "toque pra revelar" num post de BLOQUEADO mostra o conteúdo?
-      const reveal = page.getByRole('button', { name: 'toque pra revelar' })
+      // "Mostrar" (aviso 01d) num post de BLOQUEADO mostra o conteúdo?
+      const reveal = page.getByRole('button', { name: 'Mostrar', exact: true })
       if (await reveal.isVisible().catch(() => false)) {
         const overlayLabel = await page.locator('text=/⚠/').first().innerText().catch(() => '')
         await reveal.click()
@@ -181,7 +180,7 @@ test.describe('RS filtros locais', () => {
       const tNsfw = `qa-social nsfw ${Date.now()}`
       await pushToTop(page, author, tNsfw, vets, 'nsfw')
       await goTop(page)
-      const overlay = page.getByRole('button', { name: 'toque pra revelar' })
+      const overlay = page.getByRole('button', { name: 'Mostrar', exact: true })
       await expect(overlay).toBeVisible()
       await expect(page.getByText(/⚠ nsfw/i).first()).toBeVisible()
       await page.screenshot({ path: test.info().outputPath('rs07-nsfw.png') })
@@ -191,7 +190,7 @@ test.describe('RS filtros locais', () => {
       // CONTRAPROVA: leitora liga "mostrar NSFW" → sem blur
       await page.evaluate(async () => (await import('/src/lib/prefs.ts')).setPref('show_nsfw_default', true))
       await goTop(page)
-      await expect(page.getByRole('button', { name: 'toque pra revelar' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Mostrar', exact: true })).toHaveCount(0)
       await page.evaluate(async () => (await import('/src/lib/prefs.ts')).setPref('show_nsfw_default', false))
 
       // CW livre ("política") — manifesto §27 aceita string livre
@@ -212,8 +211,8 @@ test.describe('RS filtros locais', () => {
       await goTop(page)
       const ids = await storeIds(page)
       const main = await visibleCardText(page)
-      note('spoiler-hide', { noStore: ids.includes(sp.id), textoNaTela: main.includes(tSp), overlay: /toque pra revelar/i.test(main) })
-      expect(main.includes(tSp) && !/toque pra revelar/i.test(main)).toBe(false)
+      note('spoiler-hide', { noStore: ids.includes(sp.id), textoNaTela: main.includes(tSp), overlay: /Você escolhe se quer ver|Você bloqueou esta pessoa/i.test(main) })
+      expect(main.includes(tSp) && !/Você escolhe se quer ver|Você bloqueou esta pessoa/i.test(main)).toBe(false)
       expect.soft(ids.includes(sp.id), '"esconder spoilers" só borra, o card continua no feed').toBe(false)
     } finally {
       await alice.context.close()

@@ -19,10 +19,10 @@ const SUA_LENTE = readFileSync(
   'src/components/Settings/SuaLenteCard.tsx',
   'utf8',
 )
-// ActionsFan extraído de PostViewer.tsx em Sprint N+2 P1.5 — assertions
-// que validavam o menu de ações leem do novo arquivo dedicado.
-const POST_VIEWER = readFileSync(
-  'src/components/Post/ActionsFan.tsx',
+// v3.1 leva 2: o leque de ícones (ActionsFan) virou a folha 02a, que
+// sempre escreve o nome de cada ação — o ajuste "texto dos ícones" saiu.
+const POST_MENU = readFileSync(
+  'src/components/Post/PostMenuSheet.tsx',
   'utf8',
 )
 const APP = readFileSync('src/App.tsx', 'utf8')
@@ -60,23 +60,14 @@ describe('SuaLenteCard — consome 3 flags do Menu Detalhado', () => {
   })
 })
 
-describe('PostViewer ActionsFan — consome menu_detail_show_action_labels', () => {
-  it('flag controla render dos spans de label nos items', () => {
-    expect(POST_VIEWER).toMatch(/menu_detail_show_action_labels/)
-    // Variável showLabels usada em conditional render
-    expect(POST_VIEWER).toMatch(/const showLabels[\s\S]*?usePrefsStore/)
-    // 2 conditional renders (neutralItems + destructiveItems)
-    const stripped = POST_VIEWER.replace(/\/\*[\s\S]*?\*\//g, '').replace(
-      /^\s*\/\/.*$/gm,
-      '',
-    )
-    const showLabelsRenders = stripped.match(/\{showLabels &&/g) ?? []
-    expect(showLabelsRenders.length).toBeGreaterThanOrEqual(2)
+describe('Menu do post (02a) — nome de cada ação sempre escrito', () => {
+  it('prova: blocos e linhas renderizam o rótulo como texto', () => {
+    expect(POST_MENU).toMatch(/\{t\.label\}/)
+    expect(POST_MENU).toMatch(/\{r\.label\}/)
   })
 
-  it('aria-label do button continua sempre presente (a11y intacta sem labels)', () => {
-    // Mesmo com labels off, screen reader precisa do aria-label
-    expect(POST_VIEWER).toMatch(/aria-label={item\.label}/)
+  it('contraprova: o menu não depende mais de menu_detail_show_action_labels', () => {
+    expect(POST_MENU).not.toMatch(/menu_detail_show_action_labels|showLabels/)
   })
 })
 
@@ -101,15 +92,21 @@ describe('HomeEmpty skeleton — feedLoaded gate (Barney+Robin Hyp #2)', () => {
   })
 })
 
-describe('MenuDetailCard — expõe 5 toggles (1 por flag)', () => {
+describe('MenuDetailCard — expõe 4 toggles (1 por flag)', () => {
   // Cada SettingExplainer wraps um Toggle pro pref correspondente
   const FLAGS = [
     'menu_detail_show_details',
     'menu_detail_show_manifesto',
     'menu_detail_show_how_it_works',
     'menu_detail_show_algorithm',
-    'menu_detail_show_action_labels',
   ] as const
+
+  it('contraprova: o toggle "texto dos ícones" saiu (o menu 02a sempre tem texto)', () => {
+    const cardMatch = CARDS.match(
+      /export\s+function\s+MenuDetailCard[\s\S]*?(?=\nexport\s+function|$)/,
+    )
+    expect(cardMatch![0]).not.toMatch(/menu_detail_show_action_labels/)
+  })
 
   it.each(FLAGS)('toggle %s presente em MenuDetailCard', (flag) => {
     const cardMatch = CARDS.match(

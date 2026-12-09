@@ -23,13 +23,17 @@
 import { lazy, useEffect, useRef, useState } from 'react'
 import { LazyBoundary } from '../UI/LazyBoundary'
 import { DriftSkeleton } from '../UI/DriftSkeleton'
-// FanIcon co-exportado de ActionsFan — usado aqui só pelo ModerationModal
-// (que ainda vive inline em PostViewer). Quando ModerationModal sair daqui
-// também, este import pode ir junto.
-import ActionsFan, { FanIcon } from './ActionsFan'
 import { OrderSheet } from './OrderSheet'
+import { PostMenuSheet } from './PostMenuSheet'
+import { WhyHereSheet } from './WhyHereSheet'
+import { ContentWarningGate } from './ContentWarningGate'
+import { openPostPath } from './ReachPill'
+import { buildPostMenu, firstName, reachMenuLine, DELETE_POST_CONSEQUENCE } from '../../lib/post-menu'
+import { loadPostReach } from '../../lib/post-reach'
+import { useUserMetadata } from '../../lib/profiles'
+import { pushLayer } from '../../lib/layer-stack'
 import { useLiquidRipple } from '../../hooks/useLiquidRipple'
-import { MapExplainerCard } from '../Feed/MapExplainerCard'
+import { useStatusBandShown } from '../Feed/StatusBand'
 // `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { MOTION } from '../../lib/motion'
@@ -58,20 +62,17 @@ const ThreadView = lazy(() =>
 )
 import { useCommentCountsStore } from '../../lib/comment-counts'
 
-// Round CWV-2 — lazy: ReportModal (raríssimo, gesture explícito) e
-// SpreadMap (1.1 MB MapLibre + Deck.gl ArcLayer, só ao abrir map toggle).
+// Round CWV-2 — lazy: ReportModal (raríssimo, gesto explícito).
 const ContagionViaSheet = lazy(() =>
   import('./ContagionViaSheet').then((m) => ({ default: m.ContagionViaSheet })),
 )
 const ReportModal = lazy(() =>
   import('./ReportModal').then((m) => ({ default: m.ReportModal })),
 )
-const SpreadMap = lazy(() =>
-  import('../Feed/SpreadMap').then((m) => ({ default: m.SpreadMap })),
+// "Ajustar lente" (02c) abre a 16a sem carregar Configurações junto.
+const SuaLenteCard = lazy(() =>
+  import('../Settings/SuaLenteCard').then((m) => ({ default: m.SuaLenteCard })),
 )
-import { SlideUpOverlay } from '../UI/SlideUpOverlay'
-import { ModalHeader } from '../UI/ModalHeader'
-import { LensInspector } from './LensInspector'
 import { Icon } from '../Brand/Brand'
 // V10.7 — `computeInitialFromExit` removido daqui (lógica inline em
 // EmbeddedWrapper.variants.initial). Função pura preservada em
@@ -104,12 +105,6 @@ export interface PostViewerProps {
   custom?: QueueExitDir
   /** Metadados de fila — opcional pra abrir um post avulso fora de fila. */
   queue?: QueueContext
-  /**
-   * Callback opcional pra abrir Settings na seção `location`. Repassado
-   * ao SpreadMap pra que o estado "GPS off" tenha um CTA acionável —
-   * sem isso, user via texto sem caminho de saída.
-   */
-  onOpenLocationSettings?: () => void
   /** Toque no botão Drift (agenda com Desfazer — App.tsx). */
   onSpread: () => void
   /** Toque no botão Sink (agenda com Desfazer — App.tsx). */
@@ -132,7 +127,6 @@ export function PostViewer({
   pendingAction,
   custom,
   queue,
-  onOpenLocationSettings,
   onSpread,
   onBury,
   myAction = null,
@@ -145,10 +139,7 @@ export function PostViewer({
   // lê a store de moderação local sem se inscrever nela).
   useModLocalStore((s) => s.blocked.has(post.authorPub) || s.muted.has(post.authorPub))
   const hint: RenderHint = applyContentFilters(post, prefs)
-  // V12 (2026-05-18): respeitar prefers-reduced-motion no map sanfona
-  // animation. WCAG 2.3.3 — animation maior que 5s ou parallax/clipPath
-  // complex precisa fallback. Hook retorna boolean | null (null = sem
-  // preference detectada → trata como false).
+  // Ondas do segurar: respeita prefers-reduced-motion (WCAG 2.3.3).
   const reducedMotion = useReducedMotion() ?? false
 
   // Flag local: leitor pode revelar mesmo se prefs mandam blur/hide.
@@ -160,17 +151,8 @@ export function PostViewer({
   }, [post.id, hint.blur, hint.hide])
 
   const [subpostIdx, setSubpostIdx] = useState(0)
-  // v3.1: o botão de mapa saiu do card (vai para "Ver no mapa" no menu, leva 2).
-  const [showMap] = useState(false)
-  // V_2026-05-22 (user pedido): long-press 3s no botão 🗺 abre MapExplainerCard
-  // (explica propósito + legenda + §28). Tap continua alternando o mini-map.
-  const [showMapExplainer, setShowMapExplainer] = useState(false)
-  // V-1 (Satoshi sweep 2026-05-28): mini-map close HintChip REMOVIDO.
-  // O chip 'mini-map-close' renderizava top-3 right-3 sobre os 3 action
-  // buttons (⋮/💬/🗺 em top-4) — colisão ilegível. O botão 🗺 já é toggle
-  // auto-explicativo (aria-pressed + aria-label "fechar mapa de spread");
-  // tap-abre/tap-fecha é padrão conhecido. Reincidência do bug #2 (hints
-  // viram ruído sobreposto) — removido em vez de reposicionado.
+  // v3.1 leva 2: o mini-mapa (MapLibre) saiu do card; "Ver caminho deste
+  // post" no menu abre o Caminho (PostPathScreen, desenhado no app).
   const [showReport, setShowReport] = useState(false)
   // Aba Contágio: quem a pílula "↪ chegou por" mostrava quando a denúncia
   // foi aberta — o modal cita e a denúncia pune exatamente estes.
@@ -178,19 +160,21 @@ export function PostViewer({
   // Aba Contágio: folha "chegou por" (gesto "não trazer mais por X")
   const [viaSheet, setViaSheet] = useState<readonly string[] | null>(null)
   // V_2026-05-17 (user pedido): long-press 5s mudou semantics.
-  //   - Antes: abria ModerationModal (block/mute/report)
+  //   - Antes: abria o modal de moderação (block/mute/report)
   //   - Agora: alterna modo padrão ⇄ modo slim (chrome hidden, card
   //     ocupa toda a tela)
   // V_2026-05-21 (user pedido): 5s → 3s + ripple animation CSS a partir
   // do toque, substituindo o progress bar linear + label.
-  // Moderação foi movida pro ActionsFan como item `moderar` (mesmo
-  // modal real, só trigger mudou pra menu explícito).
+  // Moderação (bloquear, silenciar, denunciar) está no menu do post.
   // Estado local: `pressing` + `pressOrigin` (ponto do toque pra
   // posicionar o ripple radial).
   const [pressing, setPressing] = useState(false)
   const [pressOrigin, setPressOrigin] = useState<{ x: number; y: number } | null>(null)
-  const [moderationOpen, setModerationOpen] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
+  // v3.1 · 02c "Por que está aqui"
+  const [whyOpen, setWhyOpen] = useState(false)
+  // v3.1 · 02a "Copiar link" vira "Link copiado" por 2 s
+  const [linkCopied, setLinkCopied] = useState(false)
   // V_2026-05-29 (user pedido): refração líquida real no toque. O
   // long-press já é o gesto mais significativo do card; reaproveitamos
   // o epicentro pra nascer a onda no dedo. Gate por setting
@@ -270,9 +254,7 @@ export function PostViewer({
   useEffect(() => () => cancelLongPress(), [])
   const [reporting, setReporting] = useState(false)
   const [pinned, setPinned] = useState<boolean | null>(null) // null = loading
-  // V11: menu de ações no embedded mode (substitui os 8 botões do
-  // header bulky pré-V8). Acionado pelo botão ⋮ no canto top-right
-  // do card. Lista pin/map/follow/mute/block/report.
+  // v3.1 · 02a/02d: menu do post (folha). Abre pelo "⋯" ou segurando 500 ms.
   const [showActionsMenu, setShowActionsMenu] = useState(false)
   // Track C.4.2 — ThreadView overlay (lazy mount, on-demand)
   const [showThread, setShowThread] = useState(false)
@@ -284,11 +266,33 @@ export function PostViewer({
     (s) => s.countByPost[post.id] ?? 0,
   )
   const isFollowing = useFollowsStore((s) => s.following.has(post.authorPub))
+  // A faixa de status flutua sobre o topo do card: o "⋯" desce enquanto ela aparece.
+  const bandShown = useStatusBandShown((s) => s.shown)
   const total = post.subposts.length
+  const authorMeta = useUserMetadata(post.authorPub)
+  const authorName =
+    authorMeta?.displayName?.trim() || authorMeta?.name?.trim() || post.authorAlias || `anon…${post.authorPub.slice(-6)}`
+  const authorFirst = firstName(authorName)
+  const viaPub = post.arrivedVia?.[0] ?? null
+  const viaMeta = useUserMetadata(viaPub ?? '')
+  const viaName = viaPub ? viaMeta?.displayName?.trim() || viaMeta?.name?.trim() || `anon…${viaPub.slice(-6)}` : null
+  const viaFirst = viaName ? firstName(viaName) : null
+  // Alcance para a linha "Ver caminho deste post" (só ao abrir o menu).
+  const [reach, setReach] = useState<{ people: number; cities: number } | null>(null)
+  useEffect(() => {
+    if (!showActionsMenu) return
+    let alive = true
+    loadPostReach(post.id)
+      .then((r) => alive && setReach({ people: r.people, cities: r.cities }))
+      .catch(() => alive && setReach(null))
+    return () => {
+      alive = false
+    }
+  }, [showActionsMenu, post.id])
 
   // [cleanup 2026-05-20] Removidas variáveis displaySpreads/displayBuries
   // /spreadActive/buryActive — eram usadas apenas pelo footer/header
-  // pré-V8 (branch !embedded) já deletado. ActionsFan/SubpostCarousel
+  // pré-V8 (branch !embedded) já deletado. O menu/SubpostCarousel
   // consomem post.spreads/buries direto. effectiveAction reduzido se
   // necessidade reaparecer.
 
@@ -355,8 +359,8 @@ export function PostViewer({
 
   async function handleBlock() {
     const ok = await dialog.confirm(
-      `Posts e interações deste autor somem do SEU feed (manifesto §24 — filtro local).\nNão muda o score nem afeta outros usuários.\nVocê pode desbloquear depois em config → conteúdo → listas.`,
-      { title: 'bloquear autor', dangerous: true, okLabel: 'bloquear' },
+      `Nada de ${authorFirst} aparece para você, nem os drifts. ${authorFirst} não é avisada e a ordem não muda para ninguém.\nDá para desbloquear em Configurações › Pessoas e listas.`,
+      { title: `Bloquear ${authorFirst}?`, dangerous: true, okLabel: 'Bloquear' },
     )
     if (!ok) return
     try {
@@ -388,22 +392,78 @@ export function PostViewer({
   // público que resolve nevent1 em qualquer cliente Nostr. Imagem via
   // Web Share API com files (mobile moderno), fallback URL share, e
   // último fallback clipboard.
+  // V9.20: URL no domínio do app com `?p=<nevent>` — quem clicar abre o
+  // drift direto (App.tsx consome o param); outros clientes Nostr também
+  // decodificam o nevent.
+  async function postUrl(): Promise<string> {
+    const { neventEncode } = await import('nostr-tools/nip19')
+    const { activeWriteRelays } = await import('../../lib/relays')
+    const nevent = neventEncode({
+      id: post.id,
+      author: post.authorPub,
+      kind: 9078,
+      relays: activeWriteRelays().slice(0, 3),
+    })
+    return `${window.location.origin}/?p=${nevent}`
+  }
+
+  async function handleCopyLink() {
+    try {
+      await navigator.clipboard.writeText(await postUrl())
+      setLinkCopied(true)
+      window.setTimeout(() => setLinkCopied(false), 2000)
+    } catch (err) {
+      console.warn('[copy-link] falhou:', err)
+      await dialog.alert('Não deu para copiar o link neste navegador.', { title: 'Copiar link' })
+    }
+  }
+
+  // v3.1 · 02d — apagar o próprio post. Confirma com a consequência;
+  // só sai deste aparelho depois que o pedido chega a um relay.
+  async function handleDelete() {
+    const ok = await dialog.confirm(DELETE_POST_CONSEQUENCE, {
+      title: 'Apagar este post?',
+      dangerous: true,
+      okLabel: 'Apagar',
+    })
+    if (!ok) return
+    try {
+      const { deleteOwnPost } = await import('../../lib/post-deletion')
+      await deleteOwnPost(post.id, post.authorPub)
+      onClose()
+    } catch (err) {
+      await dialog.alert(
+        `O pedido de remoção não chegou a nenhum relay, então o post continua. Tente de novo com conexão.\n(${
+          err instanceof Error ? err.message : String(err)
+        })`,
+        { title: 'Não deu para apagar' },
+      )
+    }
+  }
+
+  // v3.1 · 02a/02c — "Não trazer mais por X" (o mesmo gesto da folha
+  // "Chegou por"): local, desfaz em Configurações › Pessoas e listas.
+  async function handleNoBring() {
+    if (!viaPub) return
+    try {
+      const { setNoBring } = await import('../../lib/contagion-data')
+      await setNoBring(viaPub, true)
+      invalidateFeed()
+    } catch (err) {
+      await dialog.alert(
+        `Falha: ${err instanceof Error ? err.message : String(err)}`,
+        { title: 'erro' },
+      )
+    }
+  }
+
+  function openLens() {
+    pushLayer({ id: 'sua-lente', component: SuaLenteCard, props: {} })
+  }
+
   async function handleSharePost() {
     try {
-      const { neventEncode } = await import('nostr-tools/nip19')
-      const { activeWriteRelays } = await import('../../lib/relays')
-      const nevent = neventEncode({
-        id: post.id,
-        author: post.authorPub,
-        kind: 9078,
-        relays: activeWriteRelays().slice(0, 3),
-      })
-      // V9.20 (user pedido 2026-05-14): URL volta pro domínio do app
-      // com `?p=<nevent>` — quem clicar abre o Drift direto, fora do
-      // Drift cai na home (App.tsx consome o param no mount, busca o
-      // evento via relay e materializa). Mantém formato nevent pra
-      // outros clientes Nostr também conseguirem decodificar.
-      const url = `${window.location.origin}/?p=${nevent}`
+      const url = await postUrl()
       const firstText = post.subposts[0]?.text?.slice(0, 100) ?? ''
       if (navigator.share) {
         await navigator.share({ url, title: 'drift', text: firstText })
@@ -491,6 +551,80 @@ export function PostViewer({
   // (antes era exitVariant estático, congelado em snapshot antiga →
   // direção errada ao alternar swipes).
 
+  // v3.1 · 02a/02d — menu do post. Os itens vêm de lib/post-menu.ts.
+  function renderMenu() {
+    const close = () => setShowActionsMenu(false)
+    const { tiles, rows } = buildPostMenu({
+      isMine,
+      pinned,
+      isFollowing,
+      authorFirst,
+      viaFirst,
+      reachLine: reachMenuLine(reach?.people ?? post.spreads, reach?.cities ?? 0),
+      currentHasImage: !!post.subposts[subpostIdx]?.imageUrl,
+      linkCopied,
+    })
+    const words = authorName.split(/\s+/).filter(Boolean)
+    const initials = ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase() || 'A'
+    const first = post.subposts[0]
+    const snippet = (first?.text || '').replace(/\s+/g, ' ').trim()
+    return (
+      <PostMenuSheet
+        heading={isMine ? 'Seu post' : authorName}
+        initials={initials}
+        snippet={snippet}
+        tiles={tiles}
+        rows={rows}
+        onClose={close}
+        onTile={(key) => {
+          if (key === 'copy-link') {
+            void handleCopyLink()
+            return // fica aberto: o bloco vira "Link copiado"
+          }
+          close()
+          if (key === 'share') void handleSharePost()
+          else if (key === 'pin') void handleTogglePin()
+          else if (key === 'follow') void handleFollowToggle()
+        }}
+        onRow={(key) => {
+          close()
+          switch (key) {
+            case 'path':
+              openPostPath(post.id)
+              break
+            case 'share-image':
+              void handleShareImage()
+              break
+            case 'why':
+              setWhyOpen(true)
+              break
+            case 'order':
+              setOrderOpen(true)
+              break
+            case 'no-bring':
+              void handleNoBring()
+              break
+            case 'mute':
+              void handleMute()
+              break
+            case 'block':
+              void handleBlock()
+              break
+            case 'report':
+              // retrato de quem a pílula mostra AGORA: é quem o modal cita e
+              // quem a denúncia pune, mesmo se a aba recalcular no meio
+              setReportVias(post.arrivedVia ?? [])
+              setShowReport(true)
+              break
+            case 'delete':
+              void handleDelete()
+              break
+          }
+        }}
+      />
+    )
+  }
+
   // V8 embedded mode: home view, sem fixed-inset / sem role=dialog /
   // sem backdrop. ModalWrapper foi removido em Round 12 (dead code
   // pós-V8); branches `!embedded` deletadas em [cleanup 2026-05-20]
@@ -502,18 +636,10 @@ export function PostViewer({
       {/* Header bulky pré-V8 (modal mode com pin/follow/mute/block/report)
           removido em [PostViewer cleanup 2026-05-20] — branch !embedded
           era dead code desde V8 (todos call sites passam embedded=true).
-          Ações secundárias migraram pro ActionsFan (menu ⋮). */}
+          Ações secundárias ficam no menu do post (02a). */}
 
-      {/* Mapa de spread render removido daqui (V12 2026-05-18) — antes
-          era strip horizontal de 240px ABOVE conteúdo (50/50 split). Agora
-          é absolute inset-0 INSIDE o card-area abaixo, tomando 100% do
-          espaço quando aberto (user pedido: 'ao clicar no mapa seja
-          100%'). */}
-
-      {/* Conteúdo com gestos — V3.1 card stack:
-          2 shadow cards atrás (próximos da fila) com scale 0.96/0.92,
-          translateY 7px/14px, opacity 0.4/0.18. Efeito Tinder de "tem
-          mais posts atrás". Aria-hidden — visual puro. */}
+      {/* Conteúdo com gestos — V3.1 card stack: 2 cards atrás (próximos
+          da fila). Aria-hidden — visual puro. */}
       <div
         className="relative flex-1"
         onPointerDown={handleCardPointerDown}
@@ -522,76 +648,6 @@ export function PostViewer({
         onPointerCancel={cancelLongPress}
         onPointerLeave={cancelLongPress}
       >
-        {/* Mapa de spread como FULL overlay (V12 2026-05-18) — absolute
-            inset-0 cobre 100% do card-area. z-20 fica ABAIXO dos botões
-            do header (z-30) → user pode fechar o mapa pelo mesmo botão
-            mapa que abriu. Fade + scale-up sutil na entrada. */}
-        {/* V13 (2026-05-18 user feedback "muito rapido e nada suave"):
-            durations bumpadas + easing Material emphasized (mais smooth
-            que expo-out) + stagger interno aumentado.
-              - Open: 480ms (era 320ms) — cubic-bezier(0.2, 0, 0, 1)
-                Material emphasized = curve gentle, settle suave
-              - Close: 360ms (era 220ms) — cubic-bezier(0.4, 0, 0.6, 0.2)
-                ease-in-out-quart smooth (era expo-in abrupto)
-              - Inner content: delay 140ms (era 80ms) + 360ms duration —
-                assenta com folga DEPOIS do clip terminar (~480-140=340ms
-                de visibilidade do clip antes do content fade-in)
-              - Reduced motion fallback inalterado (crossfade 200ms) */}
-        <AnimatePresence>
-          {showMap && (
-            <m.div
-              initial={
-                reducedMotion
-                  ? { opacity: 0 }
-                  : { clipPath: 'inset(0 0 100% 0)', opacity: 1 }
-              }
-              animate={
-                reducedMotion
-                  ? { opacity: 1 }
-                  : { clipPath: 'inset(0 0 0% 0)', opacity: 1 }
-              }
-              exit={
-                reducedMotion
-                  ? { opacity: 0, transition: { duration: 0.2 } }
-                  : {
-                      clipPath: 'inset(0 0 100% 0)',
-                      transition: { duration: 0.36, ease: [0.4, 0, 0.6, 0.2] },
-                    }
-              }
-              transition={{
-                duration: reducedMotion ? 0.2 : 0.48,
-                ease: reducedMotion ? 'linear' : [0.2, 0, 0, 1],
-              }}
-              className="absolute inset-0 z-20 overflow-hidden rounded-2xl bg-drift-bg"
-              style={{ willChange: 'clip-path' }}
-              data-no-longpress="true"
-            >
-              <m.div
-                initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, transition: { duration: 0.18 } }}
-                transition={{
-                  duration: reducedMotion ? 0 : 0.36,
-                  delay: reducedMotion ? 0 : 0.14,
-                  ease: [0.2, 0, 0, 1],
-                }}
-                className="h-full w-full"
-              >
-                <LazyBoundary fallback={<DriftSkeleton variant="image" aspect="1/1" />}>
-                  <SpreadMap
-                    postId={post.id}
-                    className="h-full w-full"
-                    {...(onOpenLocationSettings ? { onOpenLocationSettings } : {})}
-                  />
-                </LazyBoundary>
-                {/* V-1 (Satoshi sweep 2026-05-28): HintChip mini-map-close
-                    removido daqui — colidia com os action buttons top-right
-                    (z-30 top-3 vs botões top-4). O 🗺 toggle é
-                    auto-explicativo via aria-pressed/aria-label. */}
-              </m.div>
-            </m.div>
-          )}
-        </AnimatePresence>
         {/* V_2026-05-21 (user pedido): long-press feedback agora é
             **ripple radial CSS** a partir do ponto exato do toque,
             substituindo progress bar linear + label. 3 ondas concêntricas
@@ -647,7 +703,7 @@ export function PostViewer({
                 e.stopPropagation()
                 setShowActionsMenu((v) => !v)
               }}
-              className={`absolute right-2.5 top-2.5 z-30 flex h-11 w-11 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${
+              className={`absolute right-2.5 ${bandShown ? 'top-[56px]' : 'top-2.5'} z-30 flex h-11 w-11 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${
                 overImage ? 'bg-black/40 text-white backdrop-blur-md' : 'text-drift-muted hover:text-drift-text'
               }`}
               aria-label={showActionsMenu ? 'fechar menu do post' : 'menu do post'}
@@ -656,45 +712,6 @@ export function PostViewer({
             >
               {showActionsMenu ? <Icon name="fechar" size={20} /> : <Icon name="mais" size={22} />}
             </button>
-            {/* V9.15 (user pedido 2026-05-14): tap em ⋮ expande em fan
-                de quick actions. V_2026-05-17: item `moderar` adicionado
-                ao fan (era ativado por long-press 5s antes; 5s agora
-                alterna modo slim). */}
-            <ActionsFan
-              visible={showActionsMenu}
-              isMine={isMine}
-              pinned={pinned}
-              isFollowing={isFollowing}
-              currentHasImage={!!post.subposts[subpostIdx]?.imageUrl}
-              onPinToggle={() => {
-                void handleTogglePin()
-                setShowActionsMenu(false)
-              }}
-              onFollowToggle={() => {
-                void handleFollowToggle()
-                setShowActionsMenu(false)
-              }}
-              onMute={() => {
-                void handleMute()
-                setShowActionsMenu(false)
-              }}
-              onSharePost={() => {
-                void handleSharePost()
-                setShowActionsMenu(false)
-              }}
-              onShareImage={() => {
-                void handleShareImage()
-                setShowActionsMenu(false)
-              }}
-              onOpenModeration={() => {
-                setModerationOpen(true)
-                setShowActionsMenu(false)
-              }}
-              onOpenOrder={() => {
-                setOrderOpen(true)
-                setShowActionsMenu(false)
-              }}
-            />
             {orderOpen && (
               <OrderSheet
                 terms={{
@@ -706,9 +723,6 @@ export function PostViewer({
                 onClose={() => setOrderOpen(false)}
               />
             )}
-            {/* Trust Lens inspector chip — bottom-right do card.
-                Aparece só quando lens strength > 0 E post foi tocado. */}
-            <LensInspector postId={post.id} authorPub={post.authorPub} />
             {/* v3.1 (01a/01b): trilho à direita — Drift (vermelho, a única
                 ação cheia), Sink e Conversa, 50 px com rótulo. O toque em
                 Drift/Sink agenda com Desfazer de 5 s (UndoToast). */}
@@ -821,29 +835,12 @@ export function PostViewer({
             </div>
 
             {!revealed && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
-                <span className="text-xs uppercase tracking-widest text-drift-warning">
-                  ⚠ {hint.reason ??
-                    (hint.modReason === 'blocked'
-                      ? 'autor bloqueado por você'
-                      : hint.modReason === 'muted'
-                        ? 'autor silenciado por você'
-                        : 'conteúdo marcado')}
-                </span>
-                {/* Bloqueado não se revela com 1 toque (QA RS-06): desbloquear
-                    fica em config → conteúdo → listas. */}
-                {hint.modReason !== 'blocked' && (
-                  <button
-                    onClick={() => setRevealed(true)}
-                    className="rounded border border-drift-accent px-4 py-2 text-xs uppercase tracking-widest text-drift-accent hover:bg-drift-accent/10"
-                  >
-                    toque pra revelar
-                  </button>
-                )}
-                <span className="text-[12px] text-drift-muted">
-                  você pode mudar isso em settings
-                </span>
-              </div>
+              <ContentWarningGate
+                reason={hint.reason}
+                {...(hint.modReason ? { modReason: hint.modReason } : {})}
+                onShow={() => setRevealed(true)}
+                {...(onNextPost ? { onSkip: onNextPost } : {})}
+              />
             )}
           </div>
         </SwipeHandler>
@@ -852,16 +849,31 @@ export function PostViewer({
       {/* Footer pré-V8 (modal mode com botões ↑/↓ + comments + counts)
           removido em [PostViewer cleanup 2026-05-20] — branch !embedded
           era dead code desde V8 (swipe é único input no home view;
-          ActionsFan cobre comments + ações secundárias). */}
+          o menu do post cobre as ações secundárias). */}
 
-      {/* V_2026-05-22: MapExplainerCard via long-press 3s no 🗺.
-          Coexiste com showMap (mini-map embedded) — overlay separado
-          em z mais alto via FullPageCard z-40. */}
+      {/* v3.1 · 02a/02d — menu do post (folha). */}
       <AnimatePresence>
-        {showMapExplainer && (
-          <MapExplainerCard
-            context="embedded"
-            onClose={() => setShowMapExplainer(false)}
+        {showActionsMenu && renderMenu()}
+      </AnimatePresence>
+
+      {/* v3.1 · 02c — Por que está aqui */}
+      <AnimatePresence>
+        {whyOpen && (
+          <WhyHereSheet
+            postId={post.id}
+            authorPub={post.authorPub}
+            authorFirst={authorFirst}
+            viaPub={viaPub}
+            viaName={viaFirst}
+            onOpenLens={() => {
+              setWhyOpen(false)
+              openLens()
+            }}
+            onNoBring={() => {
+              setWhyOpen(false)
+              void handleNoBring()
+            }}
+            onClose={() => setWhyOpen(false)}
           />
         )}
       </AnimatePresence>
@@ -904,111 +916,10 @@ export function PostViewer({
         )}
       </AnimatePresence>
 
-      {/* V9.16 — moderation modal (long-press 5s gate). Block e Report
-          são ações sensíveis (filtragem local destrutiva + denúncia
-          comunitária). Cada item chama o handler existente, que já tem
-          dialog.confirm próprio com explicação. */}
-      <AnimatePresence>
-        {moderationOpen && !isMine && (
-          <ModerationModal
-            onClose={() => setModerationOpen(false)}
-            onBlock={() => {
-              setModerationOpen(false)
-              void handleBlock()
-            }}
-            onReport={() => {
-              setModerationOpen(false)
-              // retrato de quem a pílula mostra AGORA: é quem o modal cita e
-              // quem a denúncia pune, mesmo se a aba recalcular no meio
-              setReportVias(post.arrivedVia ?? [])
-              setShowReport(true)
-            }}
-          />
-        )}
-      </AnimatePresence>
     </Wrapper>
   )
 }
 
-
-// ─── ModerationModal ─────────────────────────────────────────────────
-
-/**
- * V9.16 — modal de moderação. Acionado por long-press 5s no card. Lista
- * só 2 itens (Bloquear, Denunciar). Cada um chama o handler que abre o
- * dialog.confirm/ReportModal com explicação + Cancelar/Confirmar — o
- * gate de 5s + o dialog são camadas independentes de fricção contra
- * dispara acidental ou impulsivo.
- */
-function ModerationModal({
-  onClose,
-  onBlock,
-  onReport,
-}: {
-  onClose: () => void
-  onBlock: () => void
-  onReport: () => void
-}) {
-  type Item = {
-    key: string
-    icon: string
-    label: string
-    hint: string
-    onClick: () => void
-  }
-  const items: Item[] = [
-    {
-      key: 'block',
-      icon: '⊘',
-      label: 'bloquear',
-      hint: 'esconde posts e interações deste autor do meu feed (manifesto §24)',
-      onClick: onBlock,
-    },
-    {
-      key: 'report',
-      icon: '⚠',
-      label: 'denunciar',
-      hint: 'reporta pra moderação comunitária (manifesto §26)',
-      onClick: onReport,
-    },
-  ]
-  return (
-    <SlideUpOverlay onClose={onClose} ariaLabel="moderação">
-      <ModalHeader title="moderação" onClose={onClose} />
-      <ul className="-mx-1 divide-y divide-drift-border">
-        {items.map((item) => (
-          <li key={item.key}>
-            <button
-              onClick={item.onClick}
-              className="group flex w-full items-center gap-3 px-1 py-3 text-left text-drift-bury transition-colors hover:text-drift-danger focus:outline-none focus:ring-1 focus:ring-drift-accent2 focus:ring-offset-2 focus:ring-offset-drift-surface"
-              style={{ touchAction: 'manipulation' }}
-            >
-              <span aria-hidden="true" className="text-[16px] leading-none">
-                <FanIcon icon={item.icon} size={16} />
-              </span>
-              <span className="flex flex-1 flex-col gap-[2px]">
-                <span className="font-sans text-[12px] uppercase tracking-[2px]">
-                  {item.label}
-                </span>
-                <span className="font-sans text-[12px] normal-case tracking-normal text-drift-muted">
-                  {item.hint}
-                </span>
-              </span>
-              <span aria-hidden="true" className="font-sans text-[12px] text-drift-muted transition-colors group-hover:text-current">
-                →
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </SlideUpOverlay>
-  )
-}
-
-// ─── ActionsFan ──────────────────────────────────────────────────────
-//
-// Extraído pra `./ActionsFan` em Sprint N+2 P1.5. Conformance test:
-// `tests/actions-fan-extract-conformance.test.ts`.
 
 // ─── Wrapper (embedded mode) ─────────────────────────────────────────
 

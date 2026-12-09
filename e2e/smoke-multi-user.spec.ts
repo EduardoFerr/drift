@@ -62,7 +62,7 @@ test.describe('smoke multi-user — baseline funcional', () => {
         sessions.push(s)
 
         // Badge DEV SEED visível = devSeedActive=true (seed rodou).
-        await expect(s.page.getByText('dev seed', { exact: true })).toBeVisible()
+        await expect(s.page.getByText('dados de teste', { exact: true })).toBeVisible()
 
         // Sem crash: o header (logo dri/ft) renderizou.
         await expect(s.page.getByText(/dri/i).first()).toBeVisible()
@@ -161,7 +161,7 @@ test.describe('smoke multi-user — baseline funcional', () => {
           // aria-selected reflete a troca (WCAG 4.1.2; FeedTabs).
           await expect(tab).toHaveAttribute('aria-selected', 'true')
           // App não quebrou: header DEV SEED segue visível.
-          await expect(s.page.getByText('dev seed', { exact: true })).toBeVisible()
+          await expect(s.page.getByText('dados de teste', { exact: true })).toBeVisible()
         }
 
         // Volta pra global no fim (estado limpo).

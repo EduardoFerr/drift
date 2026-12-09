@@ -1477,9 +1477,6 @@ export function SovereigntyCard({ onClose }: CardProps) {
   function commitUpload(v: string) {
     void setPref('upload_endpoint', v || undefined)
   }
-  function commitTile(v: string) {
-    void setPref('map_tile_url_template', v || undefined)
-  }
   function commitThreshold(v: string) {
     const n = Number.parseInt(v, 10)
     void setPref('report_threshold_override', Number.isFinite(n) && n >= 1 ? n : undefined)
@@ -1510,25 +1507,6 @@ export function SovereigntyCard({ onClose }: CardProps) {
             value={prefs.upload_endpoint ?? ''}
             inputMode="url"
             onCommit={commitUpload}
-          />
-        </SettingExplainer>
-
-        <SettingExplainer
-          accordionId="sov-tile"
-          label="tile server do mapa"
-          description="O mapa de spread mostra de onde os posts vieram usando tiles (imagens quadradas) servidas por um provedor externo. Esse provedor sabe quando e onde você consultou o mapa."
-          impact="Default CARTO loga seu IP a cada tile carregado — útil pra análise deles. Trocar pra OSM público, mirror Tor ou self-hosted tira esse rastreio. URL precisa template XYZ com {x}, {y}, {z}."
-          defaultExplained="CARTO Voyager — gratuito, sem cadastro, tiles bonitos. Privacy custo: cada pan/zoom vai pra eles."
-          reversible
-          level="advanced"
-        >
-          <SovereigntyField
-            label="tile template XYZ"
-            hint="URL com {x}/{y}/{z} placeholders"
-            placeholder="https://tiles.exemplo.com/{z}/{x}/{y}.png"
-            value={prefs.map_tile_url_template ?? ''}
-            inputMode="url"
-            onCommit={commitTile}
           />
         </SettingExplainer>
 
@@ -1663,22 +1641,6 @@ export function MenuDetailCard({ onClose }: CardProps) {
               hint="PageRank, thresholds, decays — info técnica"
               value={prefs.menu_detail_show_algorithm}
               onChange={(v) => setPref('menu_detail_show_algorithm', v)}
-            />
-          </SettingExplainer>
-
-          <SettingExplainer
-            accordionId="menu-detail-action-labels"
-            label="texto ao lado dos ícones (menu ⋮)"
-            description="Quando você abre o menu de ações de um post (⋮ no canto superior), aparece uma lista vertical de ícones (compartilhar, mapa, fixar, seguir, etc.) com um texto à esquerda explicando cada um."
-            impact="Quando on (default), labels aparecem à esquerda dos ícones — ajuda quem ainda está aprendendo o que cada ícone faz. Quando off, só ícones aparecem (view mais limpa, útil pra quem já decorou)."
-            defaultExplained="On por default — discoverability vence economia visual pra novice user."
-            reversible
-          >
-            <Toggle
-              label="mostrar texto dos ícones"
-              hint="labels à esquerda de cada ação no menu ⋮"
-              value={prefs.menu_detail_show_action_labels}
-              onChange={(v) => setPref('menu_detail_show_action_labels', v)}
             />
           </SettingExplainer>
         </AccordionGroup>

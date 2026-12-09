@@ -3,6 +3,7 @@
  * Regra em lib/status-band.ts; aqui só os sinais e o desenho.
  */
 import { useEffect, useState } from 'react'
+import { create } from 'zustand'
 import { statusBandState, SYNC_GRACE_MS } from '../../lib/status-band'
 import { useSyncStore } from '../../lib/sync'
 import { useOutboxStore } from '../../lib/outbox'
@@ -38,6 +39,13 @@ function useSyncGraceOver(syncActive: boolean): boolean {
   return over
 }
 
+/**
+ * A faixa flutua sobre o topo do card (sem empurrar o feed — CLS, PR #8).
+ * Quem tem controle no topo do card (o "⋯" do PostViewer) lê isto e
+ * desce enquanto a faixa aparece, para não ficar coberto.
+ */
+export const useStatusBandShown = create<{ shown: boolean }>(() => ({ shown: false }))
+
 export function StatusBand({ onOpenStatus }: { onOpenStatus: () => void }) {
   const online = useOnline()
   const syncActive = useSyncStore((s) => s.active)
@@ -45,6 +53,11 @@ export function StatusBand({ onOpenStatus }: { onOpenStatus: () => void }) {
   const degraded = useBootStore((s) => s.degradedReasons.length)
   const syncGraceOver = useSyncGraceOver(syncActive)
   const state = statusBandState({ online, syncActive, syncGraceOver, queued, degraded })
+  const shown = state !== null
+  useEffect(() => {
+    useStatusBandShown.setState({ shown })
+    return () => useStatusBandShown.setState({ shown: false })
+  }, [shown])
   if (!state) return null
   return (
     <div

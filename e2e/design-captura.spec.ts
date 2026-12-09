@@ -95,7 +95,7 @@ test('captura das superfícies com conteúdo realista', async ({ page }) => {
     await shot(n, async () => { await btn(label).click() })
     await esc()
   }
-  await shot('13-moderar', async () => { await btn('menu do post').click(); await btn(/moderar/i).click() })
+  await shot('13-menu-do-post', async () => { await btn('menu do post').click() })
   await esc()
   await shot('14-chegou-por', async () => { await page.getByTestId('contagion-via').first().click() })
   await esc()

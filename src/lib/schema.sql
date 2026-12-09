@@ -195,6 +195,15 @@ CREATE TABLE IF NOT EXISTS pinned (
   cid       TEXT
 );
 
+-- ── Posts apagados pelo próprio autor (v3.1 · 02d, NIP-09) ───────
+-- O kind 5 é só um pedido aos relays: o post pode voltar por um relay
+-- que não respeita a remoção. Esta lista impede que ele reapareça aqui.
+-- Estado do usuário (não entra nos DOMAIN_TABLES do rebuild).
+CREATE TABLE IF NOT EXISTS deleted_posts (
+  post_id    TEXT PRIMARY KEY,
+  deleted_at INTEGER NOT NULL
+);
+
 -- ── Relays do user (Fase 5 — manifesto §14 Bootstrap Distribuído) ──
 -- Lista dinâmica que substitui o seed estático em config/relays.ts.
 -- A seed list segue como fallback inicial — relays_user é o que o

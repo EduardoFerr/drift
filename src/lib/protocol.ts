@@ -165,6 +165,38 @@ export async function createPost(input: CreatePostInput): Promise<SignedEvent> {
   return event
 }
 
+// ─── Apagar post (kind 5, NIP-09) ────────────────────────────────────
+
+/**
+ * Pedido de remoção do próprio post (v3.1 · 02d). NIP-09: kind 5 com
+ * `e` = id do post e `k` = kind do post. É um PEDIDO: relays que
+ * respeitam NIP-09 apagam; cópias já espalhadas podem continuar
+ * existindo (o menu diz isso antes). Assina com a identidade que
+ * escreveu o post, mesmo se não for a ativa.
+ *
+ * Só o próprio autor: sem a chave de `authorPub` neste aparelho a
+ * assinatura falha, e relays só aceitam kind 5 da mesma chave do post.
+ * Não é poder sobre conteúdo de outros (manifesto §17).
+ */
+export async function requestOwnPostRemoval(input: { postId: string; authorPub: string }): Promise<SignedEvent> {
+  const event = await signDriftEvent(
+    {
+      kind: 5,
+      tags: [
+        ['e', input.postId],
+        ['k', String(DRIFT_KIND.POST)],
+      ],
+      content: '',
+    },
+    { signWithNpub: input.authorPub },
+  )
+  const result = await publishToRelays(event)
+  if (result.ok === 0 && !isHermeticPublish()) {
+    throw new PublishFailedError(result, event)
+  }
+  return event
+}
+
 // ─── Spread (kind 9079) ──────────────────────────────────────────────
 
 export interface SpreadPostInput {

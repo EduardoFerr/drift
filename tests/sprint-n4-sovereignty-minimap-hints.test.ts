@@ -18,10 +18,9 @@
 // rule + o HintChip mini-map NÃO voltam ao código.
 
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { HINT_RULES, getHintRule } from '../src/lib/guidance'
 
-const SPREADMAP = readFileSync('src/components/Feed/SpreadMap.tsx', 'utf8')
 const POSTVIEWER = readFileSync('src/components/Post/PostViewer.tsx', 'utf8')
 
 describe('bug #2 (2026-05-28) — CARTO sovereignty HintChip removido', () => {
@@ -30,20 +29,11 @@ describe('bug #2 (2026-05-28) — CARTO sovereignty HintChip removido', () => {
     expect(HINT_RULES.map((r) => r.id)).not.toContain('carto-tile-sovereignty')
   })
 
-  it('SpreadMap NÃO renderiza HintChip CARTO nem thread onOpenTileSettings', () => {
-    const stripped = SPREADMAP
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '')
-    expect(stripped).not.toMatch(/carto-tile-sovereignty/)
-    expect(stripped).not.toMatch(/onOpenTileSettings/)
-    expect(stripped).not.toMatch(/showCartoHint/)
-  })
-
-  it('footer attribution preserva disclosure legal + sovereignty nudge', () => {
-    // Obrigação OSM/CARTO + awareness sovereignty seguem no rodapé.
-    expect(SPREADMAP).toMatch(/OpenStreetMap/)
-    expect(SPREADMAP).toMatch(/CARTO/)
-    expect(SPREADMAP).toMatch(/CARTO_SOVEREIGNTY_NUDGE/)
+  // v3.1 leva 2: o mini-mapa com tiles CARTO saiu inteiro (o Mapa e o
+  // Caminho são SVG local), então não há mais atribuição nem aviso a dar.
+  it('o mini-mapa com tiles CARTO não existe mais', () => {
+    expect(existsSync('src/components/Feed/SpreadMap.tsx')).toBe(false)
+    expect(POSTVIEWER).not.toMatch(/SpreadMap/)
   })
 })
 
