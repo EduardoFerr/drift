@@ -48,6 +48,42 @@ Também corrigido de passagem:
   - O nome acessível da aba saía como "Global , 2 novos" e agora sai "Global, 2 novos".
 - **Conferido à mão no app local, com fotos sintéticas:** o retrato cobre o card. A foto larga aparece inteira no topo: a borda de teste da imagem fica visível nos quatro lados.
 
+## Revisão com prova e contraprova
+
+Quatro revisores olharam o PR: foto e privacidade, feed e alcance, interface e textos, navegador e e2e. Cada correção começou com um teste que falhava (contraprova) e terminou com ele passando (prova).
+
+| Área | O que estava errado | Correção |
+|---|---|---|
+| Foto | Cancelar durante "Preparando…" ainda enviava a foto | O resultado atrasado é descartado |
+| Foto | Tirar ou trocar a foto durante o envio publicava a foto velha | Cada parte tem seu envio, que é abortado |
+| Privacidade | GIF com XMP de GPS, ou arquivo que só dizia ser GIF, subia sem regravar | Exige assinatura GIF8; detecta XMP de GIF, "Raw profile" de PNG e JPEG com preenchimento; senão regrava |
+| Foto | A prévia mostrava uma foto que não ia sair | Publicar fica bloqueado até tentar de novo ou tirar a foto |
+| Foto | Foto enorme dobrava a memória; o worker podia travar 10 s | Recorte reduzido antes de ir ao worker; worker morto é recriado |
+| Boca a boca | "1 novo" acendia sem a aba mudar | Conta só quando o motor deixaria o post passar, uma vez por post |
+| Boca a boca | Post novo de quem você segue não acendia | Acende |
+| Feed | Post que saiu pela Fila dependia do eco do relay | Gravado na hora |
+| Perfil | Tocar no próprio nome empilhava outro perfil | Abre o seu perfil normal |
+| Mapa | Um erro passageiro esvaziava o mapa | Mantém o que já estava |
+| Diálogo | O Tab escapava e o foco não voltava | Tab preso, fundo inerte, foco devolvido |
+| Card | A faixa de status cobria o topo da foto larga | A foto larga desce o que a faixa cobre; o card não se move |
+| Segurar | Um segundo dedo reiniciava o gesto | Cada dedo é seguido; o segundo cancela |
+| Status | "Verificando" escondia relays fora | "0 de 3 respondendo · verificando 1" |
+| Textos | "dá drift", "sozinho", "autores" | "dá Drift", "quem publica", "quem publicou" |
+| Testes | A spec de publicar passava com o recurso quebrado | Agora olha só o card do feed |
+
+Também: pílula de alcance com área de toque de 44 px; "menos movimento" respeitado nos diálogos; `?u=` inválido sai da URL; prévia com as mesmas medidas do card; provas antigas não chamam mais o calendário sem CORS.
+
+**Números depois da revisão:**
+- **`npm test`:** 2897 passam; as mesmas 6 falhas de bundle da main.
+- **`npm run test:a11y`:** 117 de 117 passam. lint e build passam.
+- **e2e:** 75 passam e 17 falham. São as mesmas 17 da main.
+- **Specs `r2-*`:** 60 de 60 em três repetições.
+- **Segurar com CPU 6× mais lenta:** nenhum quadro acima de 34 ms.
+
+**Pendências:**
+- Se a faixa de status aparecer com uma foto larga já na tela, a foto desce uma vez (cerca de 42 px), só dentro do card.
+- Quando falta o envio da foto, Publicar fica bloqueado. Isso muda o desenho 17g, em que o texto saía sem a foto. A decisão de design está aberta.
+
 ## Decisões
 
 - **GIF** vai como está, porque não carrega dados de local, e mantém a animação. Os outros formatos são sempre regravados no aparelho.
