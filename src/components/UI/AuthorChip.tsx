@@ -83,7 +83,10 @@ export function AuthorChip({
   const { preview } = useCardMode()
   const liveName = meta?.displayName?.trim() || meta?.name?.trim() || ''
   const display = liveName || alias?.trim() || aliasFallback(authorPub)
-  const livePicture = meta?.picture?.trim() || picture
+  // Foto do kind 0 só vence a de reserva se o endereço for seguro; um
+  // endereço recusado não pode apagar a foto que o post já trazia.
+  const metaPicture = meta?.picture?.trim()
+  const livePicture = metaPicture && isSafeAvatarUrl(metaPicture) ? metaPicture : picture
   const initials = initialsOf(meta ?? (alias?.trim() ? { displayName: alias.trim(), name: null } : null), authorPub)
   // v3.1: avatar 30 px, nome em Inter 600 15 px (sem caixa alta);
   // 'xs' (listas compactas) segue pequeno.

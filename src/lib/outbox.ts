@@ -155,6 +155,16 @@ async function doFlush(onlyId?: string): Promise<{ sent: number; pending: number
       if (result.ok > 0) {
         await db.run(`DELETE FROM outbox WHERE id = ?`, [row.id])
         sent++
+        // O post publicado da fila entra no banco local na hora, pela mesma
+        // porta do eco do relay (igual a createPost em protocol.ts). INSERT
+        // OR IGNORE: o eco depois não duplica. Falha aqui não volta o post
+        // para a fila — ele já está na rede.
+        try {
+          const { onNostrEvent } = await import('./events')
+          await onNostrEvent(event)
+        } catch (err) {
+          console.warn('[outbox] post reenviado, mas a gravação local falhou (o eco do relay tenta de novo):', err)
+        }
         continue
       }
       error =
