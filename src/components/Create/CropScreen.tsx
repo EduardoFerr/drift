@@ -11,7 +11,9 @@
  * "Usar" regrava no aparelho (`renderImage`): o canvas descarta local e
  * modelo do aparelho. Se a regravação falhar, a tela continua aberta com o
  * aviso "Não deu para preparar a foto. Nada foi enviado." e nada sobe.
- * "Cancelar" (ou Esc) fecha sem mexer na foto já anexada.
+ * "Cancelar" (ou Esc) fecha sem mexer na foto já anexada. Se a regravação
+ * ainda estiver em curso ("Preparando…"), o resultado que chegar depois é
+ * descartado: cancelar, Esc ou fechar a tela nunca anexa nem envia a foto.
  */
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { m, useReducedMotion } from 'framer-motion'
@@ -116,12 +118,27 @@ export function CropScreen({ file, initialFormat, onCancel, onDone }: CropScreen
     return () => ro.disconnect()
   }, [])
 
+  // Cancelar, Esc ou desmontar durante "Preparando…": o resultado que
+  // chegar depois é jogado fora (nada anexa, nada sobe).
+  const cancelledRef = useRef(false)
+  useEffect(() => {
+    cancelledRef.current = false
+    return () => {
+      cancelledRef.current = true
+    }
+  }, [])
+  function cancel() {
+    cancelledRef.current = true
+    onCancel()
+  }
+
   const rootRef = useRef<HTMLDivElement | null>(null)
   useFocusTrap(rootRef)
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.stopPropagation()
+        cancelledRef.current = true
         onCancel()
       }
     }
@@ -205,8 +222,10 @@ export function CropScreen({ file, initialFormat, onCancel, onDone }: CropScreen
     setError(null)
     try {
       const out = await renderImage(file, format, view)
+      if (cancelledRef.current) return
       onDone({ ...out, format })
     } catch {
+      if (cancelledRef.current) return
       // Nada sai do aparelho; a pessoa pode tentar outro formato ou cancelar.
       setError(PROCESS_FAILED_MESSAGE)
       setBusy(false)
@@ -232,7 +251,7 @@ export function CropScreen({ file, initialFormat, onCancel, onDone }: CropScreen
       <header className="grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4">
         <button
           type="button"
-          onClick={onCancel}
+          onClick={cancel}
           aria-keyshortcuts="Escape"
           className={`-ml-2 flex min-h-11 items-center justify-self-start rounded-lg px-2 font-sans text-[15px] font-semibold text-drift-text ${FOCUS}`}
         >

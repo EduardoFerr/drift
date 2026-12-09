@@ -274,7 +274,21 @@ export function ComposeOverlay({
   const customUploadHost = customUploadEndpoint ? safeHost(customUploadEndpoint) : null
   const hasAnyImage = drafts.some((d) => d.imageUrl !== null || d.imageFile !== null || d.localPreviewUrl !== null)
   // "Ajustar foto" aberta para uma parte (file = original, só em memória).
-  const [cropping, setCropping] = useState<{ draftId: string; file: File; format: CropFormat | null } | null>(null)
+  const [cropping, setCropping] = useState<{ draftId: string; file: File; format: CropFormat | null; token: number } | null>(null)
+  // Pedido de recorte vigente. "Usar" só vale se o pedido que o originou
+  // ainda é o atual: cancelar (ou abrir outro) invalida o antigo, mesmo que
+  // a regravação dele termine depois.
+  const cropTokenRef = useRef(0)
+  const cropSeqRef = useRef(0)
+  function openCrop(draftId: string, file: File, format: CropFormat | null) {
+    const token = ++cropSeqRef.current
+    cropTokenRef.current = token
+    setCropping({ draftId, file, format, token })
+  }
+  function closeCrop() {
+    cropTokenRef.current = 0
+    setCropping(null)
+  }
 
   // Libera os blob: das miniaturas ao fechar o Novo drift.
   const draftsRef = useRef(drafts)
@@ -373,20 +387,20 @@ export function ComposeOverlay({
       return
     }
     // Qualquer outra foto passa por "Ajustar foto" e é regravada no aparelho.
-    setCropping({ draftId: d.id, file, format: null })
+    openCrop(d.id, file, null)
   }
 
   function reopenCrop(idx: number) {
     const d = drafts[idx]
     if (!d?.sourceFile) return
-    setCropping({ draftId: d.id, file: d.sourceFile, format: d.cropFormat })
+    openCrop(d.id, d.sourceFile, d.cropFormat)
   }
 
-  function handleCropDone(r: CropResult) {
-    const c = cropping
-    setCropping(null)
-    if (!c) return
-    const d = drafts.find((x) => x.id === c.draftId)
+  function handleCropDone(c: { draftId: string; file: File; token: number }, r: CropResult) {
+    // Pedido cancelado ou substituído: descarta (nada anexa, nada sobe).
+    if (cropTokenRef.current !== c.token) return
+    closeCrop()
+    const d = draftsRef.current.find((x) => x.id === c.draftId)
     if (!d) return
     // Item 15: a miniatura aparece já, antes do upload terminar.
     revokeDraftUrl(d)
@@ -738,8 +752,8 @@ export function ComposeOverlay({
           key={`${cropping.draftId}-${cropping.file.name}-${cropping.file.size}`}
           file={cropping.file}
           initialFormat={cropping.format ?? undefined}
-          onCancel={() => setCropping(null)}
-          onDone={handleCropDone}
+          onCancel={closeCrop}
+          onDone={(r) => handleCropDone(cropping, r)}
         />
       )}
     </m.div>
