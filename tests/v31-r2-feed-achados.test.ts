@@ -102,3 +102,44 @@ describe('achado 5 · AuthorChip só usa a foto do kind 0 se isSafeAvatarUrl apr
     expect(container.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example/ao-vivo.png')
   })
 })
+
+// ─── 6 · mapa não esvazia num erro passageiro ───────────────────────────
+
+describe('achado 6 · MapScreen: erro passageiro numa recarga mantém o mapa', () => {
+  const now = () => Math.floor(Date.now() / 1000)
+  function areaPosts() {
+    // 3 autores na mesma cidade (k-anonimato K ≥ 3) → 1 lugar no mapa.
+    return Array.from({ length: 3 }, (_, i) => ({
+      id: `p${i}`, authorPub: `autor-${i}`, createdAt: now() - 3600, location: { lat: -22.9, lng: -43.2 },
+    }))
+  }
+  const places = (c: HTMLElement) => c.querySelectorAll('g[data-place]').length
+
+  it('PROVA/CONTRAPROVA: recarga com a mesma chave que falha não apaga os lugares já desenhados', async () => {
+    H.loadAreaPosts.mockResolvedValueOnce(areaPosts())
+    const { container } = render(createElement(MapScreen, { variant: 'page' }))
+    await waitFor(() => expect(places(container)).toBeGreaterThan(0))
+    const before = places(container)
+    // o feed renova (post novo) → o mapa relê o banco, e a leitura falha
+    H.loadAreaPosts.mockRejectedValueOnce(new Error('banco ocupado'))
+    await act(async () => {
+      useFeedStore.setState({ snapshotTs: Date.now() + 1 })
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(H.loadAreaPosts).toHaveBeenCalledTimes(2)
+    expect(places(container)).toBe(before)
+  })
+
+  it('CONTRAPROVA: primeira leitura que falha mostra o mapa vazio (não fica carregando)', async () => {
+    H.loadAreaPosts.mockRejectedValueOnce(new Error('banco ocupado'))
+    const { container } = render(createElement(MapScreen, { variant: 'page' }))
+    await waitFor(() => expect(H.loadAreaPosts).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(places(container)).toBe(0)
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+  })
+})

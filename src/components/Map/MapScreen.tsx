@@ -61,7 +61,10 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
   useEffect(() => {
     let cancelled = false
     const key = `${mode}|${postId ?? ''}|${me ?? ''}`
-    if (loadedFor.current !== key) setState({ status: 'loading' })
+    // Recarga (mesmo modo/post/identidade; só o feed renovou): o que já
+    // está na tela fica até a leitura nova chegar.
+    const reload = loadedFor.current === key
+    if (!reload) setState({ status: 'loading' })
     loadedFor.current = key
     const now = Math.floor(Date.now() / 1000)
     void (async () => {
@@ -87,7 +90,12 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
         const posts = await loadAreaPosts(now - DAY_SEC)
         if (!cancelled) setState({ status: 'ready', model: deriveAreaMap(posts, now) })
       } catch {
-        if (!cancelled) setState({ status: 'ready', model: { points: [], arcs: [], startAt: now - DAY_SEC, endAt: now } })
+        if (cancelled) return
+        // Erro passageiro numa recarga não apaga o mapa já desenhado; na
+        // primeira leitura (ou com chave nova), mapa vazio em vez de
+        // "carregando" para sempre.
+        const empty: Loaded = { status: 'ready', model: { points: [], arcs: [], startAt: now - DAY_SEC, endAt: now } }
+        setState((prev) => (reload && prev.status !== 'loading' ? prev : empty))
       }
     })()
     return () => { cancelled = true }
