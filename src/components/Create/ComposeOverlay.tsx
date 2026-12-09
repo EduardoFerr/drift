@@ -19,13 +19,19 @@
  * imagem que não subiu fica num cartão com "Tentar de novo" / "Tirar
  * imagem" e NÃO bloqueia o texto, que pode ir para a fila sem ela.
  *
+ * Rodada 2 (D2–D4, itens 14 e 15): anexar abre "Ajustar foto"
+ * (CropScreen); a foto volta regravada no aparelho, sem EXIF/GPS, e a
+ * miniatura (blob: local) aparece antes do upload. GIF vai como está, sem
+ * recorte. A prévia é o próprio card do feed (PostViewer em modo prévia).
+ *
  * A casca é a mesma de FullPageCard (classe, animação e foco preso); o
  * cabeçalho é próprio porque o design põe "Cancelar" à esquerda.
  */
 
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type ReactNode, type Ref } from 'react'
 import { m, useReducedMotion } from 'framer-motion'
 import {
+  type Post,
   type Subpost,
   type ContentWarning,
   type LocationGranularity,
@@ -34,11 +40,15 @@ import { inferLayout } from '../../lib/layout-inference'
 import { uploadBlob, BlobError } from '../../lib/blobs'
 import { UploadError } from '../../lib/upload'
 import type { BlobMeta } from '../../lib/nip94'
+import { CROP_LABEL, type CropFormat } from '../../lib/image-crop'
+import { CropScreen, type CropResult } from './CropScreen'
+import { PostViewer, type PostViewerProps } from '../Post/PostViewer'
+import { useUserMetadata } from '../../lib/profiles'
+import { Btn } from '../Settings/v31-ui'
 import { DRIFT_LIMITS } from '../../config/constants'
 import { MOTION } from '../../lib/motion'
 import { Image } from '../UI/Image'
 import {
-  FullPageCard,
   FULL_PAGE_CARD_CONTAINER_CLASS,
   fullPageCardMotionAnimate,
   fullPageCardMotionExit,
@@ -46,7 +56,6 @@ import {
 } from '../UI/FullPageCard'
 import { useFocusTrap } from '../UI/useFocusTrap'
 import { Icon } from '../Brand/Brand'
-import { SubpostLayout } from '../Post/SubpostLayout'
 import { usePrefsStore, setPref } from '../../lib/prefs'
 import { useIdentitiesStore } from '../../lib/identities'
 import { dialog } from '../../lib/dialog'
@@ -86,17 +95,42 @@ interface DraftSubpost {
   id: string
   text: string
   imageUrl: string | null
-  /** Arquivo escolhido. Fica guardado depois de uma falha, para "Tentar de novo". */
-  imageFile: File | null
+  /**
+   * Bytes que sobem: a foto já regravada no aparelho (sem EXIF/GPS) ou o
+   * GIF como veio. Fica guardado depois de uma falha, para "Tentar de novo".
+   */
+  imageFile: Blob | null
+  /** Tamanho da foto regravada (vira `dim` LxA no imeta). `null` = GIF. */
+  imageSize: { width: number; height: number } | null
+  /** Arquivo original escolhido, só em memória, para "Ajustar de novo". */
+  sourceFile: File | null
+  /** blob: local da foto regravada; miniatura e prévia aparecem na hora (item 15). */
+  localPreviewUrl: string | null
+  /** Formato escolhido em "Ajustar foto". */
+  cropFormat: CropFormat | null
   /** Metadado NIP-94 do blob enviado (Track B.2). Vira tag `imeta`. */
   blobMeta: BlobMeta | null
   /** Descrição da imagem para quem não vê (vai em `alt` no imeta). */
   alt: string
   uploading: boolean
   uploadError: string | null
+  /** A foto não pôde ser preparada: nada foi enviado (D3). */
+  processFailed: boolean
   /** Quantas vezes tentamos subir a imagem atual. */
   uploadAttempts: number
 }
+
+/**
+ * TODO integração: importar de ../Post/feed-card-frame (F1 publica
+ * FEED_CARD_FRAME_CLASS). Até lá, cópia local mínima da moldura do card.
+ */
+const FEED_CARD_FRAME_CLASS = 'relative mx-auto h-full w-full max-w-md overflow-hidden rounded-2xl'
+
+/**
+ * TODO integração: a F1 acrescenta `preview?: boolean` em PostViewerProps;
+ * depois disso, usar <PostViewer preview …/> direto e tirar este cast.
+ */
+const PreviewPostViewer = PostViewer as unknown as ComponentType<PostViewerProps & { preview?: boolean }>
 
 /**
  * Extrai host de URL com fallback seguro. Satoshi audit 2026-05-19:
@@ -118,12 +152,21 @@ function newDraft(text = ''): DraftSubpost {
     text,
     imageUrl: null,
     imageFile: null,
+    imageSize: null,
+    sourceFile: null,
+    localPreviewUrl: null,
+    cropFormat: null,
     blobMeta: null,
     alt: '',
     uploading: false,
     uploadError: null,
+    processFailed: false,
     uploadAttempts: 0,
   }
+}
+
+function revokeDraftUrl(d: DraftSubpost): void {
+  if (d.localPreviewUrl) URL.revokeObjectURL(d.localPreviewUrl)
 }
 
 function isDraftEmpty(d: DraftSubpost): boolean {
@@ -149,10 +192,18 @@ function draftToSubpost(d: DraftSubpost, order: number): Subpost {
   }
 }
 
-/** imeta da parte com a descrição do usuário em `alt` (NIP-94). */
+/**
+ * imeta da parte com a descrição do usuário em `alt` (NIP-94). Espaço é
+ * permitido (NIP-92); quebras de linha viram espaço para a tag não cair.
+ */
 export function imetaWithAlt(meta: BlobMeta, alt: string): BlobMeta {
-  const a = alt.trim()
+  const a = alt.replace(/\s+/g, ' ').trim()
   return a ? { ...meta, alt: a } : meta
+}
+
+/** Rótulo curto do estado da foto anexada ("Retrato 4:5 · ajustada"). */
+export function imageStateLabel(format: CropFormat | null): string {
+  return format ? `${CROP_LABEL[format]} · ajustada` : 'GIF · vai como está'
 }
 
 /** Texto do contador de partes: "2 de 5 · seu peso". */
@@ -232,7 +283,14 @@ export function ComposeOverlay({
   // Satoshi audit 2026-05-19: upload_endpoint customizado fica visível.
   const customUploadEndpoint = usePrefsStore((s) => s.upload_endpoint)
   const customUploadHost = customUploadEndpoint ? safeHost(customUploadEndpoint) : null
-  const hasAnyImage = drafts.some((d) => d.imageUrl !== null || d.imageFile !== null)
+  const hasAnyImage = drafts.some((d) => d.imageUrl !== null || d.imageFile !== null || d.localPreviewUrl !== null)
+  // "Ajustar foto" aberta para uma parte (file = original, só em memória).
+  const [cropping, setCropping] = useState<{ draftId: string; file: File; format: CropFormat | null } | null>(null)
+
+  // Libera os blob: das miniaturas ao fechar o Novo drift.
+  const draftsRef = useRef(drafts)
+  draftsRef.current = drafts
+  useEffect(() => () => draftsRef.current.forEach(revokeDraftUrl), [])
 
   const safeIdx = Math.max(0, Math.min(currentIdx, drafts.length - 1))
 
@@ -253,6 +311,8 @@ export function ComposeOverlay({
 
   function removeAt(idx: number) {
     if (drafts.length === 1) return
+    const gone = drafts[idx]
+    if (gone) revokeDraftUrl(gone)
     setDrafts((arr) => arr.filter((_, i) => i !== idx))
     setCurrentIdx((i) => Math.max(0, i >= idx ? i - 1 : i))
   }
@@ -274,38 +334,103 @@ export function ComposeOverlay({
     }
   }
 
-  async function uploadFor(id: string, file: File, attempts: number) {
-    updateById(id, { imageFile: file, uploading: true, uploadError: null, uploadAttempts: attempts })
+  /**
+   * Sobe os bytes já preparados. `size` presente = foto regravada pelo
+   * recorte (uploadBlob só confere metadados e usa o tamanho como `dim`);
+   * ausente = GIF, que vai como veio se não tiver metadados.
+   */
+  async function uploadFor(
+    id: string,
+    blob: Blob,
+    size: { width: number; height: number } | null,
+    attempts: number,
+  ) {
+    updateById(id, {
+      imageFile: blob,
+      imageSize: size,
+      uploading: true,
+      uploadError: null,
+      processFailed: false,
+      uploadAttempts: attempts,
+    })
     try {
-      // Track B.2: uploadBlob retorna BlobMeta completo (url + hash + ...).
-      const meta = await uploadBlob(file)
+      // Track B.2: uploadBlob retorna BlobMeta completo (url + hash + dim ...).
+      const meta = await uploadBlob(blob, size ? { processed: size } : {})
       updateById(id, { imageUrl: meta.url, blobMeta: meta, uploading: false, uploadError: null })
     } catch (err) {
-      // A imagem não subiu: guarda o arquivo para "Tentar de novo". O texto
-      // segue livre para publicar (e ir para a fila) sem ela.
-      updateById(id, { uploading: false, uploadError: uploadErrorText(err), imageUrl: null, blobMeta: null })
+      // A imagem não subiu: guarda os bytes para "Tentar de novo". O texto
+      // segue livre para publicar (e ir para a fila) sem ela. Se a foto não
+      // pôde ser preparada, nada foi enviado (D3).
+      const processFailed = err instanceof BlobError && (err as BlobError).cause === 'process-failed'
+      updateById(id, {
+        uploading: false,
+        uploadError: uploadErrorText(err),
+        processFailed,
+        imageUrl: null,
+        blobMeta: null,
+      })
     }
   }
 
   function handleFile(file: File) {
     const d = drafts[safeIdx]
     if (!d) return
-    void uploadFor(d.id, file, 1)
+    if (file.type === 'image/gif') {
+      // GIF não carrega EXIF e perderia a animação no canvas: vai como está
+      // (uploadBlob confere que não há metadados). Sem tela de recorte.
+      revokeDraftUrl(d)
+      updateById(d.id, { sourceFile: null, cropFormat: null, localPreviewUrl: URL.createObjectURL(file) })
+      void uploadFor(d.id, file, null, 1)
+      return
+    }
+    // Qualquer outra foto passa por "Ajustar foto" e é regravada no aparelho.
+    setCropping({ draftId: d.id, file, format: null })
+  }
+
+  function reopenCrop(idx: number) {
+    const d = drafts[idx]
+    if (!d?.sourceFile) return
+    setCropping({ draftId: d.id, file: d.sourceFile, format: d.cropFormat })
+  }
+
+  function handleCropDone(r: CropResult) {
+    const c = cropping
+    setCropping(null)
+    if (!c) return
+    const d = drafts.find((x) => x.id === c.draftId)
+    if (!d) return
+    // Item 15: a miniatura aparece já, antes do upload terminar.
+    revokeDraftUrl(d)
+    updateById(d.id, {
+      sourceFile: c.file,
+      cropFormat: r.format,
+      localPreviewUrl: URL.createObjectURL(r.blob),
+      imageUrl: null,
+      blobMeta: null,
+    })
+    void uploadFor(d.id, r.blob, { width: r.width, height: r.height }, 1)
   }
 
   function retryUpload(idx: number) {
     const d = drafts[idx]
     if (!d?.imageFile) return
-    void uploadFor(d.id, d.imageFile, d.uploadAttempts + 1)
+    void uploadFor(d.id, d.imageFile, d.imageSize, d.uploadAttempts + 1)
   }
 
   function clearImage(idx: number) {
+    const d = drafts[idx]
+    if (d) revokeDraftUrl(d)
     updateAt(idx, {
       imageUrl: null,
       imageFile: null,
+      imageSize: null,
+      sourceFile: null,
+      localPreviewUrl: null,
+      cropFormat: null,
       blobMeta: null,
       alt: '',
       uploadError: null,
+      processFailed: false,
       uploadAttempts: 0,
     })
   }
@@ -353,6 +478,8 @@ export function ComposeOverlay({
       return
     }
     // Reset interno (caller fecha o overlay).
+    drafts.forEach(revokeDraftUrl)
+    setShowPreview(false)
     setDrafts([newDraft()])
     setCurrentIdx(0)
     setContentWarning(null)
@@ -369,14 +496,15 @@ export function ComposeOverlay({
   }, [])
   // Esc cancela (nunca publica). Folhas abertas por cima tratam o próprio
   // Esc e não deixam ele chegar aqui; a prévia fecha só a si mesma.
+  const cropOpen = cropping !== null
   useEffect(() => {
-    if (publishing || showPreview) return
+    if (publishing || showPreview || cropOpen) return
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [publishing, showPreview, onClose])
+  }, [publishing, showPreview, cropOpen, onClose])
   const reduced = useReducedMotion()
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -509,6 +637,7 @@ export function ComposeOverlay({
               onRemove={() => removeAt(i)}
               onClearImage={() => clearImage(i)}
               onRetryImage={() => retryUpload(i)}
+              onAdjustImage={() => reopenCrop(i)}
               onMoveExcess={() => moveExcess(i)}
             />
           ))}
@@ -603,10 +732,25 @@ export function ComposeOverlay({
       </div>
 
       {showPreview && (
-        <PreviewOverlay
+        <ComposePreview
           drafts={drafts}
           contentWarning={contentWarning}
-          onClose={() => setShowPreview(false)}
+          authorNpub={signWithNpub || activeNpub || ''}
+          fallbackName={chosenIdentity?.label?.trim() || null}
+          publishLabel={publishLabel}
+          publishDisabled={blocked}
+          onEdit={() => setShowPreview(false)}
+          onPublish={() => void handlePublish()}
+        />
+      )}
+
+      {cropping && (
+        <CropScreen
+          key={`${cropping.draftId}-${cropping.file.name}-${cropping.file.size}`}
+          file={cropping.file}
+          initialFormat={cropping.format ?? undefined}
+          onCancel={() => setCropping(null)}
+          onDone={handleCropDone}
         />
       )}
     </m.div>
@@ -650,6 +794,7 @@ function PartCard({
   onRemove,
   onClearImage,
   onRetryImage,
+  onAdjustImage,
   onMoveExcess,
 }: {
   draft: DraftSubpost
@@ -664,6 +809,7 @@ function PartCard({
   onRemove: () => void
   onClearImage: () => void
   onRetryImage: () => void
+  onAdjustImage: () => void
   onMoveExcess: () => void
 }) {
   const used = draft.text.length
@@ -671,6 +817,9 @@ function PartCard({
   const atLimit = used === MAX
   const label = `Parte ${index + 1} de ${total}`
   const failed = !!draft.uploadError && !!draft.imageFile && !draft.uploading
+  // Item 15: miniatura local (blob:) já no retorno do recorte, antes do upload.
+  const thumbSrc = draft.localPreviewUrl ?? draft.imageUrl
+  const showThumb = !!thumbSrc && !(failed && draft.processFailed)
   return (
     <li
       className={`rounded-2xl bg-drift-surface px-3.5 pb-2.5 pt-3.5 ring-inset ${
@@ -707,31 +856,52 @@ function PartCard({
         }`}
       />
 
-      {/* Imagem que subiu: miniatura + X + descrição (vai em `alt`). */}
-      {draft.imageUrl && (
-        <div className="mt-3 flex items-center gap-2.5">
-          <span className="relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[10px]">
-            <Image
-              src={draft.imageUrl}
-              // Track B.2 — blobMeta faz o preview resolver via blob: local
-              // (bypassa COEP estrito).
-              meta={draft.blobMeta ?? undefined}
-              alt={draft.alt}
-              className="absolute inset-0 h-full w-full object-cover"
-              aspect="auto"
-            />
-            <button
-              type="button"
-              onClick={onClearImage}
-              disabled={disabled}
-              aria-label={`tirar imagem da parte ${index + 1}`}
-              className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
-            >
-              <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-black/55 text-white">
-                <Icon name="fechar" size={14} strokeWidth={2.5} />
+      {/* Foto anexada: miniatura + X + "Ajustar de novo" + descrição (`alt`). */}
+      {showThumb && (
+        <div className="mt-3 flex flex-col gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <span className="relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[10px] bg-drift-surf2">
+              {draft.localPreviewUrl ? (
+                <img
+                  src={draft.localPreviewUrl}
+                  alt={draft.alt}
+                  data-thumb-local="true"
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              ) : (
+                <Image
+                  src={draft.imageUrl!}
+                  // Track B.2 — blobMeta faz o preview resolver via blob: local
+                  // (bypassa COEP estrito).
+                  meta={draft.blobMeta ?? undefined}
+                  alt={draft.alt}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  aspect="auto"
+                />
+              )}
+              <button
+                type="button"
+                onClick={onClearImage}
+                disabled={disabled}
+                aria-label={`tirar imagem da parte ${index + 1}`}
+                className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+              >
+                <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-black/55 text-white">
+                  <Icon name="fechar" size={14} strokeWidth={2.5} />
+                </span>
+              </button>
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+              {draft.sourceFile && (
+                <Btn kind="line" onClick={onAdjustImage} disabled={disabled} ariaLabel={`ajustar de novo a foto da parte ${index + 1}`}>
+                  Ajustar de novo
+                </Btn>
+              )}
+              <span className="font-sans text-[12px] text-drift-muted" data-image-state="true">
+                {imageStateLabel(draft.cropFormat)}
               </span>
-            </button>
-          </span>
+            </div>
+          </div>
           <input
             type="text"
             value={draft.alt}
@@ -740,7 +910,7 @@ function PartCard({
             maxLength={280}
             placeholder="Descrição da imagem, para quem não vê"
             aria-label={`descrição da imagem da parte ${index + 1}`}
-            className="min-h-11 flex-1 rounded-[10px] bg-transparent px-2.5 py-2 font-sans text-[13px] text-drift-text ring-[1.5px] ring-inset ring-drift-line placeholder:text-drift-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+            className="min-h-11 w-full rounded-[10px] bg-transparent px-2.5 py-2 font-sans text-[13px] text-drift-text ring-[1.5px] ring-inset ring-drift-line placeholder:text-drift-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
           />
         </div>
       )}
@@ -756,21 +926,30 @@ function PartCard({
           data-image-failed="true"
           className="mt-3 rounded-[14px] px-3 py-2.5 ring-[1.5px] ring-inset ring-drift-warning"
         >
-          <div className="font-sans text-[14px] font-semibold text-drift-text">A imagem não subiu</div>
-          <div className="font-sans text-[12px] leading-[1.4] text-drift-body">
-            Tentamos <span className="font-mono">{draft.uploadAttempts}</span>{' '}
-            {draft.uploadAttempts === 1 ? 'vez' : 'vezes'}
-            {typeof navigator !== 'undefined' && !navigator.onLine ? ', sem conexão.' : `: ${draft.uploadError}`}
-          </div>
+          {draft.processFailed ? (
+            // D3: a foto não pôde ser regravada sem metadados; nada saiu.
+            <div className="font-sans text-[14px] font-semibold text-drift-text">{draft.uploadError}</div>
+          ) : (
+            <>
+              <div className="font-sans text-[14px] font-semibold text-drift-text">A imagem não subiu</div>
+              <div className="font-sans text-[12px] leading-[1.4] text-drift-body">
+                Tentamos <span className="font-mono">{draft.uploadAttempts}</span>{' '}
+                {draft.uploadAttempts === 1 ? 'vez' : 'vezes'}
+                {typeof navigator !== 'undefined' && !navigator.onLine ? ', sem conexão.' : `: ${draft.uploadError}`}
+              </div>
+            </>
+          )}
           <div className="flex gap-3.5">
-            <button
-              type="button"
-              onClick={onRetryImage}
-              disabled={disabled}
-              className="min-h-11 font-sans text-[13px] font-semibold text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
-            >
-              Tentar de novo
-            </button>
+            {!draft.processFailed && (
+              <button
+                type="button"
+                onClick={onRetryImage}
+                disabled={disabled}
+                className="min-h-11 font-sans text-[13px] font-semibold text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+              >
+                Tentar de novo
+              </button>
+            )}
             <button
               type="button"
               onClick={onClearImage}
@@ -813,34 +992,68 @@ function PartCard({
 
 // ─── Prévia ──────────────────────────────────────────────────────────
 
+/** Parte que aparece na prévia: com texto ou com foto local/enviada. */
+function previewSubposts(drafts: DraftSubpost[]): Subpost[] {
+  const filled = drafts.filter(
+    (d) => d.text.trim() || ((d.localPreviewUrl || d.imageUrl) && !d.processFailed),
+  )
+  if (filled.length === 0) {
+    return [{ id: 'preview-empty', type: 'text', text: '(vazio)', imageUrl: null, order: 0, layout: 'text' }]
+  }
+  return filled.map((d, i) => {
+    const imageUrl = d.processFailed ? null : (d.localPreviewUrl ?? d.imageUrl)
+    const dim = d.imageSize ? `${d.imageSize.width}x${d.imageSize.height}` : d.blobMeta?.dim
+    const meta: BlobMeta | undefined = imageUrl && dim ? { dim } : undefined
+    const text = d.text.trim() || null
+    return {
+      id: d.id,
+      type: imageUrl ? (text ? 'text+image' : 'image') : 'text',
+      text,
+      imageUrl,
+      order: i,
+      layout: inferLayout(d.text, imageUrl, meta ?? d.blobMeta),
+      ...(meta ? { meta } : {}),
+    }
+  })
+}
+
+const noop = () => {}
+
 /**
- * PreviewOverlay — renderiza o draft como o card apareceria no feed.
- * SubpostLayout cuida do render (mesmo componente do feed, §7).
+ * ComposePreview — D4: a prévia é o próprio card do feed (PostViewer em
+ * modo prévia) na moldura da tela, com "Editar" e "Publicar". Drift, Sink e
+ * Conversa não fazem nada aqui (handlers vazios + `preview`). A foto vem do
+ * blob: local, então aparece mesmo antes do upload terminar.
  */
-function PreviewOverlay({
+function ComposePreview({
   drafts,
   contentWarning,
-  onClose,
+  authorNpub,
+  fallbackName,
+  publishLabel,
+  publishDisabled,
+  onEdit,
+  onPublish,
 }: {
   drafts: DraftSubpost[]
   contentWarning: ContentWarning | null
-  onClose: () => void
+  authorNpub: string
+  fallbackName: string | null
+  publishLabel: string
+  publishDisabled: boolean
+  onEdit: () => void
+  onPublish: () => void
 }) {
-  const filled = drafts.filter((d) => !isDraftEmpty(d))
-  const subposts: Subpost[] = filled.length === 0
-    ? [{ id: 'preview-empty', type: 'text', text: '(vazio)', imageUrl: null, order: 0, layout: 'text' }]
-    : filled.map((d, i) => draftToSubpost(d, i))
-  const [idx, setIdx] = useState(0)
-  const safeIdx = Math.max(0, Math.min(idx, subposts.length - 1))
-  const total = subposts.length
+  const metadata = useUserMetadata(authorNpub || null)
+  const name = metadata?.displayName?.trim() || metadata?.name?.trim() || fallbackName || 'você'
+  const createdAt = useRef(Math.floor(Date.now() / 1000)).current
 
-  const mockPost: import('../../types/drift').Post = {
+  const mockPost: Post = {
     id: 'preview-mock',
-    // hex reservado pra preview (AuthorChip identicon precisa de hex).
-    authorPub: '0000000000000000000000000000000000000000000000000000000000000000',
+    authorPub: authorNpub,
     content: '',
-    subposts,
-    createdAt: Math.floor(Date.now() / 1000),
+    subposts: previewSubposts(drafts),
+    createdAt,
     category: null,
     location: null,
     client: 'drift-official',
@@ -848,44 +1061,52 @@ function PreviewOverlay({
     score: 0,
     spreads: 0,
     buries: 0,
-    authorAlias: 'você',
+    authorAlias: name,
   }
 
-  return (
-    <FullPageCard onClose={onClose} title="Prévia" ariaLabel="prévia do post">
-      {/* h-full (não flex-1): o body do FullPageCard é block; SubpostLayout
-          depende de altura herdada (B8 fix 2026-05-22). */}
-      <div className="flex h-full min-h-[320px] flex-col px-4 py-4">
-        <div className="relative flex-1 overflow-hidden rounded-2xl bg-drift-surface ring-1 ring-inset ring-drift-line">
-          <SubpostLayout subpost={subposts[safeIdx]!} post={mockPost} subpostIdx={safeIdx} subpostsTotal={total} />
-        </div>
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  useFocusTrap(rootRef)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') onEdit()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onEdit])
 
-        {total > 1 && (
-          <div className="mt-3 flex shrink-0 items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => setIdx((i) => Math.max(0, i - 1))}
-              disabled={safeIdx === 0}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text disabled:opacity-30"
-              aria-label="parte anterior"
-            >
-              <Icon name="voltar" size={20} />
-            </button>
-            <span className="font-sans text-[13px] text-drift-muted">
-              Parte <span className="font-mono">{safeIdx + 1}</span> de <span className="font-mono">{total}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setIdx((i) => Math.min(total - 1, i + 1))}
-              disabled={safeIdx === total - 1}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text disabled:opacity-30"
-              aria-label="próxima parte"
-            >
-              <Icon name="seta" size={20} />
-            </button>
-          </div>
-        )}
+  return (
+    <div
+      className={`${FULL_PAGE_CARD_CONTAINER_CLASS} z-50`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Prévia"
+      data-compose-preview="true"
+      ref={rootRef}
+    >
+      <p className="mx-3 mt-3 shrink-0 rounded-xl bg-drift-surface px-3.5 py-2.5 font-sans text-[14px] font-semibold text-drift-text ring-1 ring-inset ring-drift-line">
+        Prévia · assim chega no feed
+      </p>
+      <div className="relative mx-3 mt-3 min-h-0 flex-1">
+        <div className={FEED_CARD_FRAME_CLASS} data-feed-card-frame="true">
+          <PreviewPostViewer
+            preview
+            post={mockPost}
+            isMine
+            pendingAction={null}
+            onSpread={noop}
+            onBury={noop}
+            onClose={noop}
+          />
+        </div>
       </div>
-    </FullPageCard>
+      <div className="flex shrink-0 items-center justify-end gap-2.5 px-3 pb-7 pt-3">
+        <Btn kind="line" onClick={onEdit}>
+          Editar
+        </Btn>
+        <Btn kind="ink" onClick={onPublish} disabled={publishDisabled} testId="preview-publish">
+          {publishLabel}
+        </Btn>
+      </div>
+    </div>
   )
 }

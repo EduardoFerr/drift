@@ -63,10 +63,12 @@ describe('buildImetaTag', () => {
     )
   })
 
-  it('rejeita valor com espaço (wire format NIP-94)', () => {
-    expect(() => buildImetaTag({ url: SAMPLE_URL, alt: 'tem espaço aqui' })).toThrow(
-      /não pode conter espaço/,
-    )
+  it('aceita valor com espaço (NIP-92 separa só no primeiro espaço)', () => {
+    expect(buildImetaTag({ url: SAMPLE_URL, alt: 'tem espaço aqui' })).toContain('alt tem espaço aqui')
+  })
+
+  it('rejeita valor com quebra de linha', () => {
+    expect(() => buildImetaTag({ url: SAMPLE_URL, alt: 'linha\noutra' })).toThrow(/quebra de linha/)
   })
 
   it('omite campos undefined', () => {
