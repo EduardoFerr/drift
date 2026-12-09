@@ -1930,8 +1930,8 @@ function HomeEmpty({ tab, me }: { tab: FeedTab; me: string | null }) {
           // fraco (0,5), abaixo do limiar (0,8); dar Drift em algo da pessoa
           // fortalece o laço (0,8) — motor em src/lib/contagion.ts.
           followsSomeone
-            ? 'Seguir abre o caminho, mas ainda não basta. Quando você dá Drift em algo de alguém que segue, o que essa pessoa espalhar começa a chegar aqui.'
-            : 'Aqui chega o que as pessoas que você segue espalham, depois que você dá Drift em algo delas. Siga autores ao abrir os posts deles.'
+            ? 'Seguir abre o caminho, mas ainda não basta. Quando você dá Drift em algo de alguém que segue, os posts em que essa pessoa der Drift começam a chegar aqui.'
+            : 'Aqui chegam os posts em que as pessoas que você segue dão Drift, depois que você dá Drift em algo delas. Siga autores ao abrir os posts deles.'
         }
       >
         <SecondaryAction onClick={() => void setFeedTab('global')}>Ver Global ›</SecondaryAction>

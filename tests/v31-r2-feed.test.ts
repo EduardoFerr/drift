@@ -237,7 +237,7 @@ describe('App.tsx · ligações de F3', () => {
 
   it('Boca a boca vazio para quem já segue explica a regra (seguir não basta; Drift abre)', () => {
     expect(APP).toContain(
-      'Seguir abre o caminho, mas ainda não basta. Quando você dá Drift em algo de alguém que segue, o que essa pessoa espalhar começa a chegar aqui.',
+      'Seguir abre o caminho, mas ainda não basta. Quando você dá Drift em algo de alguém que segue, os posts em que essa pessoa der Drift começam a chegar aqui.',
     )
   })
 

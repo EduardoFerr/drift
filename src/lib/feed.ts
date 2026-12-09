@@ -418,7 +418,7 @@ export async function bumpUnseenCount(ev: UnseenEvent): Promise<void> {
       return
     }
     if (ev.spreaderPub === me || !following.has(ev.spreaderPub)) return
-    const row = await db.get<{ author_pub: string }>(`SELECT author_pub FROM posts WHERE id = ?`, [ev.postId])
+    const row = await db.get<{ author_pub: string }>(`SELECT p.author_pub FROM posts p WHERE p.id = ?`, [ev.postId])
     if (row && me && row.author_pub === me) return
     bumpContagioUnseen()
   } catch (err) {
