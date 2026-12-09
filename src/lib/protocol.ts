@@ -9,9 +9,11 @@
  *   4. Publica em todos os relays
  *   5. Retorna o evento publicado
  *
- * IMPORTANTE: NÃO escreve no SQLite. Materialização é trabalho
+ * IMPORTANTE: NÃO escreve no SQLite direto. Materialização é trabalho
  * exclusivo de onNostrEvent() (events.ts). Quando o relay confirma,
- * o evento volta pelo subscribe ativo e é persistido lá.
+ * o evento volta pelo subscribe ativo e é persistido lá. Exceção de
+ * caminho (não de porta): `createPost` entrega o próprio post a
+ * onNostrEvent logo após publicar, para ele aparecer sem esperar o eco.
  *
  * ─── Sobre tags `e` e `p` (NIP-01) ─────────────────────────────────
  *
@@ -161,6 +163,18 @@ export async function createPost(input: CreatePostInput): Promise<SignedEvent> {
   // Dev-seed (hermetic) não publica de propósito: ok=0 ali não é falha.
   if (result.ok === 0 && !isHermeticPublish()) {
     throw new PublishFailedError(result, event)
+  }
+  // Rodada 2, item 3: o próprio post entra no banco local na hora, pelo
+  // pipeline canônico (mesma porta do eco do relay — verifica, valida e
+  // grava com INSERT OR IGNORE; o eco depois não duplica). Antes o post
+  // só aparecia quando o relay devolvia, e alguns relays não devolvem.
+  // Mesmo padrão de ots-stamper.ts. Falha aqui não desfaz a publicação:
+  // o post já está na rede e o eco ainda pode gravá-lo.
+  try {
+    const { onNostrEvent } = await import('./events')
+    await onNostrEvent(event)
+  } catch (err) {
+    console.warn('[protocol] post publicado, mas a gravação local falhou (o eco do relay tenta de novo):', err)
   }
   return event
 }
