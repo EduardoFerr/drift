@@ -1,67 +1,19 @@
 /*
- * Fontes locais — Syne (display) + DM Mono (body/UI). V2 do redesign
- * v0.7. Bundled via @fontsource/* packages: Vite empacota os woff2 em
- * /assets/, zero requests pra fonts.googleapis.com ou fonts.gstatic.com.
- *
- * LOCK_VIA_TEST em manifesto-conformance.test.ts garante que nenhum
- * import de Google Fonts URL volta a aparecer no source.
- *
- * Subset latin (latin-ext incluído via fontsource default). Variable
- * font Syne cobre weights 400-800 num único woff2 (~30KB); DM Mono
- * tem arquivos por weight.
- *
- * Atribuição (SIL OFL): ver Docs/fonts-licenses.md.
+ * Fontes locais do sistema v3.1 (@fontsource, empacotadas pelo Vite em
+ * /assets/; nenhum request a servidor de fontes externo):
+ *   - Inter (variable)        texto e interface        → font-sans
+ *   - Inter Tight (variable)  títulos (display)        → font-display
+ *   - IBM Plex Mono 400-600   números (alcance, horas) → font-mono
+ * Licenças em Docs/fonts-licenses.md. Antes (até v3.0): Syne + DM Mono.
  */
-@import '@fontsource-variable/syne/wght.css';
-@import '@fontsource/dm-mono/300.css';
-@import '@fontsource/dm-mono/400.css';
-@import '@fontsource/dm-mono/500.css';
-@import '@fontsource/dm-mono/300-italic.css';
-
-/*
- * Theme palettes — Cinder (default) / Rosenholz / Velatura.
- * @import must come BEFORE @tailwind directives (CSS spec requires
- * @imports at the top). Vite + postcss-import resolve relative path.
- */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/inter-tight/wght.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/600.css';
 @import './styles/themes.css';
 @import './styles/ripple.css';
 @import './styles/timeline-scrubber.css';
-
-/*
- * Round CWV-2 §3.4 — Font optimization. @fontsource ships
- * `font-display: swap` por default em versões recentes, mas reforça
- * explicitamente — Lighthouse audit (Robin §3.4.1) marca FOIT como
- * regressão CLS/LCP. Override roda DEPOIS dos @import (cascata CSS),
- * sobrescrevendo descriptors do @fontsource.
- *
- * `size-adjust` + `ascent-override` + `descent-override` +
- * `line-gap-override` alinham métricas do fallback com a font custom,
- * eliminando CLS de FOUT (-0.03 CLS estimado, Robin §3.4.3).
- *
- * Métricas Syne (display, OFL): em 1000 units/em
- *   ascent  900, descent 250, line-gap 0  → ascent-override 90%, descent-override 25%
- * Métricas DM Mono (body): em 1000 units/em
- *   ascent  928, descent 235, line-gap 0  → ascent-override 92.8%, descent-override 23.5%
- *
- * Subset PT-BR DEFER (Robin §12) — latin completo necessário; ROI ~15 KB
- * marginal vs. complexidade de pipeline custom.
- */
-@font-face {
-  font-family: 'Syne Variable';
-  font-display: swap;
-  size-adjust: 100%;
-  ascent-override: 90%;
-  descent-override: 25%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: 'DM Mono';
-  font-display: swap;
-  size-adjust: 100%;
-  ascent-override: 92.8%;
-  descent-override: 23.5%;
-  line-gap-override: 0%;
-}
 
 @tailwind base;
 @tailwind components;
@@ -237,3 +189,11 @@ body::after {
   z-index: 999;
 }
 
+
+/* v3.1 — títulos em Inter Tight: tracking negativo com respiro entre palavras. */
+@layer utilities {
+  .tracking-head {
+    letter-spacing: -0.035em;
+    word-spacing: 0.1em;
+  }
+}

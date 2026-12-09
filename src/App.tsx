@@ -243,7 +243,7 @@ function AboutCardLayer({ onClose }: { onClose: () => void }) {
 
   return (
     <FullPageCard onClose={onClose} title="sobre" ariaLabel="sobre o cliente Drift">
-      <div className="space-y-3 px-4 py-5 font-mono">
+      <div className="space-y-3 px-4 py-5 font-sans">
         {/* Versão sempre visível — info-card sem accordion */}
         <div className="rounded-2xl border border-drift-border/40 bg-drift-surface/50 px-5 py-4">
           <div className="text-[10px] uppercase tracking-tag text-drift-muted/50">
@@ -265,7 +265,7 @@ function AboutCardLayer({ onClose }: { onClose: () => void }) {
         />
         <Collapse open={openSection === 0}>
           <div className="space-y-3">
-            <p className="px-1 font-mono text-[10px] text-drift-muted/60">
+            <p className="px-1 font-sans text-[10px] text-drift-muted/60">
               drift é descentralizado sobre nostr. 34 princípios públicos definem o que o cliente pode e não pode fazer.
             </p>
             <div className="space-y-2 pl-3">
@@ -281,7 +281,7 @@ function AboutCardLayer({ onClose }: { onClose: () => void }) {
                 href="https://github.com/EduardoFerr/drift/blob/main/Docs/manifesto.md"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block w-full rounded-xl bg-drift-accent2 px-4 py-3 text-center font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85"
+                className="block w-full rounded-xl bg-drift-accent2 px-4 py-3 text-center font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85"
               >
                 ler manifesto completo ↗
               </a>
@@ -296,7 +296,7 @@ function AboutCardLayer({ onClose }: { onClose: () => void }) {
           onToggle={() => toggle(1)}
         />
         <Collapse open={openSection === 1}>
-          <p className="px-1 font-mono text-[10px] leading-relaxed text-drift-muted/60">
+          <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
             eventos imutáveis assinados (kinds 9078–9081). score determinístico. identidade portável via nsec1. PWA + tauri opcional.
           </p>
         </Collapse>
@@ -309,7 +309,7 @@ function AboutCardLayer({ onClose }: { onClose: () => void }) {
         />
         <Collapse open={openSection === 2}>
           <div className="space-y-3">
-            <p className="px-1 font-mono text-[10px] leading-relaxed text-drift-muted/60">
+            <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
               se você dispensou o aviso de nova versão, pode aplicar a atualização aqui. fixes de segurança e novas features ficam pendentes até reload do service worker (manifesto §17 — sem update silencioso).
             </p>
             <div className="pl-3">
@@ -326,7 +326,7 @@ function AboutCardLayer({ onClose }: { onClose: () => void }) {
         />
         <Collapse open={openSection === 3}>
           <div className="space-y-3">
-            <p className="px-1 font-mono text-[10px] leading-relaxed text-drift-muted/60">
+            <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
               se algum painel ficou preso em 'erro ao carregar', limpa todos os caches do service worker e recarrega. mais agressivo que atualizar versão.
             </p>
             <div className="pl-3">
@@ -456,7 +456,7 @@ function UpdateVersionButton() {
       disabled={busy}
       // aria-live anuncia mudanças de status pra screen readers
       aria-live="polite"
-      className={`w-full rounded-xl px-4 py-3 font-mono text-[12px] uppercase tracking-meta font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
+      className={`w-full rounded-xl px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
         needRefresh || status === 'reloading'
           ? 'bg-drift-accent2 text-drift-bg hover:bg-drift-accent2/85'
           : status === 'checking' || status === 'applying'
@@ -488,7 +488,7 @@ function ClearCacheButton() {
     <button
       onClick={() => void handleClick()}
       disabled={busy}
-      className="w-full rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
+      className="w-full rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
     >
       {busy ? 'limpando…' : '↻ limpar cache e recarregar'}
     </button>
@@ -497,7 +497,7 @@ function ClearCacheButton() {
 
 function ManifestoLine({ n, text }: { n: string; text: string }) {
   return (
-    <div className="flex gap-3 font-mono text-[11px]">
+    <div className="flex gap-3 font-sans text-[11px]">
       <span className="shrink-0 text-drift-accent">{n}</span>
       <span className="text-drift-muted/60">{text}</span>
     </div>
@@ -1332,7 +1332,7 @@ function App() {
     // ficando absurdo. NavBar e FullPageCard têm seus próprios
     // max-w-md mx-auto pra ficarem alinhados com o app centrado.
     // User feedback 2026-05-08.
-    <div className="mx-auto flex h-[100dvh] max-w-md flex-col border-drift-border font-mono text-sm sm:border-x">
+    <div className="mx-auto flex h-[100dvh] max-w-md flex-col border-drift-border font-sans text-sm sm:border-x">
       <HomeHeader
         identity={boot.identity}
         userWeight={userWeight}
@@ -1720,7 +1720,7 @@ function HomeHeader({
               Sinaliza pro dev/QA que os dados NÃO são reais. */}
           {devSeedActive && (
             <span
-              className="rounded-full border border-drift-warning/40 bg-drift-warning/15 px-2 py-[2px] font-mono text-[9px] font-medium uppercase tracking-meta text-drift-warning"
+              className="rounded-full border border-drift-warning/40 bg-drift-warning/15 px-2 py-[2px] font-sans text-[9px] font-medium uppercase tracking-meta text-drift-warning"
               title="Banco populado por fixtures de teste (dev-seed). Estes dados não são reais."
             >
               dev seed
@@ -1790,7 +1790,7 @@ function FeedSnapshotAgeBadge() {
       : `${Math.floor(ageMin / 1440)}d`
   return (
     <div
-      className="font-mono text-[10px] uppercase tracking-meta text-drift-warning/70"
+      className="font-sans text-[10px] uppercase tracking-meta text-drift-warning/70"
       title="snapshot do feed; toque ↻ atualizar pra refresh"
       aria-live="polite"
     >
@@ -1807,14 +1807,14 @@ function HomeEmpty({ tab }: { tab: FeedTab }) {
     // novo). Melhor dizer isso do que mostrar a lista de outra aba.
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 px-8" role="alert">
-        <p className="max-w-prose text-center font-mono text-[12px] leading-relaxed text-drift-muted">
+        <p className="max-w-prose text-center font-sans text-[12px] leading-relaxed text-drift-muted">
           Não deu para carregar esta aba agora. Se o Drift acabou de ser atualizado, recarregar traz a
           versão nova — seus dados continuam aqui.
         </p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="rounded-lg border border-drift-accent2/60 px-4 py-2 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+          className="rounded-lg border border-drift-accent2/60 px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
         >
           ↻ recarregar
         </button>
@@ -1833,7 +1833,7 @@ function HomeEmpty({ tab }: { tab: FeedTab }) {
       : 'Nenhum post no feed ainda. Toque ➕ pra publicar o primeiro — ele vai dar a volta pelos relays e voltar.'
   return (
     <div className="flex h-full items-center justify-center px-8">
-      <p className="max-w-prose text-center font-mono text-[12px] leading-relaxed text-drift-muted">
+      <p className="max-w-prose text-center font-sans text-[12px] leading-relaxed text-drift-muted">
         {msg}
       </p>
     </div>
@@ -1906,13 +1906,13 @@ function EndOfFeed({
   return (
     <div className="relative h-full w-full overflow-hidden rounded border border-drift-border bg-drift-surface">
       <div className="flex h-full flex-col items-center justify-center gap-6 px-8 text-center">
-        <div className="font-mono text-[10px] uppercase tracking-tag text-drift-muted">
+        <div className="font-sans text-[10px] uppercase tracking-tag text-drift-muted">
           fim do feed · {tabLabel}
         </div>
         <h2 className="font-display text-xl font-bold leading-title tracking-title text-drift-text">
           Você viu tudo por aqui.
         </h2>
-        <p className="max-w-prose font-mono text-[12px] leading-relaxed text-drift-muted">
+        <p className="max-w-prose font-sans text-[12px] leading-relaxed text-drift-muted">
           Posts novos chegam continuamente via relays. Atualize pra
           checar agora, ou volte pro topo pra reler o feed atual —
           manifesto §6 (verdade por eventos).
@@ -1941,19 +1941,19 @@ function EndOfFeed({
           <button
             onClick={() => void handleRefresh()}
             disabled={refreshing}
-            className="rounded bg-drift-accent px-4 py-2.5 font-mono text-[12px] font-bold uppercase tracking-meta text-drift-bg transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2 focus-visible:ring-offset-2 focus-visible:ring-offset-drift-bg"
+            className="rounded bg-drift-accent px-4 py-2.5 font-sans text-[12px] font-bold uppercase tracking-meta text-drift-bg transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2 focus-visible:ring-offset-2 focus-visible:ring-offset-drift-bg"
           >
             {refreshing ? '⟳ verificando…' : '↻ atualizar feed'}
           </button>
           <button
             onClick={onJumpToTop}
-            className="rounded border border-drift-border px-4 py-2.5 font-mono text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-text hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+            className="rounded border border-drift-border px-4 py-2.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-text hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
           >
             ↑ voltar pro topo
           </button>
           <button
             onClick={onBack}
-            className="font-mono text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+            className="font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
           >
             ← voltar 1 post
           </button>
@@ -1962,7 +1962,7 @@ function EndOfFeed({
             "atualizar" de "voltar pro topo" mesmo quando posts
             não mudou. h-4 fixo evita layout shift. */}
         <div
-          className="h-4 font-mono text-[10px] tracking-meta text-drift-accent2"
+          className="h-4 font-sans text-[10px] tracking-meta text-drift-accent2"
           aria-live="polite"
         >
           {statusMsg ?? ''}
@@ -2013,7 +2013,7 @@ function MapOverlay({
     <div className="flex items-center gap-2">
       <button
         onClick={() => setShowExplainer(true)}
-        className="flex h-[26px] w-[26px] items-center justify-center rounded-full border border-drift-border font-mono text-[13px] font-semibold leading-none text-drift-muted transition-colors hover:border-drift-accent2 hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+        className="flex h-[26px] w-[26px] items-center justify-center rounded-full border border-drift-border font-sans text-[13px] font-semibold leading-none text-drift-muted transition-colors hover:border-drift-accent2 hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
         aria-label="legenda do mapa — o que cada símbolo significa"
         title="legenda: o que cada cor/símbolo significa no mapa"
       >
@@ -2021,7 +2021,7 @@ function MapOverlay({
       </button>
       <button
         onClick={onClose}
-        className="rounded border border-drift-border px-3 py-[5px] font-mono text-[10px] uppercase tracking-[2px] text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+        className="rounded border border-drift-border px-3 py-[5px] font-sans text-[10px] uppercase tracking-[2px] text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
         aria-label="fechar mapa"
       >
         fechar
@@ -2473,14 +2473,14 @@ function SettingsRoot({ onClose }: { onClose: () => void }) {
                         </span>
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span
-                            className={`font-mono text-[13px] ${
+                            className={`font-sans text-[13px] ${
                               item.danger ? 'text-drift-danger' : 'text-drift-text'
                             }`}
                           >
                             {item.label}
                           </span>
                           <span
-                            className={`truncate font-mono text-[10px] ${
+                            className={`truncate font-sans text-[10px] ${
                               item.danger ? 'text-drift-danger/30' : 'text-drift-muted/40'
                             }`}
                           >
@@ -2504,7 +2504,7 @@ function SettingsRoot({ onClose }: { onClose: () => void }) {
           )
         })}
 
-        <p className="px-2 pt-2 font-mono text-[10px] leading-relaxed text-drift-muted/60">
+        <p className="px-2 pt-2 font-sans text-[10px] leading-relaxed text-drift-muted/60">
           algumas alterações podem exigir reinicialização do app.
         </p>
       </div>
@@ -2710,7 +2710,7 @@ function BootView({ state }: { state: BootState }) {
   }
 
   return (
-    <main className="min-h-full p-6 font-mono text-sm sm:p-10">
+    <main className="min-h-full p-6 font-sans text-sm sm:p-10">
       <div className="mx-auto max-w-2xl">
         <header className="mb-10">
           <h1 className="font-display text-[25px] font-extrabold leading-none tracking-[-0.5px] text-drift-text">
@@ -2933,7 +2933,7 @@ function BootView({ state }: { state: BootState }) {
               <button
                 type="button"
                 onClick={() => void clearLocalAndReload()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-drift-bury bg-drift-bury/15 px-4 py-3 font-mono text-[13px] font-bold uppercase tracking-[2px] text-drift-bury transition-colors hover:bg-drift-bury/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-bury"
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-drift-bury bg-drift-bury/15 px-4 py-3 font-sans text-[13px] font-bold uppercase tracking-[2px] text-drift-bury transition-colors hover:bg-drift-bury/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-bury"
                 title="apaga OPFS + IndexedDB + localStorage e recarrega — destrói dados locais"
               >
                 <span className="text-base">🗑️</span>
@@ -2957,7 +2957,7 @@ function BootView({ state }: { state: BootState }) {
               <button
                 type="button"
                 onClick={() => void forceUpdateAndReload()}
-                className="rounded border border-drift-accent/60 bg-drift-bg/40 px-4 py-2 font-mono text-[12px] uppercase tracking-[2px] text-drift-accent transition-colors hover:border-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+                className="rounded border border-drift-accent/60 bg-drift-bg/40 px-4 py-2 font-sans text-[12px] uppercase tracking-[2px] text-drift-accent transition-colors hover:border-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
                 title="desregistra service worker + limpa caches + recarrega — resolve deploy stale"
               >
                 ↻ forçar atualização
@@ -3033,11 +3033,11 @@ function DiagnosticPanel({ boot }: { boot: BootState }) {
   const relaysTotal = boot.relays?.length ?? '?'
   return (
     <div className="space-y-3">
-      <p className="px-1 font-mono text-[10px] text-drift-muted/60">
+      <p className="px-1 font-sans text-[10px] text-drift-muted/60">
         estado em tempo real. use os botões se UI parecer stale.
       </p>
 
-      <div className="space-y-2.5 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 font-mono text-[12px]">
+      <div className="space-y-2.5 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 font-sans text-[12px]">
         <Row label="storage" value={storageLabel} />
         <Row
           label="sync"
@@ -3059,7 +3059,7 @@ function DiagnosticPanel({ boot }: { boot: BootState }) {
         <button
           onClick={handleRefresh}
           disabled={refreshing}
-          className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-mono text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           title="re-query SQLite e atualiza o feed local"
         >
           {refreshing ? '…' : '↻ feed'}
@@ -3067,7 +3067,7 @@ function DiagnosticPanel({ boot }: { boot: BootState }) {
         <button
           onClick={handleResync}
           disabled={resyncing}
-          className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-mono text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           title="re-subscrever em todos os relays do zero"
         >
           {resyncing ? '…' : '↻ re-subscribe'}
@@ -3077,7 +3077,7 @@ function DiagnosticPanel({ boot }: { boot: BootState }) {
       <button
         onClick={handleFetchHistory}
         disabled={historyRebuilding || !npub}
-        className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+        className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
         title="busca TODOS os eventos do meu nsec nos relays (sem janela de 7d)"
       >
         {historyRebuilding ? 'buscando histórico…' : '↻ buscar histórico completo'}
@@ -3085,10 +3085,10 @@ function DiagnosticPanel({ boot }: { boot: BootState }) {
 
       {sync.recent.length > 0 && (
         <details className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3">
-          <summary className="cursor-pointer font-mono text-[11px] uppercase tracking-meta text-drift-muted/70 hover:text-drift-text">
+          <summary className="cursor-pointer font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 hover:text-drift-text">
             últimos eventos ({sync.recent.length})
           </summary>
-          <div className="mt-3 max-h-48 overflow-y-auto font-mono text-[10px]">
+          <div className="mt-3 max-h-48 overflow-y-auto font-sans text-[10px]">
             {sync.recent.map((e, i) => (
               <div key={`${e.id}-${i}`} className="flex gap-2 py-0.5">
                 <span className="text-drift-muted/40">
@@ -3108,10 +3108,10 @@ function DiagnosticPanel({ boot }: { boot: BootState }) {
       )}
 
       <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3">
-        <div className="mb-1.5 font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+        <div className="mb-1.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
           minha npub
         </div>
-        <pre className="whitespace-pre-wrap break-all font-mono text-[10px] text-drift-text/80">
+        <pre className="whitespace-pre-wrap break-all font-sans text-[10px] text-drift-text/80">
           {boot.identity?.npubBech32}
         </pre>
       </div>
@@ -3214,7 +3214,7 @@ function Check({
             type="button"
             onClick={action.onClick}
             title={action.title}
-            className="rounded border border-drift-accent/60 bg-drift-bg/40 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[2px] text-drift-accent transition-colors hover:border-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+            className="rounded border border-drift-accent/60 bg-drift-bg/40 px-3 py-1.5 font-sans text-[10px] uppercase tracking-[2px] text-drift-accent transition-colors hover:border-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
           >
             {action.label}
           </button>
@@ -3250,7 +3250,7 @@ function MemoryStorageBanner() {
     <div className="pointer-events-none absolute inset-x-0 top-3 z-20 px-4">
       <div
         role="alert"
-        className="pointer-events-auto flex items-start gap-3 rounded-xl border border-drift-warning/60 bg-drift-surface px-4 py-3 font-mono text-[12px] text-drift-text"
+        className="pointer-events-auto flex items-start gap-3 rounded-xl border border-drift-warning/60 bg-drift-surface px-4 py-3 font-sans text-[12px] text-drift-text"
       >
         <span className="flex-1">
           ⚠ este navegador não guarda dados do drift: sua identidade e seus posts

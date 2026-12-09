@@ -15,7 +15,7 @@
  *   - `private`            ⚫ neutro     — membership/whitelist
  *   - `unknown`            ⚫ neutro     — NIP-11 sem `drift_policy`, política não declarada
  *
- * Visual: rounded-lg, font-mono uppercase tracking-meta, ~24px tall.
+ * Visual: rounded-lg, font-sans uppercase tracking-meta, ~24px tall.
  * Sempre com aria-label expandido pra screen reader entender contexto.
  */
 
@@ -90,7 +90,7 @@ export function RelayTierBadge({ tier, size = 'sm' }: RelayTierBadgeProps) {
       : 'px-2 py-0.5 text-[10px]'
   return (
     <span
-      className={`inline-flex items-center rounded-md border font-mono uppercase tracking-meta ${TONE_CLASSES[cfg.tone]} ${sizeCls}`}
+      className={`inline-flex items-center rounded-md border font-sans uppercase tracking-meta ${TONE_CLASSES[cfg.tone]} ${sizeCls}`}
       aria-label={`política do relay: ${cfg.label} — ${cfg.ariaSuffix}`}
       title={cfg.ariaSuffix}
     >

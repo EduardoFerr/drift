@@ -5,27 +5,31 @@ requests pra `fonts.googleapis.com` ou `fonts.gstatic.com` em runtime
 — LOCK_VIA_TEST em `tests/manifesto-conformance.test.ts` falha CI se
 URL externa de fontes reaparecer.
 
-## Syne (display)
+## Inter (texto e interface) — v3.1
 
-- **Designer:** Bonjour Monde (Lucas Descroix, Mateusz Machalski, Vivien Bertin)
-- **Source:** <https://github.com/bonjour-monde/fonderie-bonjour-monde-typefaces>
-- **Pacote npm:** `@fontsource-variable/syne` (variable font, weights 400-800)
-- **License:** SIL Open Font License 1.1 — texto completo em
-  `node_modules/@fontsource-variable/syne/LICENSE`
-- **Uso no Drift:** font-family `display` em `tailwind.config.js`.
-  Logo, títulos de card, decorative letter (V4), badges DRIFT/SINK
-  (V3.5). Variable font cobre weights 400-800 num único arquivo woff2.
+- **Designer:** Rasmus Andersson
+- **Source:** <https://github.com/rsms/inter>
+- **Pacote npm:** `@fontsource-variable/inter` (variable, wght)
+- **License:** SIL Open Font License 1.1 — `node_modules/@fontsource-variable/inter/LICENSE`
+- **Uso no Drift:** font-family `sans` em `tailwind.config.js`. Corpo, rótulos e botões.
 
-## DM Mono (body / UI)
+## Inter Tight (títulos) — v3.1
 
-- **Designer:** Colophon Foundry, Jonny Pinhorn (commissioned by Google)
-- **Source:** <https://github.com/googlefonts/dm-mono>
-- **Pacote npm:** `@fontsource/dm-mono` (weights 300/400/500 + 300-italic)
-- **License:** SIL Open Font License 1.1 — texto completo em
-  `node_modules/@fontsource/dm-mono/LICENSE`
-- **Uso no Drift:** font-family `mono` em `tailwind.config.js`.
-  Body text, labels, stats, captions, mono-friendly content. Default
-  da maioria dos componentes.
+- **Designer:** Rasmus Andersson
+- **Source:** <https://github.com/rsms/inter>
+- **Pacote npm:** `@fontsource-variable/inter-tight` (variable, wght)
+- **License:** SIL Open Font License 1.1 — `node_modules/@fontsource-variable/inter-tight/LICENSE`
+- **Uso no Drift:** font-family `display`. Títulos de tela, com a utility `tracking-head`.
+
+## IBM Plex Mono (números) — v3.1
+
+- **Designer:** Mike Abbink, Bold Monday (IBM)
+- **Source:** <https://github.com/IBM/plex>
+- **Pacote npm:** `@fontsource/ibm-plex-mono` (400/500/600)
+- **License:** SIL Open Font License 1.1 — `node_modules/@fontsource/ibm-plex-mono/LICENSE`
+- **Uso no Drift:** font-family `mono`. Só números: alcance, horas, contadores.
+
+Até a v3.0 o app usava Syne (display) e DM Mono (corpo), ambas OFL 1.1; saíram no redesign v3.1.
 
 ## SIL OFL — compatibilidade com MIT
 

@@ -227,7 +227,7 @@ export function SettingExplainer({
 function AdvancedBadge() {
   return (
     <span
-      className="shrink-0 rounded border border-drift-accent2/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-meta text-drift-accent2"
+      className="shrink-0 rounded border border-drift-accent2/40 px-2 py-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-accent2"
       aria-label="setting avançada"
     >
       avançado
@@ -263,7 +263,7 @@ function ExplainerBody({
   return (
     <>
       {/* Description — plain language, always visible */}
-      <p className="mb-3 font-mono text-[12px] leading-relaxed text-drift-body">
+      <p className="mb-3 font-sans text-[12px] leading-relaxed text-drift-body">
         {description}
       </p>
 
@@ -276,7 +276,7 @@ function ExplainerBody({
           <span aria-hidden="true" className="mt-0.5 shrink-0">
             <WarningIcon size={14} strokeWidth={2} />
           </span>
-          <p className="font-mono text-[11px] leading-relaxed">{warning}</p>
+          <p className="font-sans text-[11px] leading-relaxed">{warning}</p>
         </div>
       )}
 
@@ -286,7 +286,7 @@ function ExplainerBody({
       {/* Meta info — impacto/default/reversível gateado por
           menu_detail_show_details (Phase 6). Default ON pra novice. */}
       {showDetails && (
-        <dl className="space-y-1.5 font-mono text-[11px] leading-relaxed text-drift-body/85">
+        <dl className="space-y-1.5 font-sans text-[11px] leading-relaxed text-drift-body/85">
           {impact && (
             <MetaRow icon={<InfoIcon size={12} strokeWidth={2} />} label="Impacto">
               {impact}
@@ -317,7 +317,7 @@ function ExplainerBody({
       {/* Reference manifesto — gateado por menu_detail_show_manifesto
           (Phase 6). Default OFF — jargão pra power user. */}
       {reference && showManifesto && (
-        <p className="mt-3 border-t border-drift-border/40 pt-2 font-mono text-[10px] text-drift-muted">
+        <p className="mt-3 border-t border-drift-border/40 pt-2 font-sans text-[10px] text-drift-muted">
           Referência: <span className="text-drift-accent2">{reference}</span>
         </p>
       )}

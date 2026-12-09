@@ -74,8 +74,8 @@ function Toggle({
       className="flex w-full items-start justify-between gap-3.5 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 text-left transition-colors hover:border-drift-accent2/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
     >
       <div className="flex-1 min-w-0">
-        <div className="font-mono text-[13px] text-drift-text">{label}</div>
-        <div className="mt-0.5 font-mono text-[10px] text-drift-muted/40">
+        <div className="font-sans text-[13px] text-drift-text">{label}</div>
+        <div className="mt-0.5 font-sans text-[10px] text-drift-muted/40">
           {hint}
         </div>
       </div>
@@ -250,7 +250,7 @@ export function LocationCard({ onClose }: CardProps) {
               esclarecendo que GPS só dispara ao publicar/driftar
               (não trava a UI ativando). */}
           <div
-            className="mt-3 min-h-[88px] rounded-xl border border-drift-border/40 bg-drift-surface/40 px-4 py-3 font-mono text-[11px] leading-relaxed text-drift-body"
+            className="mt-3 min-h-[88px] rounded-xl border border-drift-border/40 bg-drift-surface/40 px-4 py-3 font-sans text-[11px] leading-relaxed text-drift-body"
             aria-live="polite"
           >
             {current ? (
@@ -318,7 +318,7 @@ export function MapViewCard({ onClose }: CardProps) {
                   role="radio"
                   aria-checked={active}
                   onClick={() => void setPref('map_view', opt.value)}
-                  className={`relative z-10 flex-1 rounded-xl px-3 py-3 font-mono text-[12px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
+                  className={`relative z-10 flex-1 rounded-xl px-3 py-3 font-sans text-[12px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
                     active
                       ? 'text-drift-accent2'
                       : 'text-drift-muted hover:text-drift-text'
@@ -479,7 +479,7 @@ function Alert({
       : 'border-drift-warning/20 bg-drift-warning/5 text-drift-warning'
   const titleColor = tone === 'error' ? 'text-drift-danger' : 'text-drift-warning'
   return (
-    <div role="alert" className={`rounded-xl border px-4 py-3 font-mono text-[11px] leading-relaxed ${colors}`}>
+    <div role="alert" className={`rounded-xl border px-4 py-3 font-sans text-[11px] leading-relaxed ${colors}`}>
       <strong className={`block text-[12px] ${titleColor}`}>{title}</strong>
       <span className="mt-1 block opacity-50">{children}</span>
     </div>
@@ -605,7 +605,7 @@ export function BlobsCard({ onClose }: CardProps) {
           />
 
           {!useIpfs && (
-            <div className="mt-3 rounded-xl border border-drift-border/40 bg-drift-surface/40 px-4 py-3 font-mono text-[11px] text-drift-body">
+            <div className="mt-3 rounded-xl border border-drift-border/40 bg-drift-surface/40 px-4 py-3 font-sans text-[11px] text-drift-body">
               IPFS desligado. Imagens carregam normalmente via HTTP (servidor central).
             </div>
           )}
@@ -613,26 +613,26 @@ export function BlobsCard({ onClose }: CardProps) {
           {useIpfs && !stats && !loading && (
             <button
               onClick={() => void refresh()}
-              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               ⊕ inicializar helia
             </button>
           )}
 
           {useIpfs && loading && (
-            <div className="px-1 font-mono text-[11px] text-drift-muted/50">
+            <div className="px-1 font-sans text-[11px] text-drift-muted/50">
               inicializando helia…
             </div>
           )}
 
           {useIpfs && error && (
-            <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-mono text-[11px] text-drift-danger">
+            <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
               falha: {error}
             </div>
           )}
 
           {useIpfs && stats && (
-            <div className="space-y-3 rounded-xl border border-drift-border/30 bg-drift-surface/30 p-4 font-mono text-[12px]">
+            <div className="space-y-3 rounded-xl border border-drift-border/30 bg-drift-surface/30 p-4 font-sans text-[12px]">
               <Row
                 label="estado"
                 value={stats.running ? '● rodando' : '○ parado'}
@@ -904,7 +904,7 @@ export function PeersCard({ onClose }: CardProps) {
                     disabled={!identity?.npubBech32}
                     aria-label="copiar npub"
                     title={identity?.npubBech32 ?? ''}
-                    className="group flex items-center gap-2 rounded-lg border border-drift-border/30 bg-drift-surface/40 px-2.5 py-1.5 font-mono text-[10px] text-drift-muted/60 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                    className="group flex items-center gap-2 rounded-lg border border-drift-border/30 bg-drift-surface/40 px-2.5 py-1.5 font-sans text-[10px] text-drift-muted/60 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                   >
                     <span className="break-all">
                       {identity?.npubBech32
@@ -917,14 +917,14 @@ export function PeersCard({ onClose }: CardProps) {
                   </button>
                 </div>
               ) : (
-                <div className="font-mono text-[11px] text-drift-muted/40 text-center py-8">
+                <div className="font-sans text-[11px] text-drift-muted/40 text-center py-8">
                   gerando QR…
                 </div>
               )}
             </div>
             <button
               onClick={() => void handleCopyLink()}
-              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {copied ? '✓ copiado' : typeof navigator.share === 'function' ? '↗ compartilhar link' : '⎘ copiar link'}
             </button>
@@ -946,7 +946,7 @@ export function PeersCard({ onClose }: CardProps) {
           <div className="space-y-2">
               <div id={scanDivId} className="hidden" />
               <div className="flex gap-2">
-                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus-within:ring-2 focus-within:ring-drift-accent2/40">
+                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus-within:ring-2 focus-within:ring-drift-accent2/40">
                   ◉ câmera
                   <input
                     type="file"
@@ -956,7 +956,7 @@ export function PeersCard({ onClose }: CardProps) {
                     className="sr-only"
                   />
                 </label>
-                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/25 hover:text-drift-accent2 focus-within:ring-2 focus-within:ring-drift-accent2/40">
+                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/25 hover:text-drift-accent2 focus-within:ring-2 focus-within:ring-drift-accent2/40">
                   ▣ galeria
                   <input
                     type="file"
@@ -967,7 +967,7 @@ export function PeersCard({ onClose }: CardProps) {
                 </label>
               </div>
               {scanError && (
-                <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-mono text-[11px] text-drift-danger">
+                <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
                   {scanError}
                 </div>
               )}
@@ -981,17 +981,17 @@ export function PeersCard({ onClose }: CardProps) {
                   setConnectOk(false)
                 }}
                 placeholder="npub1… ou nprofile1…"
-                className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+                className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
               />
               <button
                 onClick={() => void handleConnect()}
                 disabled={connecting || !peerInput.trim()}
-                className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 {connecting ? 'conectando…' : connectOk ? '✓ conectado' : '⊕ conectar'}
               </button>
               {connectError && (
-                <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-mono text-[11px] text-drift-danger">
+                <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
                   {connectError}
                 </div>
               )}
@@ -1014,11 +1014,11 @@ export function PeersCard({ onClose }: CardProps) {
                 <button
                   onClick={() => void handleExport()}
                   disabled={exporting || !identity}
-                  className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                  className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                 >
                   {exporting ? 'exportando…' : '↑ exportar'}
                 </button>
-                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus-within:ring-2 focus-within:ring-drift-accent2/40">
+                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus-within:ring-2 focus-within:ring-drift-accent2/40">
                   {importing ? 'importando…' : '↓ importar'}
                   <input
                     type="file"
@@ -1031,7 +1031,7 @@ export function PeersCard({ onClose }: CardProps) {
               </div>
               {exportResult && (
                 <div
-                  className={`rounded-xl border px-4 py-2.5 font-mono text-[11px] ${
+                  className={`rounded-xl border px-4 py-2.5 font-sans text-[11px] ${
                     exportResult.startsWith('falha') || exportResult.startsWith('nenhum')
                       ? 'border-drift-warning/20 bg-drift-warning/5 text-drift-warning'
                       : 'border-drift-spread/20 bg-drift-spread/5 text-drift-spread'
@@ -1042,7 +1042,7 @@ export function PeersCard({ onClose }: CardProps) {
               )}
               {importResult && (
                 <div
-                  className={`rounded-xl border px-4 py-2.5 font-mono text-[11px] ${
+                  className={`rounded-xl border px-4 py-2.5 font-sans text-[11px] ${
                     importResult.startsWith('falha')
                       ? 'border-drift-danger/20 bg-drift-danger/5 text-drift-danger'
                       : 'border-drift-spread/20 bg-drift-spread/5 text-drift-spread'
@@ -1163,7 +1163,7 @@ export function DiagnosticCard({ onClose }: CardProps) {
           <button
             onClick={handleFetchHistory}
             disabled={historyRebuilding || !npub}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           >
             {historyRebuilding ? (
               'reconstruindo…'
@@ -1188,7 +1188,7 @@ export function DiagnosticCard({ onClose }: CardProps) {
           <button
             onClick={handleRebuild}
             disabled={rebuilding}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-warning/40 bg-drift-warning/10 px-4 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/20 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/40"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-warning/40 bg-drift-warning/10 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/20 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/40"
           >
             {rebuilding ? (
               'reconstruindo…'
@@ -1351,11 +1351,11 @@ export function PermissionsCard({ onClose }: CardProps) {
                   className="flex items-center justify-between gap-3.5 rounded-xl border border-drift-border/40 bg-drift-surface/40 px-4 py-3.5"
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="font-mono text-[13px] text-drift-text">{item.label}</div>
-                    <div className="mt-0.5 font-mono text-[11px] text-drift-body/85">
+                    <div className="font-sans text-[13px] text-drift-text">{item.label}</div>
+                    <div className="mt-0.5 font-sans text-[11px] text-drift-body/85">
                       {item.hint}
                     </div>
-                    <div className={`mt-1 font-mono text-[10px] font-medium ${color}`}>
+                    <div className={`mt-1 font-sans text-[10px] font-medium ${color}`}>
                       {text}
                     </div>
                   </div>
@@ -1364,14 +1364,14 @@ export function PermissionsCard({ onClose }: CardProps) {
                     <button
                       onClick={() => void handleRequest(item)}
                       disabled={isRequesting}
-                      className="shrink-0 rounded-lg bg-drift-accent2 px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                      className="shrink-0 rounded-lg bg-drift-accent2 px-3.5 py-1.5 font-sans text-[11px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                     >
                       {isRequesting ? '…' : 'solicitar'}
                     </button>
                   )}
 
                   {s === 'denied' && (
-                    <span className="shrink-0 font-mono text-[10px] text-drift-muted">
+                    <span className="shrink-0 font-sans text-[10px] text-drift-muted">
                       libere no navegador
                     </span>
                   )}
@@ -1430,10 +1430,10 @@ function SovereigntyField({
   const dirty = local !== value
   return (
     <div className="space-y-1.5">
-      <label className="block font-mono text-[11px] uppercase tracking-meta text-drift-muted">
+      <label className="block font-sans text-[11px] uppercase tracking-meta text-drift-muted">
         {label}
       </label>
-      <p className="font-mono text-[10px] text-drift-muted/40 leading-relaxed">
+      <p className="font-sans text-[10px] text-drift-muted/40 leading-relaxed">
         {hint}
       </p>
       <div className="flex gap-1.5">
@@ -1443,14 +1443,14 @@ function SovereigntyField({
           value={local}
           onChange={(e) => setLocal(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 min-w-0 rounded-lg border border-drift-border/40 bg-drift-surface/30 px-3 py-2 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="flex-1 min-w-0 rounded-lg border border-drift-border/40 bg-drift-surface/30 px-3 py-2 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           aria-label={label}
         />
         <button
           type="button"
           onClick={() => onCommit(local.trim())}
           disabled={!dirty}
-          className="shrink-0 rounded-lg border border-drift-accent/40 bg-drift-accent/10 px-3 py-2 font-mono text-[11px] uppercase tracking-meta text-drift-accent transition-colors hover:bg-drift-accent/20 disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent/40"
+          className="shrink-0 rounded-lg border border-drift-accent/40 bg-drift-accent/10 px-3 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-accent transition-colors hover:bg-drift-accent/20 disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent/40"
         >
           salvar
         </button>
@@ -1461,7 +1461,7 @@ function SovereigntyField({
             onCommit('')
           }}
           disabled={value === ''}
-          className="shrink-0 rounded-lg border border-drift-border/40 bg-drift-surface/30 px-3 py-2 font-mono text-[11px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="shrink-0 rounded-lg border border-drift-border/40 bg-drift-surface/30 px-3 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           aria-label={`restaurar default de ${label}`}
         >
           limpar
@@ -1594,7 +1594,7 @@ export function MenuDetailCard({ onClose }: CardProps) {
       ariaLabel="quanto detalhe mostrar nas configurações"
     >
       <div className="space-y-3 px-4 py-5">
-        <p className="font-mono text-[12px] leading-relaxed text-drift-body">
+        <p className="font-sans text-[12px] leading-relaxed text-drift-body">
           Cada setting do Drift pode mostrar mais ou menos contexto.
           Aqui você decide POR CATEGORIA que tipos de detalhe quer ver
           em todas as outras configurações. Mexer aqui não muda

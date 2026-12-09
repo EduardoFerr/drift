@@ -140,7 +140,7 @@ function DialogModal() {
 
         <p
           id="dialog-message"
-          className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-drift-text/90"
+          className="whitespace-pre-wrap font-sans text-[12px] leading-relaxed text-drift-text/90"
         >
           {current.message}
         </p>
@@ -159,7 +159,7 @@ function DialogModal() {
             }}
             placeholder={current.options.placeholder}
             maxLength={current.options.maxLength}
-            className="mt-4 w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+            className="mt-4 w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
           />
         )}
 
@@ -167,7 +167,7 @@ function DialogModal() {
           {showCancel && (
             <button
               onClick={handleCancel}
-              className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {cancelLabel}
             </button>
@@ -177,8 +177,8 @@ function DialogModal() {
             onClick={handleOk}
             className={
               danger
-                ? 'flex-1 rounded-xl border border-drift-danger/30 bg-drift-danger/10 px-4 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/40'
-                : 'flex-1 rounded-xl bg-drift-accent2 px-4 py-3 font-mono text-[12px] font-medium uppercase tracking-meta text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40'
+                ? 'flex-1 rounded-xl border border-drift-danger/30 bg-drift-danger/10 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/40'
+                : 'flex-1 rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] font-medium uppercase tracking-meta text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40'
             }
           >
             {okLabel}

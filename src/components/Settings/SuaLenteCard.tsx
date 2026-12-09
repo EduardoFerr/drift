@@ -126,7 +126,7 @@ export function SuaLenteCard({ onClose }: CardProps) {
           P3: "como funciona" colapsado por default (accordion via SectionHeader)
           P4: inner card aninhado removido (espaço respira) */}
       <div className="space-y-5 px-4 py-5">
-        <p className="font-mono text-[12px] leading-relaxed text-drift-body">
+        <p className="font-sans text-[12px] leading-relaxed text-drift-body">
           A Lente reordena seu feed <strong>localmente</strong>, no
           momento da visualização. Não muda o feed dos outros, não é
           compartilhada e não afeta o score canônico dos posts.
@@ -138,14 +138,14 @@ export function SuaLenteCard({ onClose }: CardProps) {
             Volátil: troca não persiste em UserPrefs (reset on reload).
             Documentado em tests/lens-plugin-conformance.test.ts. */}
         <label className="block space-y-2">
-          <span className="block font-mono text-[11px] uppercase tracking-meta text-drift-muted">
+          <span className="block font-sans text-[11px] uppercase tracking-meta text-drift-muted">
             estratégia
           </span>
           <select
             value={activeId}
             onChange={(e) => setActiveLens(e.target.value)}
             aria-label="estratégia da lente"
-            className="w-full cursor-pointer rounded border border-drift-border/40 bg-drift-surface px-3 py-2 font-mono text-[12px] text-drift-text focus:border-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            className="w-full cursor-pointer rounded border border-drift-border/40 bg-drift-surface px-3 py-2 font-sans text-[12px] text-drift-text focus:border-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           >
             {lenses.map((l) => (
               <option key={l.id} value={l.id}>
@@ -154,7 +154,7 @@ export function SuaLenteCard({ onClose }: CardProps) {
             ))}
           </select>
           {/* Descrição da lente atual — user entende o que muda antes de aplicar */}
-          <span className="block font-mono text-[10px] leading-relaxed text-drift-muted">
+          <span className="block font-sans text-[10px] leading-relaxed text-drift-muted">
             {lenses.find((l) => l.id === activeId)?.description ?? ''}
           </span>
         </label>
@@ -171,7 +171,7 @@ export function SuaLenteCard({ onClose }: CardProps) {
             <span className="font-display text-[18px] font-semibold leading-snug text-drift-text">
               {labelFor(local)}
             </span>
-            <span className="shrink-0 font-mono text-[13px] tabular-nums text-drift-muted">
+            <span className="shrink-0 font-sans text-[13px] tabular-nums text-drift-muted">
               {pct}%
             </span>
           </div>
@@ -231,7 +231,7 @@ export function SuaLenteCard({ onClose }: CardProps) {
             })}
           </div>
 
-          <p className="font-mono text-[11px] leading-relaxed text-drift-body/85">
+          <p className="font-sans text-[11px] leading-relaxed text-drift-body/85">
             {helperText(local)}
           </p>
         </div>
@@ -406,10 +406,10 @@ function ToggleRow({
       }`}
     >
       <div className="space-y-0.5">
-        <span className="block font-mono text-[12px] text-drift-text">
+        <span className="block font-sans text-[12px] text-drift-text">
           {title}
         </span>
-        <span className="block font-mono text-[10px] leading-relaxed text-drift-muted">
+        <span className="block font-sans text-[10px] leading-relaxed text-drift-muted">
           {disabled ? 'ative a lente pra usar — ajuste a intensidade acima.' : description}
         </span>
       </div>
@@ -447,7 +447,7 @@ function ComoFuncionaCollapse() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 py-1 font-mono text-[11px] uppercase tracking-meta text-drift-muted hover:text-drift-accent2 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2/40"
+        className="flex w-full items-center justify-between gap-2 py-1 font-sans text-[11px] uppercase tracking-meta text-drift-muted hover:text-drift-accent2 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2/40"
       >
         <span>como funciona</span>
         <span aria-hidden="true">{open ? '−' : '+'}</span>
@@ -456,7 +456,7 @@ function ComoFuncionaCollapse() {
           pop instantâneo. Respeita prefers-reduced-motion. pt-3 fica DENTRO
           do Collapse pra não reservar espaço quando colapsado. */}
       <Collapse open={open}>
-        <div className="space-y-2 pt-3 font-mono text-[11px] leading-relaxed text-drift-body/85">
+        <div className="space-y-2 pt-3 font-sans text-[11px] leading-relaxed text-drift-body/85">
           <p>
             <span className="text-drift-accent2">Grafo:</span> usa quem
             você acompanha + posts que você deu drift.

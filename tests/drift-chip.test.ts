@@ -75,10 +75,10 @@ describe('driftChipSizeClass', () => {
 })
 
 describe('DRIFT_CHIP_BASE_CLASS', () => {
-  it('inclui rounded + uppercase + font-mono', () => {
+  it('inclui rounded + uppercase + font-sans', () => {
     expect(DRIFT_CHIP_BASE_CLASS).toContain('rounded')
     expect(DRIFT_CHIP_BASE_CLASS).toContain('uppercase')
-    expect(DRIFT_CHIP_BASE_CLASS).toContain('font-mono')
+    expect(DRIFT_CHIP_BASE_CLASS).toContain('font-sans')
   })
 
   it('inclui focus-visible ring (a11y)', () => {

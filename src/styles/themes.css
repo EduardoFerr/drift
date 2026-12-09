@@ -394,6 +394,14 @@
  * de mesma luminância.
  * ============================================================ */
 [data-theme='claro'] {
+  /* v3.1 — tokens do kit: superfície 2 (campos, chips), linha de
+   * separação (mais clara que a borda de componentes), vermelho de
+   * preenchimento (botão Drift) e o que vai sobre ele. */
+  --drift-surf2: #edebe5;
+  --drift-line: #dedbd3;
+  --drift-red: #e5341d;
+  --drift-on-red: #ffffff;
+  --drift-ok: #2f8f5b;
   /* Base — HIMYM R1 rebalance 2026-05-17:
    *   accent: café #6e4e3f → rosé-warm Morandi #a87870 (Robin nudge —
    *     café era "carimbo agressivo"; Morandi usa rosé pálido, não marrom).
@@ -513,6 +521,12 @@
     0 1px 1px rgba(243, 238, 230, 1);
 }
 [data-theme='escuro'] {
+  /* v3.1 — tokens do kit (ver claro). */
+  --drift-surf2: #262624;
+  --drift-line: #31312e;
+  --drift-red: #ff4b33;
+  --drift-on-red: #0e0e0e;
+  --drift-ok: #4cc27f;
   /* Base — HIMYM R1 adjustments 2026-05-17:
    *   accent: dessaturado #d96452 → #c4604f (Soulages outrenoir restraint)
    *   accent2: sienna rebaixado #d4a27f → #8a6f5a (quase-muted, Barney nudge)

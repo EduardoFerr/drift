@@ -96,7 +96,7 @@ type SectionId = 'maps' | 'acoes' | 'algos' | 'privacy' | 'responsabilidade'
  */
 function P({ children }: { children: ReactNode }) {
   return (
-    <p className="font-mono text-[12px] leading-relaxed text-drift-body">
+    <p className="font-sans text-[12px] leading-relaxed text-drift-body">
       {children}
     </p>
   )
@@ -114,10 +114,10 @@ function Responsibility({ children }: { children: ReactNode }) {
       aria-label="sua responsabilidade"
       className="mt-3 rounded-lg border border-drift-accent/30 bg-drift-accent/5 px-3 py-2.5"
     >
-      <p className="mb-1 font-mono text-[10px] uppercase tracking-meta text-drift-accent">
+      <p className="mb-1 font-sans text-[10px] uppercase tracking-meta text-drift-accent">
         🌱 sua responsabilidade
       </p>
-      <p className="font-mono text-[11px] leading-relaxed text-drift-body">
+      <p className="font-sans text-[11px] leading-relaxed text-drift-body">
         {children}
       </p>
     </div>
@@ -745,17 +745,17 @@ function HubLevel({ onOpen }: { onOpen: (id: SectionId) => void }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-2">
-                <span className="font-mono text-[10px] uppercase tracking-meta text-drift-muted">
+                <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted">
                   seção {i + 1} / {SECTIONS.length}
                 </span>
-                <span className="font-mono text-[10px] tracking-meta text-drift-muted/70">
+                <span className="font-sans text-[10px] tracking-meta text-drift-muted/70">
                   · {s.count}
                 </span>
               </span>
               <span className="mt-0.5 block font-display text-[15px] font-bold text-drift-text">
                 {s.title}
               </span>
-              <span className="mt-0.5 block font-mono text-[11px] leading-snug text-drift-body/80">
+              <span className="mt-0.5 block font-sans text-[11px] leading-snug text-drift-body/80">
                 {s.blurb}
               </span>
             </span>
@@ -796,14 +796,14 @@ function SectionLevel({
       <button
         type="button"
         onClick={onBack}
-        className="mb-4 flex items-center gap-1.5 rounded-lg px-1 py-1 font-mono text-[11px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+        className="mb-4 flex items-center gap-1.5 rounded-lg px-1 py-1 font-sans text-[11px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
       >
         <ChevronLeftIcon size={14} strokeWidth={2} />
         voltar ao guia
       </button>
 
       <header className="mb-3">
-        <p className="font-mono text-[10px] uppercase tracking-meta text-drift-muted">
+        <p className="font-sans text-[10px] uppercase tracking-meta text-drift-muted">
           {section.count}
         </p>
         <h2

@@ -103,7 +103,7 @@ function IdTabBtn({
   return (
     <button
       onClick={onClick}
-      className={`flex-1 rounded-xl px-3 py-2 font-mono text-[11px] uppercase tracking-meta transition-colors ${
+      className={`flex-1 rounded-xl px-3 py-2 font-sans text-[11px] uppercase tracking-meta transition-colors ${
         active
           ? 'bg-drift-accent2 text-drift-bg'
           : 'text-drift-muted/70 hover:text-drift-text'
@@ -282,7 +282,7 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
         <div
           role="status"
           aria-live="polite"
-          className={`flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-[10px] uppercase tracking-meta ${
+          className={`flex items-center gap-2 rounded-xl border px-3 py-2 font-sans text-[10px] uppercase tracking-meta ${
             overLimit
               ? 'border-drift-warning/40 bg-drift-warning/5 text-drift-warning'
               : 'border-drift-border/30 bg-drift-surface/30 text-drift-muted/70'
@@ -307,27 +307,27 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
 
       <div>
         <div className="mb-1.5 flex items-center justify-between px-1">
-          <span className="font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+          <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
             npub público
           </span>
           <button
             onClick={() => void handleCopyNpub()}
             aria-label="copiar npub"
             title={npubCopied ? 'copiado' : 'copiar npub'}
-            className="inline-flex h-11 min-w-[44px] items-center justify-center gap-1 rounded font-mono text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            className="inline-flex h-11 min-w-[44px] items-center justify-center gap-1 rounded font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           >
             {npubCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
             <span aria-live="polite">{npubCopied ? 'copiado' : 'copiar'}</span>
           </button>
         </div>
-        <div className="min-w-0 break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text">
+        <div className="min-w-0 break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text">
           {identity.npubBech32}
         </div>
       </div>
 
       <div>
         <div className="mb-1.5 flex items-center justify-between px-1">
-          <span className="font-mono text-[10px] uppercase tracking-meta text-drift-danger/80">
+          <span className="font-sans text-[10px] uppercase tracking-meta text-drift-danger/80">
             nsec privado
           </span>
           <button
@@ -337,7 +337,7 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
                 ? 'ocultar automaticamente em 60s'
                 : 'revelar — auto-oculta em 60s · pode pedir passkey'
             }
-            className="font-mono text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            className="font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           >
             {reveal ? 'ocultar' : 'revelar'}
           </button>
@@ -348,7 +348,7 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
             real coexistem em dois Collapse mutuamente exclusivos: um colapsa
             enquanto o outro expande, sem pop. */}
         <Collapse open={!reveal}>
-          <div className="min-w-0 break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] leading-relaxed text-drift-muted/40">
+          <div className="min-w-0 break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] leading-relaxed text-drift-muted/40">
             ••••••••••••••••••••••••••••••••••••••••••••••••••••••••
           </div>
         </Collapse>
@@ -358,7 +358,7 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
             {/* §8: o nsec só entra no DOM quando reveal === true. O Collapse
                 mantém o wrapper montado (altura 0) pra animar, mas o segredo
                 em si some do DOM ao ocultar — não fica em nó aria-hidden. */}
-            <div className="min-w-0 break-all rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-3 font-mono text-[12px] text-drift-danger">
+            <div className="min-w-0 break-all rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-3 font-sans text-[12px] text-drift-danger">
               {reveal ? identity.nsecBech32 : ''}
             </div>
 
@@ -374,12 +374,12 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
                     width={240}
                     height={240}
                   />
-                  <p className="text-center font-mono text-[10px] uppercase tracking-meta text-drift-accent2/70">
+                  <p className="text-center font-sans text-[10px] uppercase tracking-meta text-drift-accent2/70">
                     escaneie pra importar em outro device
                   </p>
                 </div>
               ) : (
-                <div className="grid h-[240px] place-items-center font-mono text-[11px] text-drift-muted/40">
+                <div className="grid h-[240px] place-items-center font-sans text-[11px] text-drift-muted/40">
                   gerando QR…
                 </div>
               )}
@@ -390,7 +390,7 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
               onClick={handleDownload}
               aria-label="baixar arquivo de backup"
               title="Baixa um arquivo .json com nsec + npub + metadados. Guarde em local seguro."
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-accent2/40 bg-drift-accent2/10 px-3 py-3.5 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-accent2/40 bg-drift-accent2/10 px-3 py-3.5 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {downloaded ? <CheckIcon size={14} /> : <DownloadIcon size={14} />}
               <span aria-live="polite">
@@ -402,7 +402,7 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
                 Visível ANTES do botão copy. */}
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-drift-warning/30 bg-drift-warning/5 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-drift-warning"
+              className="flex items-start gap-2 rounded-xl border border-drift-warning/30 bg-drift-warning/5 px-3 py-2.5 font-sans text-[11px] leading-relaxed text-drift-warning"
             >
               <span className="mt-0.5 shrink-0" aria-hidden="true">
                 <WarningIcon size={14} />
@@ -420,7 +420,7 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
             <button
               onClick={handleCopy}
               aria-label="copiar nsec apesar do risco"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/20 px-3 py-3 font-mono text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-warning/30 hover:text-drift-warning focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/20 px-3 py-3 font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-warning/30 hover:text-drift-warning focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
               <span aria-live="polite">
@@ -436,7 +436,7 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
       </div>
 
       <Collapse open={reveal}>
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 font-mono text-[12px] leading-relaxed text-drift-text transition-colors hover:border-drift-accent2/25 focus-within:ring-2 focus-within:ring-drift-accent2/40">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 font-sans text-[12px] leading-relaxed text-drift-text transition-colors hover:border-drift-accent2/25 focus-within:ring-2 focus-within:ring-drift-accent2/40">
           <input
             type="checkbox"
             checked={confirmed}
@@ -452,7 +452,7 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
         </label>
       </Collapse>
 
-      <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[11px] leading-relaxed text-drift-warning">
+      <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[11px] leading-relaxed text-drift-warning">
         Esta é a sua identidade na rede Drift. Quem tiver acesso a ela
         controla a sua conta — pode publicar como você, drift e
         sink como você. Guarde offline (papel, gerenciador de
@@ -548,13 +548,13 @@ function ImportTab({ onClose }: { onClose: () => void }) {
         <button
           onClick={() => fileInputRef.current?.click()}
           disabled={busy}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
         >
           <DownloadIcon size={14} />
           carregar arquivo de backup (.json)
         </button>
         {loadedFrom && (
-          <div className="mt-2 truncate px-1 font-mono text-[11px] text-drift-accent2/80" title={loadedFrom}>
+          <div className="mt-2 truncate px-1 font-sans text-[11px] text-drift-accent2/80" title={loadedFrom}>
             ✓ carregado: {loadedFrom}
           </div>
         )}
@@ -562,14 +562,14 @@ function ImportTab({ onClose }: { onClose: () => void }) {
 
       <div className="flex items-center gap-3">
         <div className="h-px flex-1 bg-drift-border/40" />
-        <span className="font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+        <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
           ou cole manual
         </span>
         <div className="h-px flex-1 bg-drift-border/40" />
       </div>
 
       <div>
-        <div className="mb-1.5 px-1 font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+        <div className="mb-1.5 px-1 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
           chave nsec
         </div>
         <textarea
@@ -580,17 +580,17 @@ function ImportTab({ onClose }: { onClose: () => void }) {
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
-          className="w-full break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+          className="w-full break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
         />
       </div>
 
       {error && (
-        <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-mono text-[11px] text-drift-danger">
+        <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
           {error}
         </div>
       )}
 
-      <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[11px] leading-relaxed text-drift-warning">
+      <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[11px] leading-relaxed text-drift-warning">
         Importar substitui a identidade atual. Posts publicados com a
         chave atual deixam de ser exibidos como "seus". Se você ainda
         não fez backup, volta na aba "backup" antes.
@@ -600,14 +600,14 @@ function ImportTab({ onClose }: { onClose: () => void }) {
         <button
           onClick={onClose}
           disabled={busy}
-          className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
         >
           cancelar
         </button>
         <button
           onClick={handleImport}
           disabled={busy || !nsec.trim()}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
         >
           {busy ? (
             'importando…'
@@ -680,7 +680,7 @@ function PasskeyTab({ npub }: { npub: string }) {
 
   if (!supported) {
     return (
-      <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[11px] leading-relaxed text-drift-warning">
+      <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[11px] leading-relaxed text-drift-warning">
         ⚠ WebAuthn não suportado neste browser. Passkey requer browser
         moderno (Chrome 67+, Safari 14+, Firefox 60+) em contexto seguro
         (HTTPS ou localhost).
@@ -690,34 +690,34 @@ function PasskeyTab({ npub }: { npub: string }) {
 
   return (
     <div className="space-y-3">
-      <p className="px-1 font-mono text-[11px] leading-relaxed text-drift-muted/50">
+      <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
         Passkey opt-in (WebAuthn) — adiciona um gate de autenticação local
         ao boot do app. Usa biometria (Touch ID, Face ID, Windows Hello)
         ou security key (YubiKey, etc.).
       </p>
-      <p className="px-1 font-mono text-[11px] leading-relaxed text-drift-muted/50">
+      <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
         ⚠ Passkey NÃO é a sua identidade — sua identidade é o nsec. Passkey
         só é gate local pra abrir o app aqui. Se você perder o device + nunca
         fez backup do nsec1, identidade some. Manifesto §3.
       </p>
 
       {error && (
-        <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-mono text-[11px] text-drift-danger">
+        <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
           {error}
         </div>
       )}
 
       {enabled === null ? (
-        <div className="px-1 font-mono text-[11px] text-drift-muted/50">verificando…</div>
+        <div className="px-1 font-sans text-[11px] text-drift-muted/50">verificando…</div>
       ) : enabled ? (
         <div className="space-y-3">
-          <div className="rounded-xl border border-drift-spread/20 bg-drift-spread/5 px-4 py-3 font-mono text-[11px] text-drift-spread">
+          <div className="rounded-xl border border-drift-spread/20 bg-drift-spread/5 px-4 py-3 font-sans text-[11px] text-drift-spread">
             ✓ Passkey ativo. Boot do app pede autenticação.
           </div>
           <button
             onClick={handleDisable}
             disabled={working}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
           >
             {working ? (
               'desabilitando…'
@@ -733,7 +733,7 @@ function PasskeyTab({ npub }: { npub: string }) {
         <button
           onClick={handleEnable}
           disabled={working}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
         >
           {working ? (
             'registrando…'

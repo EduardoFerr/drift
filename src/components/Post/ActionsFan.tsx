@@ -231,7 +231,7 @@ export default function ActionsFan({
               >
                 {showLabels && (
                   <span
-                    className="pointer-events-none whitespace-nowrap font-mono text-[11px] font-medium uppercase tracking-meta text-drift-text"
+                    className="pointer-events-none whitespace-nowrap font-sans text-[11px] font-medium uppercase tracking-meta text-drift-text"
                     aria-hidden="true"
                   >
                     {item.label}
@@ -270,7 +270,7 @@ export default function ActionsFan({
               >
                 {showLabels && (
                   <span
-                    className="pointer-events-none whitespace-nowrap font-mono text-[11px] font-medium uppercase tracking-meta text-drift-bury"
+                    className="pointer-events-none whitespace-nowrap font-sans text-[11px] font-medium uppercase tracking-meta text-drift-bury"
                     aria-hidden="true"
                   >
                     {item.label}

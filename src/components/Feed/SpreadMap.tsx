@@ -669,7 +669,7 @@ function SoloSpreaderWarning({ onDismiss }: { onDismiss: () => void }) {
       className="pointer-events-auto absolute right-3 top-3 z-20 flex max-w-xs items-start gap-2 rounded-xl border border-drift-warning/40 bg-drift-bg/95 p-3 backdrop-blur-sm"
     >
       <span aria-hidden="true" className="text-sm leading-none">📍</span>
-      <div className="flex-1 font-mono text-[11px] leading-relaxed text-drift-text">
+      <div className="flex-1 font-sans text-[11px] leading-relaxed text-drift-text">
         <p className="font-semibold text-drift-warning">
           você é o único com GPS aqui
         </p>
@@ -682,7 +682,7 @@ function SoloSpreaderWarning({ onDismiss }: { onDismiss: () => void }) {
         type="button"
         onClick={onDismiss}
         aria-label="fechar aviso de K=1"
-        className="shrink-0 px-1 font-mono text-[12px] text-drift-muted hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+        className="shrink-0 px-1 font-sans text-[12px] text-drift-muted hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
       >
         ×
       </button>
@@ -1030,7 +1030,7 @@ function GlobalModeMap({ data, className, mode, onModeChange }: ModeMapProps) {
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none absolute right-3 top-14 z-30 rounded-lg border border-drift-border/40 bg-drift-bg/95 px-2.5 py-1 font-mono text-[10px] text-drift-muted backdrop-blur-sm"
+          className="pointer-events-none absolute right-3 top-14 z-30 rounded-lg border border-drift-border/40 bg-drift-bg/95 px-2.5 py-1 font-sans text-[10px] text-drift-muted backdrop-blur-sm"
         >
           calculando lente social…
         </div>
@@ -1116,7 +1116,7 @@ function MapShell({
           /60 no text-muted pra reduzir visual primacy. Número agregado
           continua presente (informação útil), mas perde proeminência
           de "métrica de validação social". Manifesto §22 alignment. */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-drift-bg/95 px-2.5 py-1 font-mono text-[10px] text-drift-muted/60 backdrop-blur-sm">
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-drift-bg/95 px-2.5 py-1 font-sans text-[10px] text-drift-muted/60 backdrop-blur-sm">
         {stats}
       </div>
       <div
@@ -1225,7 +1225,7 @@ function ModeBtn({
       title={title}
       aria-pressed={active}
       role="tab"
-      className={`relative overflow-hidden px-3.5 py-2 font-mono text-[11px] uppercase tracking-meta transition-colors ${
+      className={`relative overflow-hidden px-3.5 py-2 font-sans text-[11px] uppercase tracking-meta transition-colors ${
         disabled
           ? 'cursor-not-allowed text-drift-muted/30'
           : active
@@ -1268,13 +1268,13 @@ function Placeholder({
       <strong className="font-display text-[15px] font-extrabold uppercase tracking-tag text-drift-accent">
         {title}
       </strong>
-      <p className="max-w-xs font-mono text-[11px] leading-relaxed text-drift-muted/60">
+      <p className="max-w-xs font-sans text-[11px] leading-relaxed text-drift-muted/60">
         {body}
       </p>
       {action && (
         <button
           onClick={action.onClick}
-          className="mt-1 rounded-xl bg-drift-accent2 px-5 py-2.5 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+          className="mt-1 rounded-xl bg-drift-accent2 px-5 py-2.5 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
         >
           {action.label}
         </button>

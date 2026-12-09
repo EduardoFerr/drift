@@ -63,6 +63,7 @@
 import { useEffect, useRef, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react'
 // `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
 import { m, useReducedMotion } from 'framer-motion'
+import { useFocusTrap } from './useFocusTrap'
 
 export type SlideUpOverlayVariant = 'centered' | 'bottom-sheet'
 
@@ -164,6 +165,8 @@ export function SlideUpOverlay({
 }: SlideUpOverlayProps) {
   const reducedMotion = useReducedMotion()
   const sheetRef = useRef<HTMLDivElement | null>(null)
+  // v3.1 (F112/F115): foco preso na folha e devolvido a quem abriu.
+  useFocusTrap(sheetRef)
   const dragYRef = useRef(0)
   const activePointerRef = useRef<number | null>(null)
   const startYRef = useRef(0)
@@ -303,12 +306,12 @@ export function SlideUpOverlay({
   const backdropPaddingClass = isBottomSheet ? '' : 'p-4'
   // Bottom-sheet bg um pouco mais transparente (mais visual feedback do
   // que está por baixo durante drag).
-  const backdropBgClass = isBottomSheet ? 'bg-drift-bg/60' : 'bg-drift-bg/90'
+  const backdropBgClass = 'bg-black/40'
 
   // Variant-aware sheet visual
   const sheetShapeClass = isBottomSheet
-    ? 'rounded-t-2xl border border-b-0 border-drift-border/40 touch-pan-y'
-    : 'rounded border border-drift-border'
+    ? 'rounded-t-[24px] shadow-[0_-8px_30px_rgba(0,0,0,0.18)] touch-pan-y'
+    : 'rounded-2xl shadow-[0_8px_30px_rgba(0,0,0,0.18)]'
   const sheetBgClass = 'bg-drift-surface'
   const sheetPaddingClass = !isBottomSheet && padded ? 'p-5' : ''
   // Bottom-sheet escolheu overflow-hidden no inner (conteúdo controla
@@ -351,7 +354,7 @@ export function SlideUpOverlay({
         {dragHandleVisible && (
           <div className="flex shrink-0 justify-center pt-2 pb-1">
             <div
-              className="h-1 w-10 rounded-full bg-drift-border/60"
+              className="h-[5px] w-10 rounded-full bg-drift-border"
               aria-hidden="true"
             />
           </div>

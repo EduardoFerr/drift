@@ -63,14 +63,14 @@ export function DiscoverRelaysCard({ onClose }: CardProps) {
         {/* Hero — 2 frases (Lily proposta) */}
         {/* section-header-audit: ok reason=content-card-hero-com-paragrafo-nao-header */}
         <div className="rounded-2xl border border-drift-border/40 bg-drift-surface/50 px-5 py-4">
-          <p className="font-mono text-[11px] leading-relaxed text-drift-muted/70">
+          <p className="font-sans text-[11px] leading-relaxed text-drift-muted/70">
             drift conecta a múltiplos servidores (relays). cada relay decide
             o que aceita guardar. você escolhe quais usar.
           </p>
         </div>
 
         {/* Footer note global — §17 adendo + link manifesto */}
-        <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[10px] leading-relaxed text-drift-warning">
+        <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[10px] leading-relaxed text-drift-warning">
           <strong className="font-bold uppercase tracking-meta">§17 adendo:</strong>{' '}
           drift não escaneia seu conteúdo. relay operator pode. veja política
           de cada relay no badge antes de adicionar.
@@ -89,7 +89,7 @@ export function DiscoverRelaysCard({ onClose }: CardProps) {
                 key={tab}
                 role="tab"
                 onClick={() => setActiveTab(tab)}
-                className={`grow basis-[28%] rounded-xl px-3 py-2 font-mono text-[11px] uppercase tracking-meta transition-colors ${
+                className={`grow basis-[28%] rounded-xl px-3 py-2 font-sans text-[11px] uppercase tracking-meta transition-colors ${
                   isActive
                     ? 'bg-drift-accent2 text-drift-bg'
                     : 'text-drift-muted/70 hover:text-drift-text'
@@ -103,7 +103,7 @@ export function DiscoverRelaysCard({ onClose }: CardProps) {
         </div>
 
         {/* Descrição da tab atual */}
-        <p className="px-1 font-mono text-[10px] leading-relaxed text-drift-muted/40">
+        <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/40">
           {DIRECTORY_TAB_LABELS[activeTab]}
         </p>
 
@@ -137,7 +137,7 @@ function RelayList({
 
   if (entries.length === 0) {
     return (
-      <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-6 text-center font-mono text-[11px] text-drift-muted/40">
+      <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-6 text-center font-sans text-[11px] text-drift-muted/40">
         nenhum relay nessa categoria ainda.
       </div>
     )
@@ -193,19 +193,19 @@ function RelayCard({
         aria-label={`detalhes de ${entry.url}`}
       >
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="flex-1 truncate font-mono text-[12px] text-drift-text">
+          <span className="flex-1 truncate font-sans text-[12px] text-drift-text">
             {entry.url}
           </span>
           <RelayTierBadge tier={tier} size="xs" />
-          <span className="rounded-md bg-drift-border/20 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-meta text-drift-muted/60">
+          <span className="rounded-md bg-drift-border/20 px-1.5 py-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/60">
             {entry.cost === 'free' ? 'grátis' : 'pago'}
           </span>
         </div>
-        <p className="mt-1 font-mono text-[10px] leading-relaxed text-drift-muted/50">
+        <p className="mt-1 font-sans text-[10px] leading-relaxed text-drift-muted/50">
           {entry.policyDetail}
         </p>
         {entry.trustNote && (
-          <p className="mt-1 font-mono text-[10px] leading-relaxed text-drift-muted/40">
+          <p className="mt-1 font-sans text-[10px] leading-relaxed text-drift-muted/40">
             {entry.trustNote}
           </p>
         )}
@@ -215,7 +215,7 @@ function RelayCard({
         <button
           onClick={() => void handleAdd()}
           disabled={adding || alreadyAdded}
-          className={`flex-1 rounded-lg px-3 py-1.5 font-mono text-[11px] uppercase tracking-meta transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`flex-1 rounded-lg px-3 py-1.5 font-sans text-[11px] uppercase tracking-meta transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
             alreadyAdded
               ? 'border border-drift-spread/30 bg-drift-spread/10 text-drift-spread'
               : 'bg-drift-accent2 text-drift-bg hover:bg-drift-accent2/85'
@@ -225,14 +225,14 @@ function RelayCard({
         </button>
         <button
           onClick={onTapDetail}
-          className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-3 py-1.5 font-mono text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:text-drift-text"
+          className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-3 py-1.5 font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:text-drift-text"
         >
           detalhes
         </button>
       </div>
 
       {error && (
-        <p className="mt-2 font-mono text-[10px] text-drift-danger">{error}</p>
+        <p className="mt-2 font-sans text-[10px] text-drift-danger">{error}</p>
       )}
     </div>
   )
@@ -273,25 +273,25 @@ function RelayDetailModal({
       <div className="space-y-3 px-4 py-5">
         {/* section-header-audit: ok reason=content-card-com-RelayTierBadge-nao-header */}
         <div className="rounded-2xl border border-drift-border/40 bg-drift-surface/50 px-5 py-4">
-          <div className="break-all font-mono text-[12px] text-drift-text">
+          <div className="break-all font-sans text-[12px] text-drift-text">
             {entry.url}
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <RelayTierBadge tier={entry.policy} size="sm" />
-            <span className="rounded-md bg-drift-border/20 px-2 py-0.5 font-mono text-[10px] uppercase tracking-meta text-drift-muted/60">
+            <span className="rounded-md bg-drift-border/20 px-2 py-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/60">
               {entry.cost === 'free' ? 'grátis' : 'pago'}
             </span>
             {latency !== null && (
-              <span className="rounded-md bg-drift-border/20 px-2 py-0.5 font-mono text-[10px] text-drift-muted/60">
+              <span className="rounded-md bg-drift-border/20 px-2 py-0.5 font-sans text-[10px] text-drift-muted/60">
                 ~{latency}ms
               </span>
             )}
           </div>
-          <p className="mt-3 font-mono text-[11px] leading-relaxed text-drift-muted/70">
+          <p className="mt-3 font-sans text-[11px] leading-relaxed text-drift-muted/70">
             {entry.policyDetail}
           </p>
           {entry.trustNote && (
-            <p className="mt-2 font-mono text-[10px] leading-relaxed text-drift-muted/40">
+            <p className="mt-2 font-sans text-[10px] leading-relaxed text-drift-muted/40">
               {entry.trustNote}
             </p>
           )}
@@ -300,7 +300,7 @@ function RelayDetailModal({
               href={entry.source}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-3 inline-block font-mono text-[10px] uppercase tracking-meta text-drift-accent2 hover:underline"
+              className="mt-3 inline-block font-sans text-[10px] uppercase tracking-meta text-drift-accent2 hover:underline"
             >
               ↗ fonte / política
             </a>
@@ -308,17 +308,17 @@ function RelayDetailModal({
         </div>
 
         <SectionHeader title="NIP-11" />
-        <p className="px-1 font-mono text-[10px] text-drift-muted/60">
+        <p className="px-1 font-sans text-[10px] text-drift-muted/60">
           metadata declarada pelo relay (atualizada a cada 24h).
         </p>
 
         <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3">
           {loading ? (
-            <p className="font-mono text-[11px] text-drift-muted/40">carregando…</p>
+            <p className="font-sans text-[11px] text-drift-muted/40">carregando…</p>
           ) : nip11 ? (
             <Nip11Display info={nip11} />
           ) : (
-            <p className="font-mono text-[11px] text-drift-warning">
+            <p className="font-sans text-[11px] text-drift-warning">
               relay não respondeu ao fetch NIP-11. pode estar offline ou não
               suporta o endpoint padrão.
             </p>
@@ -328,10 +328,10 @@ function RelayDetailModal({
         {entry.onion && (
           <>
             <SectionHeader title="onion mirror" />
-            <p className="px-1 font-mono text-[10px] text-drift-muted/60">
+            <p className="px-1 font-sans text-[10px] text-drift-muted/60">
               acessível via Tor (precisa `network_mode=tor` no Drift).
             </p>
-            <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[10px] text-drift-muted/60 break-all">
+            <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[10px] text-drift-muted/60 break-all">
               {entry.onion}
             </div>
           </>
@@ -343,7 +343,7 @@ function RelayDetailModal({
 
 function Nip11Display({ info }: { info: Nip11Info }) {
   return (
-    <div className="space-y-2 font-mono text-[11px]">
+    <div className="space-y-2 font-sans text-[11px]">
       {info.name && (
         <KV label="name" value={info.name} />
       )}

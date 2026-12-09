@@ -131,10 +131,10 @@ export function EditProfileCard({ currentMetadata, onClose }: EditProfileCardPro
             onChange={(e) => setDisplayName(e.target.value)}
             maxLength={PROFILE_LIMITS.display_name}
             placeholder="anônimo"
-            className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[13px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+            className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[13px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
           />
           {civilWarning && (
-            <p className="mt-1.5 font-mono text-[10px] text-drift-warning/70">
+            <p className="mt-1.5 font-sans text-[10px] text-drift-warning/70">
               isso parece nome civil / dados pessoais — tem certeza? §28 sugere usar alias
             </p>
           )}
@@ -152,9 +152,9 @@ export function EditProfileCard({ currentMetadata, onClose }: EditProfileCardPro
             maxLength={PROFILE_LIMITS.about}
             rows={3}
             placeholder="conta um pouco… (opcional)"
-            className="w-full resize-none rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] leading-relaxed text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+            className="w-full resize-none rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] leading-relaxed text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
           />
-          <div className="mt-1 text-right font-mono text-[10px] text-drift-muted/40">
+          <div className="mt-1 text-right font-sans text-[10px] text-drift-muted/40">
             {about.length} / {PROFILE_LIMITS.about}
           </div>
         </Field>
@@ -171,7 +171,7 @@ export function EditProfileCard({ currentMetadata, onClose }: EditProfileCardPro
             onChange={(e) => setPicture(e.target.value)}
             maxLength={PROFILE_LIMITS.picture}
             placeholder="https://…"
-            className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+            className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
           />
         </Field>
 
@@ -187,12 +187,12 @@ export function EditProfileCard({ currentMetadata, onClose }: EditProfileCardPro
             onChange={(e) => setNip05(e.target.value)}
             maxLength={PROFILE_LIMITS.nip05}
             placeholder="seuapelido@example.com"
-            className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+            className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
           />
         </Field>
 
         {errors.find((e) => e.field === 'publish' || e.field === 'reset') && (
-          <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-3 font-mono text-[11px] text-drift-danger">
+          <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-3 font-sans text-[11px] text-drift-danger">
             {errors.find((e) => e.field === 'publish')?.reason ??
               errors.find((e) => e.field === 'reset')?.reason}
           </div>
@@ -217,11 +217,11 @@ export function EditProfileCard({ currentMetadata, onClose }: EditProfileCardPro
               type="button"
               onClick={() => void handleReset()}
               disabled={publishing}
-              className="w-full rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
+              className="w-full rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
             >
               ↻ resetar perfil (voltar ao anônimo)
             </button>
-            <p className="mt-2 px-1 font-mono text-[10px] leading-relaxed text-drift-muted/60">
+            <p className="mt-2 px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
               publica kind 0 vazio. clientes que respeitam LWW consideram esse como autoritativo.
             </p>
           </div>
@@ -245,14 +245,14 @@ function Field({
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between px-1">
-        <span className="font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+        <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
           {label}
         </span>
-        <span className="font-mono text-[10px] text-drift-muted/60">{hint}</span>
+        <span className="font-sans text-[10px] text-drift-muted/60">{hint}</span>
       </div>
       {children}
       {error && (
-        <p className="mt-1.5 font-mono text-[10px] text-drift-danger">{error}</p>
+        <p className="mt-1.5 font-sans text-[10px] text-drift-danger">{error}</p>
       )}
     </div>
   )

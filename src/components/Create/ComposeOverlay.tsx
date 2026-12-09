@@ -377,7 +377,7 @@ export function ComposeOverlay({
         <button
           onClick={removeCurrent}
           disabled={publishing}
-          className="rounded-xl border border-drift-danger/30 bg-drift-danger/5 px-4 font-mono text-[12px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/10 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/30"
+          className="rounded-xl border border-drift-danger/30 bg-drift-danger/5 px-4 font-sans text-[12px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/10 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/30"
           aria-label="remover subpost atual"
         >
           − sub
@@ -458,7 +458,7 @@ export function ComposeOverlay({
             className="flex shrink-0 items-center gap-2 border-b border-drift-accent/40 bg-drift-accent/10 px-4 py-2.5 text-drift-accent"
           >
             <span aria-hidden="true" className="shrink-0">⚑</span>
-            <p className="font-mono text-[11px] leading-relaxed">
+            <p className="font-sans text-[11px] leading-relaxed">
               <span className="font-bold uppercase tracking-meta">postando como: </span>
               «{chosenPersonaName}» — diferente da sua identidade ativa.
             </p>
@@ -480,7 +480,7 @@ export function ComposeOverlay({
             <span aria-hidden="true" className="mt-0.5 shrink-0 text-drift-muted">
               <WarningIcon size={14} strokeWidth={2} />
             </span>
-            <p className="flex-1 font-mono text-[11px] leading-relaxed">
+            <p className="flex-1 font-sans text-[11px] leading-relaxed">
               Postar com identidades diferentes da mesma sessão pode ligá-las
               pra quem observa a rede (mesmo IP, relays, horário).
               Compartimentalização forte (Tor) chega na Fase&nbsp;6.
@@ -490,7 +490,7 @@ export function ComposeOverlay({
               onClick={() => {
                 void setPref('multi_id_correlation_notice_dismissed', true)
               }}
-              className="shrink-0 self-start rounded-lg border border-drift-border/40 bg-drift-bg px-2.5 py-1 font-mono text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/40 hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="shrink-0 self-start rounded-lg border border-drift-border/40 bg-drift-bg px-2.5 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/40 hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               aria-label="entendi, não mostrar de novo"
             >
               entendi
@@ -510,7 +510,7 @@ export function ComposeOverlay({
             <span aria-hidden="true" className="mt-0.5 shrink-0">
               <WarningIcon size={14} strokeWidth={2} />
             </span>
-            <p className="font-mono text-[11px] leading-relaxed">
+            <p className="font-sans text-[11px] leading-relaxed">
               permissão de localização negada — post vai sem GPS. ajuste no
               ícone de cadeado da URL pra liberar.
             </p>
@@ -524,12 +524,12 @@ export function ComposeOverlay({
             <span aria-hidden="true" className="mt-0.5 shrink-0">
               <WarningIcon size={14} strokeWidth={2} />
             </span>
-            <p className="font-mono text-[11px] leading-relaxed">
+            <p className="font-sans text-[11px] leading-relaxed">
               <span className="font-bold uppercase tracking-meta">
                 upload customizado:{' '}
               </span>
               imagens vão pra{' '}
-              <code className="font-mono text-drift-text">
+              <code className="font-sans text-drift-text">
                 {customUploadHost}
               </code>
               {' '}(setado em Soberania). Se você não configurou isso, alguém
@@ -551,7 +551,7 @@ export function ComposeOverlay({
                 // Chips de subpost usam drift-bg pra inset visual contra drift-surface
                 // do painel parent (#15151a vs #0c0c0b). Diff sutil mas suficiente
                 // pra delimitar; antes era #1e1e1c custom — consolidado em token.
-                className={`relative flex h-[27px] w-[27px] shrink-0 items-center justify-center rounded-full border-[1.5px] font-mono text-[12px] transition-colors focus:outline-none focus:ring-1 focus:ring-drift-accent2 focus:ring-offset-1 focus:ring-offset-drift-bg ${
+                className={`relative flex h-[27px] w-[27px] shrink-0 items-center justify-center rounded-full border-[1.5px] font-sans text-[12px] transition-colors focus:outline-none focus:ring-1 focus:ring-drift-accent2 focus:ring-offset-1 focus:ring-offset-drift-bg ${
                   isActive
                     ? 'border-drift-accent2 bg-drift-accent2 font-bold text-drift-bg'
                     : isFilled
@@ -581,7 +581,7 @@ export function ComposeOverlay({
               +
             </button>
           )}
-          <span className="ml-auto shrink-0 font-mono text-[12px] uppercase tracking-meta text-drift-muted">
+          <span className="ml-auto shrink-0 font-sans text-[12px] uppercase tracking-meta text-drift-muted">
             {drafts.length}/{maxSubposts}
           </span>
         </div>
@@ -622,9 +622,9 @@ export function ComposeOverlay({
               // que falha AA em velatura (light theme, ratio 1.68:1). Fix:
               // bg-drift-bg opaco + placeholder sem alpha (drift-muted/70 mínimo
               // pra contrast AA em todos os 3 temas).
-              className="min-h-[100px] max-h-44 resize-none rounded-xl border border-drift-border/40 bg-drift-bg p-4 font-mono text-fluid-lg leading-[1.6] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/50 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+              className="min-h-[100px] max-h-44 resize-none rounded-xl border border-drift-border/40 bg-drift-bg p-4 font-sans text-fluid-lg leading-[1.6] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/50 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
             />
-            <div className="mt-1.5 flex items-center justify-between font-mono text-[11px]">
+            <div className="mt-1.5 flex items-center justify-between font-sans text-[11px]">
               <span
                 className={
                   overLimit
@@ -653,7 +653,7 @@ export function ComposeOverlay({
                 onClick={() => setShowPreview(true)}
                 disabled={allEmpty}
                 title={allEmpty ? 'escreva algo antes de pré-visualizar' : 'pré-visualizar o post'}
-                className={`rounded-lg border px-3 py-1 font-mono text-[10px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
+                className={`rounded-lg border px-3 py-1 font-sans text-[10px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
                   allEmpty
                     ? 'cursor-not-allowed border-dashed border-drift-muted/30 bg-transparent text-drift-muted/50'
                     : 'border-drift-accent2/30 bg-drift-surface/30 text-drift-accent2 hover:bg-drift-accent2/10'
@@ -684,7 +684,7 @@ export function ComposeOverlay({
             <div
               role="note"
               aria-label="sugestão de aviso de conteúdo"
-              className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-mono text-[11px] leading-snug text-drift-warning"
+              className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[11px] leading-snug text-drift-warning"
             >
               post com imagem sem aviso. considere marcar acima (NSFW, violência, spoiler, ad) — ajuda quem filtra.
             </div>
@@ -781,19 +781,19 @@ function PreviewOverlay({
               type="button"
               onClick={() => setIdx((i) => Math.max(0, i - 1))}
               disabled={safeIdx === 0}
-              className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-3 py-1.5 font-mono text-[12px] text-drift-muted/70 transition-colors hover:text-drift-text disabled:opacity-25"
+              className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-3 py-1.5 font-sans text-[12px] text-drift-muted/70 transition-colors hover:text-drift-text disabled:opacity-25"
               aria-label="subpost anterior"
             >
               ←
             </button>
-            <span className="font-mono text-[11px] uppercase tracking-meta text-drift-muted/50">
+            <span className="font-sans text-[11px] uppercase tracking-meta text-drift-muted/50">
               {safeIdx + 1} / {total}
             </span>
             <button
               type="button"
               onClick={() => setIdx((i) => Math.min(total - 1, i + 1))}
               disabled={safeIdx === total - 1}
-              className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-3 py-1.5 font-mono text-[12px] text-drift-muted/70 transition-colors hover:text-drift-text disabled:opacity-25"
+              className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-3 py-1.5 font-sans text-[12px] text-drift-muted/70 transition-colors hover:text-drift-text disabled:opacity-25"
               aria-label="próximo subpost"
             >
               →
@@ -846,7 +846,7 @@ function ImageDrop({
               e.preventDefault()
               onClear()
             }}
-            className="absolute right-2 top-2 z-[2] rounded-lg border border-drift-danger/30 bg-drift-bg/75 px-2.5 py-1 font-mono text-[11px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/15"
+            className="absolute right-2 top-2 z-[2] rounded-lg border border-drift-danger/30 bg-drift-bg/75 px-2.5 py-1 font-sans text-[11px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/15"
           >
             remover
           </button>
@@ -856,7 +856,7 @@ function ImageDrop({
           <span aria-hidden="true" className="text-[20px] opacity-50">
             ◐
           </span>
-          <span className="font-mono text-[11px] uppercase tracking-meta text-drift-muted/60">
+          <span className="font-sans text-[11px] uppercase tracking-meta text-drift-muted/60">
             {draft.uploading ? 'fazendo upload…' : 'adicionar imagem'}
           </span>
         </>
@@ -888,7 +888,7 @@ function ContentWarningRow({
   return (
     <div className="shrink-0 border-t border-drift-border/40 pt-3">
       <div
-        className="mb-2 font-mono text-[11px] uppercase tracking-meta text-drift-muted/50"
+        className="mb-2 font-sans text-[11px] uppercase tracking-meta text-drift-muted/50"
         title="manifesto §27 — autor declara, leitor filtra"
       >
         marcar conteúdo (opcional)
@@ -901,7 +901,7 @@ function ContentWarningRow({
               key={cw}
               type="button"
               onClick={() => onChange(active ? null : cw)}
-              className={`rounded-lg border px-3 py-1.5 font-mono text-[11px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
+              className={`rounded-lg border px-3 py-1.5 font-sans text-[11px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
                 active
                   ? 'border-drift-warning/50 bg-drift-warning/10 text-drift-warning'
                   : 'border-drift-border/30 bg-drift-surface/30 text-drift-muted hover:border-drift-accent2/30 hover:text-drift-text'

@@ -737,7 +737,7 @@ export function PostViewer({
                 <MessageCircleIcon size={18} strokeWidth={2} />
               </span>
               {commentCount > 0 && (
-                <span className="text-[12px] leading-none font-mono tabular-nums">
+                <span className="text-[12px] leading-none font-sans tabular-nums">
                   {commentCount}
                 </span>
               )}
@@ -1070,14 +1070,14 @@ function ModerationModal({
                 <FanIcon icon={item.icon} size={16} />
               </span>
               <span className="flex flex-1 flex-col gap-[2px]">
-                <span className="font-mono text-[12px] uppercase tracking-[2px]">
+                <span className="font-sans text-[12px] uppercase tracking-[2px]">
                   {item.label}
                 </span>
-                <span className="font-mono text-[12px] normal-case tracking-normal text-drift-muted">
+                <span className="font-sans text-[12px] normal-case tracking-normal text-drift-muted">
                   {item.hint}
                 </span>
               </span>
-              <span aria-hidden="true" className="font-mono text-[12px] text-drift-muted transition-colors group-hover:text-current">
+              <span aria-hidden="true" className="font-sans text-[12px] text-drift-muted transition-colors group-hover:text-current">
                 →
               </span>
             </button>

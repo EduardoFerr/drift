@@ -129,7 +129,7 @@ export function LensInspector({ postId, authorPub }: InspectorProps) {
         data-no-longpress="true"
       >
         <EyeIcon size={14} />
-        <span className="font-mono text-[10px] uppercase tracking-meta">
+        <span className="font-sans text-[10px] uppercase tracking-meta">
           {showReorderIndicator ? 'lente ↕' : 'lente'}
         </span>
       </button>
@@ -137,7 +137,7 @@ export function LensInspector({ postId, authorPub }: InspectorProps) {
       {open && (
         <SlideUpOverlay onClose={() => setOpen(false)} ariaLabel="por que este post está aqui">
           <ModalHeader title="sua lente" onClose={() => setOpen(false)} />
-          <div className="space-y-3 px-1 pt-1 font-mono text-[12px] leading-relaxed text-drift-text">
+          <div className="space-y-3 px-1 pt-1 font-sans text-[12px] leading-relaxed text-drift-text">
             {data === null ? (
               <p className="text-drift-muted/60">analisando…</p>
             ) : (

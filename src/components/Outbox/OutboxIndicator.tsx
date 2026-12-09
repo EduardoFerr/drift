@@ -42,7 +42,7 @@ export function OutboxIndicator() {
       {n > 0 && (
         <button
           onClick={() => setOpen(true)}
-          className="flex items-center gap-1 whitespace-nowrap font-mono text-[10px] uppercase tracking-[1px] text-drift-warning transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
+          className="flex items-center gap-1 whitespace-nowrap font-sans text-[10px] uppercase tracking-[1px] text-drift-warning transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
           title={`${label} — toque pra ver`}
           aria-label={`${label} — abrir fila`}
         >
@@ -55,7 +55,7 @@ export function OutboxIndicator() {
 
       {open && (
         <FullPageCard onClose={() => setOpen(false)} title="fila de reenvio" ariaLabel="fila de reenvio">
-          <div className="space-y-3 px-4 py-5 font-mono text-[12px]">
+          <div className="space-y-3 px-4 py-5 font-sans text-[12px]">
             <p className="px-1 text-[11px] text-drift-muted">
               posts que nenhum relay aceitou ainda. o drift reenvia sozinho quando a
               conexão volta (e a cada 30 s). o post já está assinado: reenviar não

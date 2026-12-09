@@ -197,14 +197,14 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
   return (
     <FullPageCard onClose={onClose} title="identidades" ariaLabel="identidades">
       <div className="space-y-3 px-4 py-5">
-        <p className="px-1 font-mono text-[11px] leading-relaxed text-drift-muted/50">
+        <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
           Manifesto §4 — anonimato por design. Múltiplas identidades
           ajudam a compartimentalizar contextos: uma pública, outra pra
           tópicos sensíveis. Cada uma é um nsec independente.
         </p>
 
         {error && (
-          <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-mono text-[11px] text-drift-danger">
+          <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
             {error}
           </div>
         )}
@@ -213,7 +213,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
           <>
             <section className="max-h-72 space-y-2 overflow-y-auto pl-3">
               {list.length === 0 && (
-                <div className="font-mono text-[11px] text-drift-muted/40">
+                <div className="font-sans text-[11px] text-drift-muted/40">
                   nenhuma identidade ainda — crie uma abaixo
                 </div>
               )}
@@ -227,7 +227,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                     }`}
                   >
                     <div className="mb-1.5 flex items-center justify-between">
-                      <div className="flex items-center gap-2 font-mono text-[12px]">
+                      <div className="flex items-center gap-2 font-sans text-[12px]">
                         <span className={isActive ? 'text-drift-accent2' : 'text-drift-muted/50'}>
                           {isActive ? '● ativa' : '○'}
                         </span>
@@ -236,7 +236,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                         </span>
                         {id.imported && (
                           <span
-                            className="rounded-lg bg-drift-border/20 px-1.5 py-0.5 font-mono text-[10px] text-drift-muted/60"
+                            className="rounded-lg bg-drift-border/20 px-1.5 py-0.5 font-sans text-[10px] text-drift-muted/60"
                             title="importada via nsec1"
                           >
                             importada
@@ -244,7 +244,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                         )}
                       </div>
                     </div>
-                    <div className="mb-2 break-all font-mono text-[11px] text-drift-muted/50">
+                    <div className="mb-2 break-all font-sans text-[11px] text-drift-muted/50">
                       {id.npubBech32}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -252,7 +252,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                         <button
                           onClick={() => void handleSwitch(id)}
                           disabled={working}
-                          className="rounded-lg border border-drift-accent2/25 bg-drift-surface/30 px-2.5 py-1 font-mono text-[10px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                          className="rounded-lg border border-drift-accent2/25 bg-drift-surface/30 px-2.5 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                         >
                           ativar
                         </button>
@@ -260,14 +260,14 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                       <button
                         onClick={() => void handleRename(id)}
                         disabled={working}
-                        className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-2.5 py-1 font-mono text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                        className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-2.5 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                       >
                         renomear
                       </button>
                       {isActive && (
                         <button
                           onClick={onRequestExport}
-                          className="rounded-lg border border-drift-warning/20 bg-drift-warning/5 px-2.5 py-1 font-mono text-[10px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
+                          className="rounded-lg border border-drift-warning/20 bg-drift-warning/5 px-2.5 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
                         >
                           backup nsec
                         </button>
@@ -276,7 +276,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                         <button
                           onClick={() => void handleRemove(id)}
                           disabled={working}
-                          className="rounded-lg border border-drift-danger/20 bg-drift-danger/5 px-2.5 py-1 font-mono text-[10px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/30"
+                          className="rounded-lg border border-drift-danger/20 bg-drift-danger/5 px-2.5 py-1 font-sans text-[10px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/30"
                         >
                           remover
                         </button>
@@ -290,27 +290,27 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
             <div className="grid grid-cols-2 gap-2 pl-3">
               <button
                 onClick={() => setMode('create')}
-                className="rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 + nsec local
               </button>
               <button
                 onClick={() => setMode('bip39-create')}
-                className="rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                 title="NIP-06 — gera 12 palavras BIP39 derivadas em nsec"
               >
                 + 12 palavras
               </button>
               <button
                 onClick={() => setMode('import')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 <DownloadIcon size={14} />
                 importar nsec1
               </button>
               <button
                 onClick={() => setMode('bip39-import')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                 title="recupera identidade a partir de 12-24 palavras BIP39"
               >
                 <DownloadIcon size={14} />
@@ -322,7 +322,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
 
         {mode === 'create' && (
           <div className="space-y-3 pl-3">
-            <p className="px-1 font-mono text-[11px] leading-relaxed text-drift-muted/50">
+            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
               Vai gerar uma nova chave criptográfica local. Não substitui a
               ativa atual — só adiciona à lista.
             </p>
@@ -334,7 +334,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                 e reforça manifesto §3 (dispositivo descartável,
                 identidade não — backup ANTES de qualquer ação destrutiva). */}
             <div
-              className="rounded-xl border border-drift-accent2/20 bg-drift-accent2/5 px-4 py-3 space-y-2 font-mono text-[11px] leading-relaxed text-drift-body/85"
+              className="rounded-xl border border-drift-accent2/20 bg-drift-accent2/5 px-4 py-3 space-y-2 font-sans text-[11px] leading-relaxed text-drift-body/85"
               role="note"
               aria-label="passos da criação"
             >
@@ -366,19 +366,19 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               placeholder="label (opcional, ex: ativismo)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
             />
             <div className="flex gap-2">
               <button
                 onClick={() => setMode('list')}
-                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 cancelar
               </button>
               <button
                 onClick={handleCreate}
                 disabled={working}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 {working ? (
                   'criando…'
@@ -395,7 +395,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
 
         {mode === 'import' && (
           <div className="space-y-3 pl-3">
-            <p className="px-1 font-mono text-[11px] leading-relaxed text-drift-muted/50">
+            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
               Cole um nsec1... existente. Adiciona à lista mas não troca
               a identidade ativa — você ativa explicitamente depois.
             </p>
@@ -404,26 +404,26 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               placeholder="label (opcional)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
             />
             <textarea
               value={importNsec}
               onChange={(e) => setImportNsec(e.target.value)}
               placeholder="nsec1..."
               rows={2}
-              className="w-full resize-none break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+              className="w-full resize-none break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
             />
             <div className="flex gap-2">
               <button
                 onClick={() => setMode('list')}
-                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 cancelar
               </button>
               <button
                 onClick={handleImport}
                 disabled={working || !importNsec.trim()}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 {working ? (
                   'importando…'
@@ -440,12 +440,12 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
 
         {mode === 'bip39-create' && !bip39ShowResult && (
           <div className="space-y-3 pl-3">
-            <p className="px-1 font-mono text-[11px] leading-relaxed text-drift-muted/50">
+            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
               Vai gerar uma nova identidade a partir de 12 palavras BIP39
               (NIP-06). Mais fácil de anotar que <code>nsec1</code>;
               compatível com Damus/Snort/Coracle/Iris/Amethyst.
             </p>
-            <p className="px-1 font-mono text-[11px] leading-relaxed text-drift-warning">
+            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-warning">
               ⚠ Anote ou guarde as palavras em local seguro. Quem tem as
               12 palavras tem a identidade.
             </p>
@@ -454,19 +454,19 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               placeholder="label (opcional)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
             />
             <div className="flex gap-2">
               <button
                 onClick={() => setMode('list')}
-                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 cancelar
               </button>
               <button
                 onClick={handleBip39Create}
                 disabled={working}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 {working ? (
                   'gerando…'
@@ -483,12 +483,12 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
 
         {bip39ShowResult && (
           <div className="space-y-3 pl-3">
-            <p className="px-1 font-mono text-[11px] leading-relaxed text-drift-warning">
+            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-warning">
               ⚠ Anote estas 12 palavras AGORA. Não terão como serem
               recuperadas depois. Quem tem as palavras tem a identidade.
             </p>
             <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 p-4">
-              <div className="grid grid-cols-3 gap-2 font-mono text-[12px] text-drift-warning">
+              <div className="grid grid-cols-3 gap-2 font-sans text-[12px] text-drift-warning">
                 {bip39ShowResult.mnemonic.split(' ').map((word, i) => (
                   <div key={i} className="flex gap-1.5">
                     <span className="w-4 text-right text-drift-warning/60">{i + 1}.</span>
@@ -497,7 +497,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                 ))}
               </div>
             </div>
-            <div className="break-all px-1 font-mono text-[11px] text-drift-muted/50">
+            <div className="break-all px-1 font-sans text-[11px] text-drift-muted/50">
               npub: <span className="text-drift-text">{bip39ShowResult.npub}</span>
             </div>
             <div className="flex gap-2">
@@ -505,7 +505,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                 onClick={() => {
                   void navigator.clipboard.writeText(bip39ShowResult.mnemonic)
                 }}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 <CopyIcon size={14} />
                 copiar
@@ -516,7 +516,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
                   setNewLabel('')
                   setMode('list')
                 }}
-                className="flex-1 rounded-xl bg-drift-accent2 px-3 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="flex-1 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 ✓ anotei, fechar
               </button>
@@ -526,7 +526,7 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
 
         {mode === 'bip39-import' && (
           <div className="space-y-3 pl-3">
-            <p className="px-1 font-mono text-[11px] leading-relaxed text-drift-muted/50">
+            <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
               Cole 12 a 24 palavras BIP39. NIP-06 path padrão. Compatível
               com identidades criadas em outros clientes Nostr (Damus,
               Snort, Iris, Amethyst, etc.).
@@ -536,33 +536,33 @@ export function IdentitySwitcher({ onRequestExport, onClose }: IdentitySwitcherP
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               placeholder="label (opcional)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
             />
             <textarea
               value={bip39Phrase}
               onChange={(e) => setBip39Phrase(e.target.value)}
               placeholder="palavra1 palavra2 ... palavra12"
               rows={3}
-              className="w-full resize-none rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+              className="w-full resize-none rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
             />
             <input
               type="password"
               value={bip39Passphrase}
               onChange={(e) => setBip39Passphrase(e.target.value)}
               placeholder="passphrase (opcional, padrão vazio)"
-              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+              className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
             />
             <div className="flex gap-2">
               <button
                 onClick={() => setMode('list')}
-                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-mono text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 cancelar
               </button>
               <button
                 onClick={handleBip39Import}
                 disabled={working || !bip39Phrase.trim()}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 {working ? (
                   'derivando…'

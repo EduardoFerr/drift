@@ -113,7 +113,7 @@ export function driftChipSizeClass(size: DriftChipSize): string {
  * focus-visible. Pure.
  */
 export const DRIFT_CHIP_BASE_CLASS =
-  'inline-flex items-center gap-1 rounded-sm border font-mono uppercase transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 focus-visible:ring-offset-1 focus-visible:ring-offset-drift-bg'
+  'inline-flex items-center gap-1 rounded-sm border font-sans uppercase transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 focus-visible:ring-offset-1 focus-visible:ring-offset-drift-bg'
 
 /**
  * Compõe className final. Pure helper pra testes.

@@ -36,6 +36,11 @@ export default {
           // Surface tokens
           bg: 'var(--drift-bg)',
           surface: 'var(--drift-surface)',
+          surf2: 'var(--drift-surf2, var(--drift-surface-2))',
+          line: 'var(--drift-line, var(--drift-border))',
+          red: 'var(--drift-red, var(--drift-accent))',
+          'on-red': 'var(--drift-on-red, var(--drift-bg))',
+          ok: 'var(--drift-ok, var(--drift-accent2))',
           'surface-1': 'var(--drift-surface-1)',
           'surface-2': 'var(--drift-surface-2)',
           'surface-3': 'var(--drift-surface-3)',
@@ -73,14 +78,11 @@ export default {
         'drift-hairline': 'var(--gradient-hairline)',
       },
       fontFamily: {
-        // V2 (commit subsequente): fontes locais via @fontsource.
-        // 'Syne Variable' = nome canônico do package (variable font
-        // único arquivo cobrindo weights 400-800). 'DM Mono' tem
-        // weights 300/400/500 + 300-italic bundled.
-        // Fallbacks: system stack pra graceful degrade durante FOUT
-        // (se woff2 ainda não carregou, monospace fallback).
-        display: ['"Syne Variable"', 'Syne', 'system-ui', 'sans-serif'],
-        mono: ['"DM Mono"', 'SF Mono', 'Fira Code', 'monospace'],
+        // Sistema v3.1: Inter no texto, Inter Tight nos títulos, IBM Plex
+        // Mono só para números. Fontes locais via @fontsource (index.css).
+        sans: ['"Inter Variable"', 'Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        display: ['"Inter Tight Variable"', '"Inter Variable"', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SF Mono', 'monospace'],
       },
       // Fluid type scale — clamp(min, vw, max). 6 levels canônicos.
       // Drift escala apenas em 320..448 px (max-w-md cap); acima disso o

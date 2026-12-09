@@ -28,8 +28,8 @@ const INDEX_HTML = join(DIST, 'index.html')
 
 // Padrões dos críticos. Match no filename com hash do Vite.
 const CRITICAL_PATTERNS = [
-  /^syne-latin-wght-normal-.*\.woff2$/,
-  /^dm-mono-latin-400-normal-.*\.woff2$/,
+  /^inter-latin-wght-normal-.*\.woff2$/,
+  /^inter-tight-latin-wght-normal-.*\.woff2$/,
 ]
 
 async function run() {

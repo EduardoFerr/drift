@@ -126,20 +126,20 @@ export function ProfileModal({ identity, onClose }: ProfileModalProps) {
                 )}
               </div>
               {label && (
-                <div className="mt-0.5 font-mono text-[10px] uppercase tracking-meta text-drift-muted/40">
+                <div className="mt-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/40">
                   {label}
                 </div>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <TierBadge tier={tier} />
-                <span className="font-mono text-[10px] text-drift-muted/50">
+                <span className="font-sans text-[10px] text-drift-muted/50">
                   criada neste aparelho há {ageWeeks} {ageWeeks === 1 ? 'semana' : 'semanas'}
                 </span>
               </div>
             </div>
           </div>
           {metadata?.about && (
-            <p className="mt-3 font-mono text-[11px] leading-relaxed text-drift-text/70">
+            <p className="mt-3 font-sans text-[11px] leading-relaxed text-drift-text/70">
               {metadata.about}
             </p>
           )}
@@ -155,21 +155,21 @@ export function ProfileModal({ identity, onClose }: ProfileModalProps) {
         <Collapse open={open === 0}>
           <div className="space-y-2 pl-3">
             <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3">
-              <div className="mb-1 font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+              <div className="mb-1 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
                 npub
               </div>
-              <div className="break-all font-mono text-[11px] text-drift-text/80">
+              <div className="break-all font-sans text-[11px] text-drift-text/80">
                 {identity.npubBech32}
               </div>
               {metadata?.nip05 && (
                 <div className="mt-2">
-                  <span className="font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+                  <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
                     nip-05
                   </span>
-                  <div className="font-mono text-[12px] text-drift-accent2">
+                  <div className="font-sans text-[12px] text-drift-accent2">
                     {metadata.nip05}
                   </div>
-                  <p className="mt-0.5 font-mono text-[10px] text-drift-muted/60">
+                  <p className="mt-0.5 font-sans text-[10px] text-drift-muted/60">
                     claim não verificado pelo Drift — outros clientes podem checar
                   </p>
                 </div>
@@ -177,7 +177,7 @@ export function ProfileModal({ identity, onClose }: ProfileModalProps) {
             </div>
             {identitiesList.length > 1 && (
               <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3">
-                <div className="mb-2 font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+                <div className="mb-2 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
                   trocar identidade ativa
                 </div>
                 <div className="space-y-1.5">
@@ -188,7 +188,7 @@ export function ProfileModal({ identity, onClose }: ProfileModalProps) {
                         key={id.npub}
                         onClick={() => void handleSwitchIdentity(id.npub)}
                         disabled={isActive}
-                        className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left font-mono text-[11px] transition-colors ${
+                        className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left font-sans text-[11px] transition-colors ${
                           isActive
                             ? 'border-drift-accent2/40 bg-drift-accent2/10 text-drift-accent2'
                             : 'border-drift-border/30 bg-drift-surface/20 text-drift-muted/70 hover:text-drift-text'
@@ -233,20 +233,20 @@ export function ProfileModal({ identity, onClose }: ProfileModalProps) {
           <div className="space-y-2 pl-3">
             <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5">
               <div className="flex items-baseline justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+                <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
                   peso composto
                 </span>
                 <span className="font-display text-[20px] font-bold text-drift-text tabular-nums">
                   {userWeight.weight.toFixed(1)}
                 </span>
               </div>
-              <div className="mt-3 space-y-1.5 font-mono text-[11px]">
+              <div className="mt-3 space-y-1.5 font-sans text-[11px]">
                 <Row label="antiguidade (âncora Bitcoin)" value={userWeight.antiquity.toFixed(1)} />
                 <Row label="engajamento" value={userWeight.engagement.toFixed(1)} />
                 <Row label="max subposts" value={String(userWeight.maxSubposts)} />
               </div>
             </div>
-            <p className="px-1 font-mono text-[10px] leading-relaxed text-drift-muted/60">
+            <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
               peso = semanas desde sua âncora no Bitcoin (máx. 40) +
               engajamento ponderado pelo peso de quem deu DRIFT/comentou
               (máx. 60). sem âncora ainda? a antiguidade fica 0 até o
@@ -267,7 +267,7 @@ export function ProfileModal({ identity, onClose }: ProfileModalProps) {
           </div>
         </Collapse>
 
-        <p className="px-2 pt-2 font-mono text-[10px] leading-relaxed text-drift-muted/60">
+        <p className="px-2 pt-2 font-sans text-[10px] leading-relaxed text-drift-muted/60">
           §22 — score determinístico. esses números vêm de eventos públicos;
           qualquer cliente drift calcula os mesmos.
         </p>
@@ -347,7 +347,7 @@ function TierBadge({ tier }: { tier: WeightTier | null }) {
       : { emoji: '🌱', label: 'novo', color: 'text-drift-spread border-drift-spread/40' }
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[11px] ${config.color}`}
+      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-sans text-[11px] ${config.color}`}
       title="peso determinístico — semanas desde a âncora no Bitcoin + engajamento ponderado pelo peso de quem deu DRIFT. §22."
     >
       <span aria-hidden>{config.emoji}</span>
@@ -383,7 +383,7 @@ function Stat({
       <div className={`font-display text-[18px] font-bold tabular-nums ${color}`}>
         {value}
       </div>
-      <div className="mt-0.5 font-mono text-[10px] uppercase tracking-meta text-drift-muted/50">
+      <div className="mt-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
         {label}
       </div>
     </div>

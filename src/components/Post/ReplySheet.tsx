@@ -459,7 +459,7 @@ export function ReplySheet({
                 >
                   responder
                 </h2>
-                <p className="mt-1 truncate font-mono text-[12px] text-drift-muted">
+                <p className="mt-1 truncate font-sans text-[12px] text-drift-muted">
                   para {shortNpub(
                     /* UX-3: header reflete o snapshot, não o cursor live.
                        Mantém consistência com o destinatário que vai ser
@@ -497,7 +497,7 @@ export function ReplySheet({
                 rows={4}
                 aria-label="texto da resposta"
                 aria-invalid={overLimit || !!error}
-                className="min-h-[6rem] w-full resize-y rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20 disabled:opacity-60"
+                className="min-h-[6rem] w-full resize-y rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20 disabled:opacity-60"
               />
 
               {/* C.6.3 — image upload (cap 1 imagem por comment). */}
@@ -519,7 +519,7 @@ export function ReplySheet({
                 aria-label="aviso de conteúdo (opcional)"
               >
                 <div
-                  className="mb-1 font-mono text-[12px] uppercase tracking-[2px] text-drift-muted"
+                  className="mb-1 font-sans text-[12px] uppercase tracking-[2px] text-drift-muted"
                   title="manifesto §27 — autor declara, leitor filtra"
                 >
                   marcar conteúdo (opcional)
@@ -535,7 +535,7 @@ export function ReplySheet({
                         aria-checked={active}
                         disabled={pending}
                         onClick={() => setContentWarning(active ? null : cw)}
-                        className={`rounded-lg border px-2.5 py-1 font-mono text-[12px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 disabled:opacity-40 ${
+                        className={`rounded-lg border px-2.5 py-1 font-sans text-[12px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 disabled:opacity-40 ${
                           active
                             ? 'border-drift-warning/40 bg-drift-warning/10 text-drift-warning'
                             : 'border-drift-border/30 bg-drift-surface/30 text-drift-muted hover:border-drift-accent2/25 hover:text-drift-text'
@@ -552,7 +552,7 @@ export function ReplySheet({
               {error && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-3 font-mono text-[11px] leading-relaxed text-drift-danger"
+                  className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-3 font-sans text-[11px] leading-relaxed text-drift-danger"
                 >
                   {error}
                 </div>
@@ -562,7 +562,7 @@ export function ReplySheet({
             {/* Footer */}
             <footer className="flex items-center justify-between gap-3 border-t border-drift-border/30 bg-drift-bg/40 px-4 py-3">
               <span
-                className={`font-mono text-[12px] ${
+                className={`font-sans text-[12px] ${
                   overLimit ? 'text-drift-bury' : 'text-drift-muted'
                 }`}
                 aria-live={overLimit ? 'assertive' : 'off'}
@@ -574,7 +574,7 @@ export function ReplySheet({
                   na UI; antes só estava em comentário de código. */}
               <div className="flex items-center gap-2">
                 <span
-                  className="hidden font-mono text-[12px] uppercase tracking-meta text-drift-muted sm:inline"
+                  className="hidden font-sans text-[12px] uppercase tracking-meta text-drift-muted sm:inline"
                   aria-hidden="true"
                 >
                   ⌘↵
@@ -582,7 +582,7 @@ export function ReplySheet({
                 <button
                   onClick={doPublish}
                   disabled={!canPublish}
-                  className="rounded-xl bg-drift-accent2 px-5 py-2.5 font-mono text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 disabled:cursor-not-allowed disabled:opacity-30"
+                  className="rounded-xl bg-drift-accent2 px-5 py-2.5 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 disabled:cursor-not-allowed disabled:opacity-30"
                   aria-keyshortcuts="Meta+Enter Control+Enter"
                   title="publicar (⌘/Ctrl + Enter)"
                 >
@@ -633,7 +633,7 @@ function ReplyImagePicker({
             type="button"
             onClick={onClear}
             disabled={disabled}
-            className="absolute right-1.5 top-1.5 rounded-lg border border-drift-danger/20 bg-drift-bg/80 px-2.5 py-1 font-mono text-[11px] uppercase tracking-meta text-drift-danger hover:bg-drift-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/30 disabled:opacity-40"
+            className="absolute right-1.5 top-1.5 rounded-lg border border-drift-danger/20 bg-drift-bg/80 px-2.5 py-1 font-sans text-[11px] uppercase tracking-meta text-drift-danger hover:bg-drift-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/30 disabled:opacity-40"
             aria-label="remover imagem"
           >
             remover
@@ -648,7 +648,7 @@ function ReplyImagePicker({
           maxLength={280}
           placeholder="descrição da imagem (alt) — opcional"
           aria-label="descrição da imagem para acessibilidade"
-          className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-mono text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20 disabled:opacity-60"
+          className="w-full rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20 disabled:opacity-60"
         />
       </div>
     )
@@ -664,12 +664,12 @@ function ReplyImagePicker({
       <span aria-hidden="true" className="text-[18px] opacity-40">
         🖼
       </span>
-      <span className="font-mono text-[12px] uppercase tracking-meta text-drift-muted">
+      <span className="font-sans text-[12px] uppercase tracking-meta text-drift-muted">
         {uploading ? 'fazendo upload…' : 'anexar imagem (opcional)'}
       </span>
       {uploadError && (
         <span
-          className="px-2 text-center font-mono text-[11px] text-drift-danger"
+          className="px-2 text-center font-sans text-[11px] text-drift-danger"
           title={uploadError}
         >
           {uploadError}
