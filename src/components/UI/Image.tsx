@@ -401,7 +401,10 @@ function PhotoImage({
 
 const TINY_SIDE = 16
 const TINY_CACHE_MAX = 200
-/** LRU simples: src → dataURL 16×16, ou `null` quando o canvas não pôde ler. */
+/**
+ * LRU simples: src → blob: URL da miniatura 16×16 (PNG), ou `null` quando
+ * o canvas não pôde ler. Ao sair do cache, o blob: é revogado.
+ */
 const tinyCache = new Map<string, string | null>()
 
 function cacheGet(src: string): string | null | undefined {
@@ -418,7 +421,9 @@ function cacheSet(src: string, v: string | null): void {
   while (tinyCache.size > TINY_CACHE_MAX) {
     const oldest = tinyCache.keys().next().value
     if (oldest === undefined) break
+    const url = tinyCache.get(oldest)
     tinyCache.delete(oldest)
+    if (url && url.startsWith('blob:')) URL.revokeObjectURL(url)
   }
 }
 
@@ -428,7 +433,9 @@ export function _tinyThumbCacheSize(): number {
 }
 
 /**
- * Miniatura 16×16 da imagem via canvas → dataURL, com cache LRU (~200).
+ * Miniatura 16×16 da imagem via canvas → PNG (blob: URL), com cache LRU
+ * (~200). Só lê a própria foto do post já exibida — não é impressão
+ * digital do aparelho.
  * `undefined` enquanto calcula; `null` se o canvas ficou "tainted" (origem
  * sem CORS) ou não existe — o chamador usa o fallback.
  */
@@ -465,7 +472,7 @@ export function useTinyThumb(src: string): string | null | undefined {
         const ctx = canvas.getContext('2d')
         if (!ctx) return done(null)
         ctx.drawImage(probe, 0, 0, TINY_SIDE, TINY_SIDE)
-        done(canvas.toDataURL('image/png'))
+        canvas.toBlob((blob) => done(blob ? URL.createObjectURL(blob) : null), 'image/png')
       } catch {
         // SecurityError: canvas tainted
         done(null)
