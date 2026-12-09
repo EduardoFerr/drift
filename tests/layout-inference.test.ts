@@ -36,16 +36,16 @@ describe('inferLayout — com imagem + dim válido', () => {
     expect(inferLayout('', 'https://x/y.jpg', { dim: '1920x1080' })).toBe('landscape')
   })
 
-  it('800x800 (square, ratio=1.0) → portrait', () => {
-    expect(inferLayout('', 'https://x/y.jpg', { dim: '800x800' })).toBe('portrait')
+  it('800x800 (quadrada, ratio=1.0) → landscape (rodada 2: quadrada é larga)', () => {
+    expect(inferLayout('', 'https://x/y.jpg', { dim: '800x800' })).toBe('landscape')
   })
 
-  it('1200x1000 (ratio=1.2 boundary) → landscape (≥1.2 cai pro lado paisagem)', () => {
-    expect(inferLayout('', 'https://x/y.jpg', { dim: '1200x1000' })).toBe('landscape')
+  it('1536x1920 (4:5) → portrait', () => {
+    expect(inferLayout('', 'https://x/y.jpg', { dim: '1536x1920' })).toBe('portrait')
   })
 
-  it('1199x1000 (ratio=1.199 abaixo do boundary) → portrait', () => {
-    expect(inferLayout('', 'https://x/y.jpg', { dim: '1199x1000' })).toBe('portrait')
+  it('999x1000 (logo abaixo do limiar 1) → portrait', () => {
+    expect(inferLayout('', 'https://x/y.jpg', { dim: '999x1000' })).toBe('portrait')
   })
 
   it('caption preenchida não muda o layout (decisão depende só de imagem+ratio)', () => {
