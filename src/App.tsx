@@ -570,6 +570,10 @@ function App() {
   // continua intocado. Se o post já está no feed, dedup repositioning
   // cursor em vez de overlay (ver effect de boot).
   const [deepLinkedPost, setDeepLinkedPost] = useState<Post | null>(null)
+  // Rodada 2, item 3: id do post que você acabou de publicar, até ele
+  // virar o card atual. Ver o efeito "foco no post publicado" abaixo.
+  const [focusAfterPublish, setFocusAfterPublish] = useState<string | null>(null)
+  const focusStartedAtRef = useRef(0)
 
   // Banner de erro GPS (Lily 29-04): user habilita location_granularity
   // mas browser bloqueia silenciosamente. Trackeamos timestamp da última
@@ -640,6 +644,45 @@ function App() {
     window.addEventListener(OPEN_PATH_EVENT, open)
     return () => window.removeEventListener(OPEN_PATH_EVENT, open)
   }, [])
+
+  // Rodada 2, item 4: abrir o perfil de outra pessoa (autor do card, link
+  // `?u=`). Sem identidade não há com quem comparar (Seguir, posts que
+  // chegaram a você): não abre nada. O perfil é uma tela empilhada com
+  // id por chave, então tocar no mesmo autor duas vezes não empilha dois.
+  // Ref para o listener (registrado uma vez) sempre ver a identidade atual.
+  const openPersonProfileRef = useRef<(pub: string) => void>(() => {})
+  openPersonProfileRef.current = (pub: string) => {
+    const identity = boot.identity
+    if (!identity || !/^[0-9a-f]{64}$/.test(pub)) return
+    const layerId = `profile-${pub.slice(0, 12)}`
+    pushLayer({
+      id: layerId,
+      component: ProfileScreen,
+      props: {
+        identity,
+        pubkey: pub,
+        layerId,
+        onOpenPost: (postId: string) => {
+          void import('./lib/feed').then(async ({ getPostById }) => {
+            const post = await getPostById(postId)
+            if (!post) return
+            popLayer({ id: layerId })
+            setDeepLinkedPost(post)
+          })
+        },
+      },
+    })
+  }
+  const openPersonProfile = useCallback((pub: string) => openPersonProfileRef.current(pub), [])
+  useEffect(() => {
+    // TODO integração: importar OPEN_PROFILE_EVENT de ./lib/open-profile
+    const onOpen = (e: Event) => {
+      const pub = (e as CustomEvent<{ pub?: string }>).detail?.pub
+      if (pub) openPersonProfile(pub)
+    }
+    window.addEventListener('drift:open-profile', onOpen)
+    return () => window.removeEventListener('drift:open-profile', onOpen)
+  }, [openPersonProfile])
 
   // PWA shortcuts: manifest declara `/?action=compose` e `/?action=settings`
   // (long-press no ícone do app). Lemos o param no mount e abrimos o estado
@@ -742,7 +785,12 @@ function App() {
         })
       }
     }
-    if (parsed.action || parsed.postEventId || parsed.peerLink) {
+    // Rodada 2, item 4: `?u=<npub|nprofile>` abre o perfil dessa pessoa.
+    // (`?peer=` continua sendo pareamento P2P, acima.)
+    if (parsed.profilePub) {
+      openPersonProfile(parsed.profilePub)
+    }
+    if (parsed.action || parsed.postEventId || parsed.peerLink || parsed.profilePub) {
       cleanDeepLinkParams()
     }
   }, [boot.step])
@@ -978,6 +1026,42 @@ function App() {
     setCursorByTab((prev) => ({ ...prev, [feedTab]: next }))
   }, [posts, feedLoaded, feedTab, cursor])
 
+  // Rodada 2, item 3 — foco no post publicado. createPost já gravou o post
+  // no banco local; assim que ele entra na lista desta aba, o cursor vai
+  // para ele (por id, como o resto da navegação: feed-cursor.ts). Se em
+  // ~3 s ele não aparecer (ex.: fora do limite da query), mostra o post
+  // por cima do feed, como um link compartilhado. Swipe sai dali e volta
+  // para onde o cursor estava.
+  useEffect(() => {
+    const id = focusAfterPublish
+    if (!id) return
+    if (feedLoaded && posts.some((p) => p.id === id)) {
+      setCursorByTab((prev) => ({ ...prev, [feedTab]: { postId: id, atEnd: false } }))
+      setDeepLinkedPost(null)
+      setFocusAfterPublish(null)
+      return
+    }
+    const left = Math.max(0, 3000 - (Date.now() - focusStartedAtRef.current))
+    const timer = setTimeout(() => {
+      void (async () => {
+        const { getPostById } = await import('./lib/feed')
+        const post = await getPostById(id).catch(() => null)
+        if (post) setDeepLinkedPost(post)
+        setFocusAfterPublish((cur) => (cur === id ? null : cur))
+      })()
+    }, left)
+    return () => clearTimeout(timer)
+  }, [focusAfterPublish, posts, feedLoaded, feedTab])
+
+  /** Depois de publicar: o post é seu, então não entra em Seguindo nem em
+   *  Boca a boca — vai para Global. Nas outras abas, só recarrega. */
+  function showPublishedTab() {
+    focusStartedAtRef.current = Date.now()
+    const tab = useFeedStore.getState().tab
+    if (tab === 'following' || tab === 'contagio') void setFeedTab('global')
+    else void refreshFeed()
+  }
+
   /** Helper: navega pro post de índice `targetIdx`. API compat pra
    *  call sites que ainda raciocinam em termos de índice
    *  (jumpToTop, onActiveTabTap). Snapshot da feed store no momento
@@ -1101,7 +1185,7 @@ function App() {
       // é o identificador canônico do post. NIP-01: kind 9078 é regular
       // event, sem `d` tag. UUID local violava o formato hex 64 quando
       // referenciado por SPREAD/BURY/REPORT (tag `e`).
-      await createPost({
+      const ev = await createPost({
         subposts: input.subposts,
         ...(input.contentWarning ? { contentWarning: input.contentWarning } : {}),
         ...(location ? { location } : {}),
@@ -1117,6 +1201,10 @@ function App() {
       // V7: success path fecha o modal. SubpostEditor reseta seus drafts
       // internos no próprio handleSubmit (já era assim antes do V7).
       setShowCreate(false)
+      // Item 3 (rodada 2): o post novo vira o card atual, sem trocar de aba
+      // à mão nem esperar o eco do relay.
+      setFocusAfterPublish(ev.id)
+      showPublishedTab()
     } catch (err) {
       if (err instanceof PublishFailedError) {
         // Nenhum relay aceitou: o evento JÁ ASSINADO vai para a fila e é
@@ -1836,11 +1924,14 @@ function HomeEmpty({ tab, me }: { tab: FeedTab; me: string | null }) {
   if (tab === 'contagio') {
     return (
       <FeedState
-        title={followsSomeone ? 'Nada novo chegou por quem você segue.' : 'Você ainda não segue ninguém.'}
+        title={followsSomeone ? 'Nada novo chegou pelas pessoas que você segue.' : 'Você ainda não segue ninguém.'}
         text={
+          // Rodada 2: a regra da aba em palavras simples. Seguir dá um laço
+          // fraco (0,5), abaixo do limiar (0,8); dar Drift em algo da pessoa
+          // fortalece o laço (0,8) — motor em src/lib/contagion.ts.
           followsSomeone
-            ? 'Nada novo chegou pelas pessoas que você segue. Quando você drifta um post de alguém que segue, o que essa pessoa driftar passa a chegar aqui. Quem você denunciou traz menos — ou nada.'
-            : 'Você ainda não segue ninguém. Aqui aparecem os posts de quem você segue e o que essas pessoas driftaram — siga autores ao abrir os posts deles.'
+            ? 'Seguir abre o caminho, mas ainda não basta. Quando você dá Drift em algo de alguém que segue, o que essa pessoa espalhar começa a chegar aqui.'
+            : 'Aqui chega o que as pessoas que você segue espalham, depois que você dá Drift em algo delas. Siga autores ao abrir os posts deles.'
         }
       >
         <SecondaryAction onClick={() => void setFeedTab('global')}>Ver Global ›</SecondaryAction>
@@ -1852,7 +1943,7 @@ function HomeEmpty({ tab, me }: { tab: FeedTab; me: string | null }) {
       title={tab === 'trending' ? 'Nada em alta agora.' : 'Ainda não chegou nenhum post.'}
       text={
         tab === 'trending'
-          ? 'Em alta mostra posts das últimas 48 h que mais receberam drift.'
+          ? 'Em alta mostra posts das últimas 24 h que mais receberam drift.'
           : 'Escreva o primeiro: ele dá a volta pelos relays e volta para cá.'
       }
     >
@@ -1932,7 +2023,7 @@ function EndOfFeed({
         title={`Você viu tudo de ${TAB_LABEL[tab]}.`}
         text={
           tab === 'trending'
-            ? 'Posts das últimas 48 h. Os próximos chegam conforme as pessoas dão drift.'
+            ? 'Posts das últimas 24 h. Os próximos chegam conforme as pessoas dão drift.'
             : 'Os próximos chegam pelos relays conforme as pessoas postam e dão drift.'
         }
       >
