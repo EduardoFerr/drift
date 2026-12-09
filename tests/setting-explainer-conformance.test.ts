@@ -30,15 +30,18 @@ const CARDS_SRC = readFileSync('src/components/Settings/SettingsCards.tsx', 'utf
 // duro). Adicionar à allowlist exige justificativa no PR review.
 const REFACTORED_CARDS = [
   'FiltersCard',
-  'LocationCard',
   'NetworkModeCard',
-  'MapViewCard',
   'BlobsCard',
   'PeersCard',
-  'DiagnosticCard',
   'PermissionsCard',
-  'SovereigntyCard',
 ] as const
+
+/**
+ * Rodada 2 · F5: telas que passaram ao padrão v3.1 (Group/Row/ToggleRow/
+ * Segmented/Btn de v31-ui). Não usam mais o SettingExplainer (título em
+ * caixa alta com tracking largo).
+ */
+const V31_CARDS = ['LocationCard', 'MapViewCard', 'DiagnosticCard', 'SovereigntyCard', 'MenuDetailCard'] as const
 
 const PENDING_REFACTOR_ALLOWLIST = new Set<string>([])
 
@@ -86,6 +89,18 @@ describe('SettingExplainer — primitive API', () => {
       '',
     )
     expect(stripped).not.toMatch(/text-drift-muted\/30/)
+  })
+})
+
+describe('Rodada 2 · F5 — telas v3.1 não usam o SettingExplainer', () => {
+  it.each(V31_CARDS)('%s usa v31-ui e não <SettingExplainer>', (cardName) => {
+    const re = new RegExp(
+      `export\\s+function\\s+${cardName}[\\s\\S]*?(?=\\nexport\\s+function|$)`,
+    )
+    const match = CARDS_SRC.match(re)
+    expect(match, `${cardName} não encontrado`).not.toBeNull()
+    expect(match![0]).not.toMatch(/<SettingExplainer/)
+    expect(match![0]).toMatch(/<(Group|Segmented|ToggleRow|Btn)\b/)
   })
 })
 
@@ -165,15 +180,15 @@ describe('SettingExplainer — Phase 6 menu detalhado (4 flags granulares)', () 
     expect(prefsSrc).toMatch(/case 'menu_detail_show_action_labels'/)
   })
 
-  it('SettingsCards.tsx tem MenuDetailCard exportado com 4 explainers', () => {
+  it('SettingsCards.tsx tem MenuDetailCard exportado com 4 chaves (ToggleRow v3.1)', () => {
     expect(CARDS_SRC).toMatch(/export\s+function\s+MenuDetailCard/)
     const cardMatch = CARDS_SRC.match(
       /export\s+function\s+MenuDetailCard[\s\S]*?(?=\nexport\s+function|$)/,
     )
     expect(cardMatch).not.toBeNull()
-    const explainers = (cardMatch![0].match(/<SettingExplainer/g) ?? []).length
+    const toggles = (cardMatch![0].match(/<ToggleRow\b/g) ?? []).length
     // v3.1 leva 2: "texto dos ícones" saiu (o menu 02a sempre tem texto)
-    expect(explainers).toBe(4)
+    expect(toggles).toBe(4)
   })
 
   it('menu do post (02a) não depende de menu_detail_show_action_labels', () => {

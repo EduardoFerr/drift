@@ -116,12 +116,13 @@ describe('MenuDetailCard — expõe 4 toggles (1 por flag)', () => {
     expect(cardMatch![0]).toMatch(new RegExp(flag))
   })
 
-  it('MenuDetailCard usa AccordionGroup defaultOpen="first"', () => {
+  it('MenuDetailCard ("Detalhes nas telas") usa uma ToggleRow por flag (v3.1)', () => {
     const cardMatch = CARDS.match(
       /export\s+function\s+MenuDetailCard[\s\S]*?(?=\nexport\s+function|$)/,
     )
     expect(cardMatch).not.toBeNull()
-    expect(cardMatch![0]).toMatch(/<AccordionGroup\b[\s\S]*?defaultOpen="first"/)
+    expect((cardMatch![0].match(/<ToggleRow\b/g) ?? []).length).toBe(4)
+    expect(cardMatch![0]).not.toMatch(/<AccordionGroup\b/)
   })
 })
 

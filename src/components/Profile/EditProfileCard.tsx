@@ -12,7 +12,7 @@
  * - Nada do perfil entra na ordem dos posts (§17)
  */
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { dialog } from '../../lib/dialog'
 import {
   publishUserMetadata,
@@ -20,7 +20,7 @@ import {
   validateProfilePayload,
   PROFILE_LIMITS,
 } from '../../lib/profiles'
-import { Callout, FOCUS } from '../Settings/v31-ui'
+import { Btn, Callout, FOCUS } from '../Settings/v31-ui'
 import { HeaderTextButton, V31Page } from '../Settings/v31-page'
 import { ProfileAvatar, isSafeAvatarUrl } from './ProfileModal'
 import type { UserMetadata, UserMetadataPayload } from '../../types/drift'
@@ -51,6 +51,7 @@ export function EditProfileCard({ npub, currentMetadata, onClose }: EditProfileC
   const [nip05, setNip05] = useState(currentMetadata?.nip05 ?? '')
   const [publishing, setPublishing] = useState(false)
   const [errors, setErrors] = useState<{ field: string; reason: string }[]>([])
+  const pictureRef = useRef<HTMLInputElement>(null)
 
   // Heurística leve anti-nome-civil — não bloqueia, só avisa.
   const civilWarning =
@@ -130,12 +131,16 @@ export function EditProfileCard({ npub, currentMetadata, onClose }: EditProfileC
       <div className="pb-8 font-sans">
         <div className="flex flex-col items-center pt-1.5">
           <ProfileAvatar metadata={preview} pub={npub} size={84} />
-          <label
-            htmlFor="profile-picture"
-            className={`mt-2 flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-[14px] font-semibold text-drift-text ${FOCUS}`}
+          {/* Antes era um <label> do campo "Link da foto": o campo ficava
+              com dois nomes. Agora é um botão que leva o foco ao campo. */}
+          <button
+            type="button"
+            onClick={() => pictureRef.current?.focus()}
+            aria-label="Trocar foto: editar o link da foto"
+            className={`mt-2 flex min-h-11 items-center rounded-lg px-2 text-[14px] font-semibold text-drift-text ${FOCUS}`}
           >
             Trocar foto
-          </label>
+          </button>
         </div>
 
         <div className="mx-4 mt-2 space-y-4">
@@ -148,9 +153,10 @@ export function EditProfileCard({ npub, currentMetadata, onClose }: EditProfileC
               maxLength={PROFILE_LIMITS.display_name}
               placeholder="anônimo"
               className={INPUT}
+              {...describe('profile-name', !!errorOf('display_name'), civilWarning ? 'profile-name-warn' : null)}
             />
             {civilWarning && (
-              <p className="mt-1.5 text-[12px] text-drift-warning">
+              <p id="profile-name-warn" className="mt-1.5 text-[12px] text-drift-warning">
                 Parece nome completo ou número. Um apelido protege mais.
               </p>
             )}
@@ -174,11 +180,13 @@ export function EditProfileCard({ npub, currentMetadata, onClose }: EditProfileC
               rows={3}
               placeholder="Opcional"
               className={`${INPUT} resize-none leading-[1.45]`}
+              {...describe('profile-about', !!errorOf('about'), 'profile-about-count')}
             />
           </Field>
 
           <Field id="profile-picture" label="Link da foto" hint="só https" error={errorOf('picture')}>
             <input
+              ref={pictureRef}
               id="profile-picture"
               type="url"
               inputMode="url"
@@ -187,10 +195,15 @@ export function EditProfileCard({ npub, currentMetadata, onClose }: EditProfileC
               maxLength={PROFILE_LIMITS.picture}
               placeholder="https://…"
               className={INPUT}
-              aria-invalid={pictureHttp || undefined}
+              {...describe(
+                'profile-picture',
+                !!errorOf('picture'),
+                pictureHttp && !errorOf('picture') ? 'profile-picture-warn' : null,
+              )}
+              aria-invalid={!!errorOf('picture') || pictureHttp || undefined}
             />
             {pictureHttp && !errorOf('picture') && (
-              <p role="alert" className="mt-1.5 text-[12px] text-drift-warning">
+              <p id="profile-picture-warn" role="alert" className="mt-1.5 text-[12px] text-drift-warning">
                 Só links https são publicados. Este não vai.
               </p>
             )}
@@ -205,6 +218,7 @@ export function EditProfileCard({ npub, currentMetadata, onClose }: EditProfileC
               maxLength={PROFILE_LIMITS.nip05}
               placeholder="voce@exemplo.com"
               className={INPUT}
+              {...describe('profile-nip05', !!errorOf('nip05'))}
             />
           </Field>
         </div>
@@ -221,18 +235,27 @@ export function EditProfileCard({ npub, currentMetadata, onClose }: EditProfileC
         </Callout>
 
         {currentMetadata && (
-          <button
-            type="button"
-            onClick={() => void handleReset()}
-            disabled={publishing}
-            className={`mx-4 mt-4 min-h-11 rounded-lg px-1 text-[14px] font-semibold text-drift-warning disabled:opacity-40 ${FOCUS}`}
-          >
-            Voltar ao anônimo
-          </button>
+          <div className="mx-4 mt-4">
+            <Btn kind="alert" className="w-full disabled:opacity-40" onClick={() => void handleReset()} disabled={publishing}>
+              Voltar ao anônimo
+            </Btn>
+          </div>
         )}
       </div>
     </V31Page>
   )
+}
+
+/**
+ * Liga o campo ao erro (e a avisos/contadores) por aria-describedby, e
+ * marca aria-invalid quando há erro. Cada campo tem um só <label>.
+ */
+function describe(id: string, invalid: boolean, extra?: string | null) {
+  const ids = [invalid ? `${id}-error` : null, extra ?? null].filter(Boolean)
+  return {
+    'aria-describedby': ids.length ? ids.join(' ') : undefined,
+    'aria-invalid': invalid || undefined,
+  } as const
 }
 
 function Field({
@@ -256,11 +279,15 @@ function Field({
         <label htmlFor={id} className="text-[13px] font-semibold text-drift-muted">
           {label}
         </label>
-        {(hint || counter) && <span className="text-[12px] text-drift-muted">{counter ?? hint}</span>}
+        {(hint || counter) && (
+          <span id={`${id}-${counter ? 'count' : 'hint'}`} className="text-[12px] text-drift-muted">
+            {counter ?? hint}
+          </span>
+        )}
       </div>
       {children}
       {error && (
-        <p role="alert" className="mt-1.5 text-[12px] text-drift-danger">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-[12px] text-drift-danger">
           {error}
         </p>
       )}
