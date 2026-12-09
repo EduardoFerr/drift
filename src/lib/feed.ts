@@ -350,6 +350,14 @@ export interface UnseenContext {
 }
 
 /**
+ * Janela em que post de quem você segue entra direto em Boca a boca.
+ * Espelho de `CONTAGION.DIRECT_WINDOW_S` (contagion.ts): o motor só é
+ * baixado quando a aba é aberta, então o valor é repetido aqui e um teste
+ * (tests/v31-r2-feed.test.ts) trava a igualdade.
+ */
+export const UNSEEN_DIRECT_WINDOW_S = 72 * 3600
+
+/**
  * Em que abas um post recém-chegado conta como "novo" (rodada 2, item 8).
  * Antes o contador somava nas quatro abas para qualquer post, e quem não
  * seguia ninguém via "1 novo" em Seguindo e em Boca a boca, vazias.
@@ -358,17 +366,42 @@ export interface UnseenContext {
  * - Global: sempre;
  * - Seguindo: só se você segue o autor;
  * - Em alta: só dentro de `TRENDING_WINDOW_HOURS`;
- * - Boca a boca: nunca por post cru — ele chega por quem você segue
- *   espalhando (ver `bumpContagioUnseen`).
+ * - Boca a boca: post de quem você segue, com até `UNSEEN_DIRECT_WINDOW_S`,
+ *   entra direto na aba (contagion.ts) e por isso conta aqui. Post de
+ *   quem você não segue só conta quando o motor da aba diz que ele passou
+ *   (ver `bumpUnseenCount`).
  *
  * Pura: mesma entrada, mesma saída (manifesto §7).
  */
 export function unseenTabsFor(p: UnseenPost, ctx: UnseenContext): FeedTab[] {
   if (ctx.me && p.authorPub === ctx.me) return []
   const tabs: FeedTab[] = ['global']
-  if (ctx.following.has(p.authorPub)) tabs.push('following')
-  if (ctx.nowSec - p.createdAt <= TRENDING_WINDOW_HOURS * 3600) tabs.push('trending')
+  const age = ctx.nowSec - p.createdAt
+  if (ctx.following.has(p.authorPub)) {
+    tabs.push('following')
+    if (age <= UNSEEN_DIRECT_WINDOW_S) tabs.push('contagio')
+  }
+  if (age <= TRENDING_WINDOW_HOURS * 3600) tabs.push('trending')
   return tabs
+}
+
+/**
+ * Posts já contados em Boca a boca nesta sessão: cada post soma no máximo
+ * 1, por mais Drifts que cheguem depois (contar por post, não por evento).
+ * FIFO com teto para não crescer sem limite.
+ */
+const countedContagio = new Set<string>()
+const COUNTED_CONTAGIO_CAP = 5000
+
+/** Marca o post como contado em Boca a boca. `false` se já estava. */
+function claimContagio(postId: string): boolean {
+  if (countedContagio.has(postId)) return false
+  if (countedContagio.size >= COUNTED_CONTAGIO_CAP) {
+    const oldest = countedContagio.values().next().value
+    if (oldest) countedContagio.delete(oldest)
+  }
+  countedContagio.add(postId)
+  return true
 }
 
 /** Soma 1 nas abas em que o post entra. Substitui o antigo "soma em todas". */
@@ -382,21 +415,49 @@ export function bumpUnseenFor(p: UnseenPost, ctx: UnseenContext): void {
   })
 }
 
-/**
- * Soma 1 em Boca a boca. Chamado quando alguém que você segue espalha um
- * post que não é seu. Aproximação do lado de quem conta: o motor da aba
- * (contagion.ts) ainda decide se o post passa do limiar — este número só
- * avisa que algo andou por ali.
- */
+/** Soma 1 em Boca a boca. */
 export function bumpContagioUnseen(): void {
   useFeedStore.setState((s) => ({
     unseenByTab: { ...s.unseenByTab, contagio: s.unseenByTab.contagio + 1 },
   }))
 }
 
+/**
+ * O motor de Boca a boca (contagion.ts) passou a mostrar `postId` por
+ * causa deste evento? Mesmo cálculo da aba (`getContagionFeed`): vínculo
+ * ≥ 0,8 (quem você só segue vale 0,5 e, somado, no máximo 0,5), post
+ * fresco, Drift dentro da janela, nunca post seu.
+ *
+ * - `spreaderPub` dado: compara o veredito com e sem o Drift dessa pessoa
+ *   — só conta se foi este Drift que fez o post entrar (post que já estava
+ *   na aba, ou que entrou direto pelo autor, não conta de novo);
+ * - `spreaderPub` null (o post acabou de chegar): passou = é novo na aba
+ *   (cobre o Drift que chegou antes do post).
+ */
+async function contagioPassedBy(
+  postId: string,
+  spreaderPub: string | null,
+  me: string,
+  following: ReadonlySet<string>,
+  nowSec: number,
+): Promise<boolean> {
+  const [{ loadContagionInput }, { computeContagion }] = await Promise.all([
+    import('./contagion-data'),
+    import('./contagion'),
+  ])
+  const input = await loadContagionInput(me, following, nowSec)
+  if (!computeContagion(input).get(postId)?.pass) return false
+  if (spreaderPub === null) return true
+  const without = {
+    ...input,
+    actions: input.actions.filter((a) => !(a.postId === postId && a.actor === spreaderPub)),
+  }
+  return !computeContagion(without).get(postId)?.pass
+}
+
 /** O que `events.ts` informa ao contador quando um evento novo entra. */
 export type UnseenEvent =
-  | { kind: 'post'; authorPub: string; createdAt: number }
+  | { kind: 'post'; postId: string; authorPub: string; createdAt: number }
   | { kind: 'spread'; spreaderPub: string; postId: string }
 
 /**
@@ -405,22 +466,40 @@ export type UnseenEvent =
  * você segue, agora) e decide as abas. O nome antigo foi mantido para
  * os mocks de `feed` nos testes do pipeline de eventos continuarem
  * válidos. Nunca lança: contador é enfeite, não pode derrubar o evento.
+ *
+ * Boca a boca soma no máximo 1 por post, e só quando o post de fato
+ * entra na aba: direto (autor seguido, post recente) ou pelo motor.
  */
 export async function bumpUnseenCount(ev: UnseenEvent): Promise<void> {
   try {
     const me = await getCurrentNpub()
     const following = useFollowsStore.getState().following
+    const nowSec = nowSeconds(Date.now())
     if (ev.kind === 'post') {
-      bumpUnseenFor(
-        { authorPub: ev.authorPub, createdAt: ev.createdAt },
-        { me, following, nowSec: nowSeconds(Date.now()) },
-      )
+      const ctx = { me, following, nowSec }
+      const tabs = unseenTabsFor({ authorPub: ev.authorPub, createdAt: ev.createdAt }, ctx)
+      if (tabs.length === 0) return
+      // Direto: conta uma vez só por post.
+      const direct = tabs.includes('contagio')
+      const counted = direct ? claimContagio(ev.postId) : false
+      useFeedStore.setState((s) => {
+        const next = { ...s.unseenByTab }
+        for (const t of tabs) if (t !== 'contagio' || counted) next[t] += 1
+        return { unseenByTab: next }
+      })
+      // Não seguido: o Drift pode ter chegado antes do post. Só pergunta
+      // ao motor se alguém já espalhou este post (evita custo à toa).
+      if (direct || !me || following.size === 0 || countedContagio.has(ev.postId)) return
+      const spread = await db.get<{ x: number }>(`SELECT 1 AS x FROM spreads WHERE post_id = ? LIMIT 1`, [ev.postId])
+      if (!spread) return
+      if ((await contagioPassedBy(ev.postId, null, me, following, nowSec)) && claimContagio(ev.postId)) bumpContagioUnseen()
       return
     }
-    if (ev.spreaderPub === me || !following.has(ev.spreaderPub)) return
-    const row = await db.get<{ author_pub: string }>(`SELECT p.author_pub FROM posts p WHERE p.id = ?`, [ev.postId])
-    if (row && me && row.author_pub === me) return
-    bumpContagioUnseen()
+    if (!me || ev.spreaderPub === me || !following.has(ev.spreaderPub)) return
+    if (countedContagio.has(ev.postId)) return
+    if ((await contagioPassedBy(ev.postId, ev.spreaderPub, me, following, nowSec)) && claimContagio(ev.postId)) {
+      bumpContagioUnseen()
+    }
   } catch (err) {
     console.debug('[feed] contador de novos ignorou um evento:', err)
   }

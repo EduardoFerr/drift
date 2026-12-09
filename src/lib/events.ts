@@ -586,7 +586,7 @@ async function persistPost(event: SignedEvent, deferSideEffects: boolean): Promi
     }
     seenPostIds.add(postId)
     // Item 8 (rodada 2): o contador decide em que abas este post conta.
-    void bumpUnseenCount({ kind: 'post', authorPub: event.pubkey, createdAt: event.created_at })
+    void bumpUnseenCount({ kind: 'post', postId, authorPub: event.pubkey, createdAt: event.created_at })
   }
   await updateUserActivity(event.pubkey, event.created_at)
   // post novo: feed precisa aparecer no topo (score 0 + recente)
@@ -640,7 +640,8 @@ async function persistSpread(event: SignedEvent, deferSideEffects: boolean): Pro
   }
   if (deferSideEffects) return // dev-seed: bulk recalc + invalidate no fim
   // Item 8 (rodada 2): alguém que você segue espalhou → talvez algo novo
-  // em Boca a boca. O contador confere quem espalhou e de quem é o post.
+  // em Boca a boca. O contador pergunta ao motor da aba (contagion.ts) se
+  // foi este Drift que fez o post entrar; conta uma vez por post.
   if (isFirstSeenSpread) void bumpUnseenCount({ kind: 'spread', spreaderPub: event.pubkey, postId })
   invalidateFeed()
   scheduleRankingRecompute()
