@@ -44,8 +44,9 @@ import {
  * `ots.btc.catallaxy.com` saiu (rodada 2, item 11): não manda os cabeçalhos
  * CORS, então o navegador bloqueava a resposta e imprimia um erro vermelho
  * no console a cada carimbo, que nenhum `catch` silencia. Ele continua na
- * whitelist abaixo para que provas antigas, que apontam para ele, ainda
- * possam ser atualizadas.
+ * whitelist abaixo, mas `upgradeOtsFile` pula os hosts dele por padrão
+ * (`NO_CORS_CALENDAR_HOSTS`): no navegador a resposta seria bloqueada do
+ * mesmo jeito, e o erro de CORS iria para o console.
  */
 export const DEFAULT_CALENDARS: readonly string[] = [
   'https://a.pool.opentimestamps.org',
@@ -69,6 +70,17 @@ export const DEFAULT_CALENDAR_WHITELIST: readonly string[] = [
   'alice.btc.calendar.opentimestamps.org',
   'bob.btc.calendar.opentimestamps.org',
   'finney.calendar.eternitywall.com',
+  'btc.calendar.catallaxy.com',
+]
+
+/**
+ * Hosts da whitelist que não mandam cabeçalhos CORS. No navegador o
+ * pedido só gera erro vermelho no console, que nenhum `catch` silencia;
+ * `upgradeOtsFile` os pula por padrão. Um transporte próprio (sem CORS,
+ * ex.: Tauri) pode passar `skipHosts: []`.
+ */
+export const NO_CORS_CALENDAR_HOSTS: readonly string[] = [
+  ...LEGACY_CALENDARS.map((u) => new URL(u).hostname),
   'btc.calendar.catallaxy.com',
 ]
 
@@ -223,17 +235,19 @@ function upgradeUrl(uri: string, msg: Uint8Array, whitelist: readonly string[]):
  * Para cada attestation pending: `GET <uri>/timestamp/<hex(msg)>`.
  * 200 → funde a resposta sob o nó pending; 404 → ainda pending (calendário
  * não ancorou); erro de rede/HTTP/parse → ignorado (tenta de novo depois).
- * URIs fora da whitelist NUNCA são contactadas.
+ * URIs fora da whitelist NUNCA são contactadas; hosts sem CORS
+ * (`NO_CORS_CALENDAR_HOSTS`) são pulados por padrão.
  *
  * `changed` compara a serialização antes/depois — robusto a respostas
  * que não acrescentam nada.
  */
 export async function upgradeOtsFile(
   file: OtsFile,
-  opts: { fetch?: FetchFn; calendarWhitelist?: readonly string[] } = {},
+  opts: { fetch?: FetchFn; calendarWhitelist?: readonly string[]; skipHosts?: readonly string[] } = {},
 ): Promise<{ file: OtsFile; changed: boolean }> {
   const fetchFn = opts.fetch ?? globalThis.fetch.bind(globalThis)
-  const whitelist = opts.calendarWhitelist ?? DEFAULT_CALENDAR_WHITELIST
+  const skip = opts.skipHosts ?? NO_CORS_CALENDAR_HOSTS
+  const whitelist = (opts.calendarWhitelist ?? DEFAULT_CALENDAR_WHITELIST).filter((h) => !skip.includes(h))
   const leaves = await collectLeaves(file)
 
   const jobs = new Map<string, { url: string; msg: Uint8Array }>()
