@@ -307,7 +307,10 @@ for (const reduced of [false, true]) {
     if (reduced) {
       expect(Math.abs(s.first - s.after), `1º quadro já no lugar (${s.first} vs ${s.after})`).toBeLessThanOrEqual(1)
     } else {
-      expect(Math.abs(s.first - s.before), `pulou ${s.first - s.before} px`).toBeLessThanOrEqual(1)
+      // A transição pode já ter começado no 1º quadro medido (~2 px). O pulo
+      // que isto barra é o recuo inteiro da faixa (~42 px), então 8 px basta.
+      expect(Math.abs(s.first - s.before), `pulou ${s.first - s.before} px`).toBeLessThanOrEqual(8)
+      expect(s.after - s.before, 'o recuo é bem maior que a folga').toBeGreaterThan(20)
     }
     // assentou abaixo da faixa, sem transform sobrando
     expect(s.after).toBeGreaterThanOrEqual(s.bandBottom - 1)
