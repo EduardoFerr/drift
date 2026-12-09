@@ -16,13 +16,15 @@ import { readFileSync } from 'node:fs'
 const POST_VIEWER = readFileSync('src/components/Post/PostViewer.tsx', 'utf8')
 const POST_MENU = readFileSync('src/lib/post-menu.ts', 'utf8')
 
-describe('Segurar o post — de-para v3.1 F29–F30', () => {
+describe('Segurar o post — de-para v3.1 F29–F30 (rodada 2: anel, lib/hold-gesture)', () => {
   const stripped = POST_VIEWER.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-  const m = stripped.match(/pressTimerRef\.current\s*=\s*window\.setTimeout\(([^]*?),\s*LONG_PRESS_MS\)/)
+  const HOLD = readFileSync('src/lib/hold-gesture.ts', 'utf8')
+  const m = stripped.match(/onComplete:\s*\(\)\s*=>\s*\{([^]*?)\}/)
 
   it('prova: segurar 500 ms abre o menu do post', () => {
-    expect(stripped).toMatch(/const LONG_PRESS_MS = 500\b/)
-    expect(m, 'bloco setTimeout LONG_PRESS_MS não encontrado').not.toBeNull()
+    expect(HOLD).toMatch(/export const HOLD_MS = 500\b/)
+    expect(stripped).toMatch(/createHold</)
+    expect(m, 'onComplete do createHold não encontrado').not.toBeNull()
     expect(m![1]).toMatch(/setShowActionsMenu\(true\)/)
   })
 
@@ -33,12 +35,13 @@ describe('Segurar o post — de-para v3.1 F29–F30', () => {
   })
 
   it('contraprova: mexer mais de 10 px cancela', () => {
-    expect(stripped).toMatch(/const LONG_PRESS_SLOP_PX = 10\b/)
-    expect(stripped).toMatch(/Math\.hypot\(dx, dy\) > LONG_PRESS_SLOP_PX\) cancelLongPress\(\)/)
+    expect(HOLD).toMatch(/export const HOLD_SLOP_PX = 10\b/)
+    expect(HOLD).toMatch(/Math\.hypot\(x - start\.x, y - start\.y\) > HOLD_SLOP_PX\) cancel\(\)/)
+    expect(stripped).toMatch(/holdRef\.current\?\.move\(e\.clientX, e\.clientY\)/)
   })
 
-  it('contraprova: com reduced-motion não há ondas no toque', () => {
-    expect(stripped).toMatch(/pressing && pressOrigin && !reducedMotion &&/)
+  it('contraprova: com reduced-motion o card não encolhe', () => {
+    expect(stripped).toMatch(/holding && !reducedMotion \? 'scale\(0\.98\)'/)
   })
 
   it('prova: Modo compacto vem da preferência compact_mode', () => {
