@@ -84,6 +84,19 @@ Também: pílula de alcance com área de toque de 44 px; "menos movimento" respe
 - Se a faixa de status aparecer com uma foto larga já na tela, a foto descia de uma vez (cerca de 42 px), só dentro do card. Agora ela desliza (ver Decisões).
 - Quando falta o envio da foto, Publicar fica bloqueado. Isso muda o desenho 17g. Decidido: o bloqueio fica (ver Decisões).
 
+## Especialistas depois da revisão
+
+Três especialistas fecharam o que estava aberto:
+- **CI:** os testes com `node:sqlite` falhavam no Node 22 do CI, também na main. Rodando em jsdom, o Vite tratava o módulo como de navegador. Agora o módulo é carregado em tempo de execução, e os testes passam no Node 22 e no 26.
+- **Testes de bundle:** ainda cobravam o mapa antigo (maplibre). Agora conferem que o `MapScreen` é carregado só sob demanda e travam o tamanho atual (entrada de 290 KB, 650 KB no carregamento inicial). A meta de 250 KB continua como aviso.
+- **e2e antigas:** as 17 specs que falhavam também na main foram atualizadas para a interface v3.1, cada uma com contraprova. Uma era defeito real no mock de desenvolvimento do Helia, que não entrava na malha ao adicionar um blob. RS-02 e RS-03b viraram `test.fail` próprios. São riscos de produto ainda abertos: o contador mostra contas falsas, e 4 veteranos escondem um post como ilegal.
+- **Design:** o bloqueio de Publicar e o deslize da foto estão em Decisões. O placeholder do Novo drift virou "O que você quer contar?", porque "espalhar" não é usado como ação.
+
+**Números finais:**
+- **`npm test`:** 2916 passam, 0 falham, com o build pronto.
+- **`npm run test:a11y`:** 117 de 117. lint, eslint e build passam.
+- **e2e:** 98 passam, 0 falham e 5 são pulados. Os 2 `test.fail` de risco contam como aprovados.
+
 ## Decisões
 
 - **Foto que não subiu (muda o 17g).** O 17g dizia que a imagem que não subiu não bloqueia o texto. Agora Publicar fica bloqueado até a pessoa escolher. O motivo: um post no Nostr não se edita, e apagar não chega a todos os relays. Se o post sair sem a foto e a pessoa não perceber, não há volta. Já o bloqueio custa um toque. Para o custo ficar nesse toque, o aviso aparece ao lado de Publicar, no Novo drift e na prévia, com "Tentar de novo" e "Tirar foto" (alvos de 44 px). O aviso fica numa região de anúncio que já existe antes do erro, e o Publicar bloqueado é descrito por ele. A prévia mostra o post sem a foto, que é o que sairia. Se a foto não pôde ser preparada, nada foi enviado e tentar de novo não resolve, então só aparece "Tirar foto", com o aviso "A foto da parte N não pôde ser preparada e não foi enviada. Tire a foto ou escolha outra para publicar." Saiu um texto escondido que dizia ao leitor de tela que o texto podia ser publicado sem a foto.
