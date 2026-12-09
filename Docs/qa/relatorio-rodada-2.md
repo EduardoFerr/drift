@@ -80,11 +80,14 @@ Também: pílula de alcance com área de toque de 44 px; "menos movimento" respe
 - **Specs `r2-*`:** 60 de 60 em três repetições.
 - **Segurar com CPU 6× mais lenta:** nenhum quadro acima de 34 ms.
 
-**Pendências:**
-- Se a faixa de status aparecer com uma foto larga já na tela, a foto desce uma vez (cerca de 42 px), só dentro do card.
-- Quando falta o envio da foto, Publicar fica bloqueado. Isso muda o desenho 17g, em que o texto saía sem a foto. A decisão de design está aberta.
+**Pendências (resolvidas depois da revisão):**
+- Se a faixa de status aparecer com uma foto larga já na tela, a foto descia de uma vez (cerca de 42 px), só dentro do card. Agora ela desliza (ver Decisões).
+- Quando falta o envio da foto, Publicar fica bloqueado. Isso muda o desenho 17g. Decidido: o bloqueio fica (ver Decisões).
 
 ## Decisões
+
+- **Foto que não subiu (muda o 17g).** O 17g dizia que a imagem que não subiu não bloqueia o texto. Agora Publicar fica bloqueado até a pessoa escolher. O motivo: um post no Nostr não se edita, e apagar não chega a todos os relays. Se o post sair sem a foto e a pessoa não perceber, não há volta. Já o bloqueio custa um toque. Para o custo ficar nesse toque, o aviso aparece ao lado de Publicar, no Novo drift e na prévia, com "Tentar de novo" e "Tirar foto" (alvos de 44 px). O aviso fica numa região de anúncio que já existe antes do erro, e o Publicar bloqueado é descrito por ele. A prévia mostra o post sem a foto, que é o que sairia. Se a foto não pôde ser preparada, nada foi enviado e tentar de novo não resolve, então só aparece "Tirar foto", com o aviso "A foto da parte N não pôde ser preparada e não foi enviada. Tire a foto ou escolha outra para publicar." Saiu um texto escondido que dizia ao leitor de tela que o texto podia ser publicado sem a foto.
+- **Faixa de status com foto larga na tela.** O recuo continua: a faixa nunca cobre a foto, o card não se move e o feed não muda. A foto agora desliza até o lugar novo em 240 ms, só com transform. O recuo entra no layout e um translateY compensa no mesmo quadro (FLIP). Com "menos movimento", ela vai direto para o lugar. Um card que já aparece com a faixa na tela não anima. O texto abaixo da foto não se move.
 
 - **GIF** vai como está, porque não carrega dados de local, e mantém a animação. Os outros formatos são sempre regravados no aparelho.
 - **Cidades** contam a origem, e só aparecem quando alguém espalhou.

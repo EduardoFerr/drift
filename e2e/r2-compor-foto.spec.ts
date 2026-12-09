@@ -147,3 +147,89 @@ test('contraprova: regravação quebrada (worker e canvas) → aviso e nenhum up
   expect(bodies.length, 'nada pode ter sido enviado').toBe(0)
   await expect(page.locator('[data-thumb-local="true"]')).toHaveCount(0)
 })
+
+/**
+ * Pendência 2 da rodada 2 — foto que não subiu bloqueia "Publicar", com as
+ * duas saídas à mão (no Novo drift e na prévia), alvos de 44 px e anúncio.
+ * O upload falha com 400 (sem nova tentativa automática); depois passa.
+ * Contraprova: "Publicar" bloqueado e descrito pelo aviso; a prévia não
+ * mostra a foto. Prova: "Tentar de novo" ao lado de Publicar sobe a foto e
+ * libera; "Tirar foto" na prévia libera e a prévia segue sem foto.
+ */
+async function failingUpload(page: Page): Promise<{ ok: () => void; count: () => number }> {
+  let pass = false
+  let n = 0
+  await page.route(UPLOAD, async (route: Route) => {
+    n++
+    if (!pass) {
+      await route.fulfill({ status: 400, contentType: 'application/json', body: '{"status":"error"}' })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ status: 'success', data: [{ url: 'https://image.nostr.build/r2-teste.jpg' }] }),
+    })
+  })
+  return { ok: () => (pass = true), count: () => n }
+}
+
+async function expect44(page: Page, name: RegExp, scope = page.locator('[data-publish-blocked-actions="true"]').first()) {
+  const box = await scope.getByRole('button', { name }).boundingBox()
+  expect(box, String(name)).not.toBeNull()
+  expect(box!.width, `${name} largura`).toBeGreaterThanOrEqual(44)
+  expect(box!.height, `${name} altura`).toBeGreaterThanOrEqual(44)
+}
+
+test('pendência 2 · foto que não subiu: aviso ao lado de Publicar com Tentar de novo e Tirar foto', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const up = await failingUpload(page)
+  await openCompose(page)
+  await page.getByLabel('texto da parte 1 de 1').fill('Feira hoje (teste).')
+  await attachFixture(page)
+  await page.getByRole('button', { name: 'Usar' }).click()
+
+  const publish = page.locator('[data-publish="true"]')
+  const notice = page.locator('#drift-compose-blocked-image')
+  await expect(notice).toHaveText('A foto da parte 1 não subiu. Tente de novo ou tire a foto para publicar.')
+  await expect(publish).toBeDisabled()
+  await expect(publish).toHaveAttribute('aria-describedby', 'drift-compose-blocked-image')
+  // a região de anúncio é assertiva e não contém os botões
+  await expect(page.locator('[data-publish-blocked-live="true"]').first()).toHaveAttribute('aria-live', 'assertive')
+  // as ações ficam à mão, acima do rodapé, sem rolar, com 44 px
+  await expect(page.getByRole('button', { name: /^Tentar de novo a foto da parte 1/ })).toBeInViewport()
+  await expect(page.getByRole('button', { name: /^Tirar foto da parte 1/ })).toBeInViewport()
+  await expect44(page, /^Tentar de novo a foto/)
+  await expect44(page, /^Tirar foto da parte/)
+
+  // prévia: mostra o post sem a foto e repete o aviso com as ações
+  await page.getByRole('button', { name: 'Prévia' }).click()
+  const prev = page.locator('[data-compose-preview="true"]')
+  await expect(prev.locator('#drift-preview-blocked-image')).toBeVisible()
+  await expect(prev.getByTestId('preview-publish')).toBeDisabled()
+  // card de texto: nenhum bloco de foto (retrato ou larga)
+  await expect(prev.locator('[data-shape]')).toHaveCount(0)
+  await expect44(page, /^Tentar de novo a foto/, prev.locator('[data-publish-blocked-actions="true"]'))
+
+  // tentar de novo (agora passa): a foto sobe e Publicar libera
+  up.ok()
+  await prev.getByRole('button', { name: /^Tentar de novo a foto/ }).click()
+  await expect(prev.getByTestId('preview-publish')).toBeEnabled({ timeout: 15_000 })
+  await expect(prev.locator('#drift-preview-blocked-image')).toHaveCount(0)
+  expect(up.count()).toBeGreaterThanOrEqual(2)
+})
+
+test('pendência 2 · "Tirar foto" na prévia libera Publicar e a prévia segue sem foto', async ({ page }) => {
+  await failingUpload(page)
+  await openCompose(page)
+  await page.getByLabel('texto da parte 1 de 1').fill('Só o texto (teste).')
+  await attachFixture(page)
+  await page.getByRole('button', { name: 'Usar' }).click()
+  await expect(page.locator('#drift-compose-blocked-image')).toBeVisible()
+  await page.getByRole('button', { name: 'Prévia' }).click()
+  const prev = page.locator('[data-compose-preview="true"]')
+  await prev.getByRole('button', { name: /^Tirar foto da parte 1/ }).click()
+  await expect(prev.getByTestId('preview-publish')).toBeEnabled()
+  await expect(prev.locator('[data-publish-blocked-actions="true"]')).toHaveCount(0)
+  await expect(prev.getByText('Só o texto (teste).')).toBeVisible()
+})

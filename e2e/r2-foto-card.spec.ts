@@ -253,3 +253,69 @@ for (const vp of [VIEWPORTS[0]!, VIEWPORTS[1]!]) {
     expect([...seen].sort()).toEqual(FIXTURES.map((f) => f.label).sort())
   })
 }
+
+/**
+ * Pendência 1 da rodada 2 — a foto larga não pula quando a faixa aparece.
+ *
+ * Prova: no primeiro quadro depois da faixa aparecer, a foto larga ainda
+ * está onde estava (o translateY compensa o recuo novo); depois ela assenta
+ * logo abaixo da faixa, sem transform, e o card não se move. Com "menos
+ * movimento" ela já está no lugar novo no primeiro quadro.
+ * Contraprova: sem o FLIP, o primeiro quadro já mostra a foto ~42 px abaixo
+ * ("pulou N px").
+ */
+async function wideOnScreen(page: Page): Promise<void> {
+  for (let i = 0; i < FIXTURES.length + 3; i++) {
+    const m = await measure(page)
+    expect(m, 'card com foto na tela').not.toBeNull()
+    if (m!.shape === 'wide') return
+    await nextCard(page, m!.label)
+  }
+  throw new Error('nenhuma foto larga na tela')
+}
+
+/** Liga a faixa e mede o topo da foto larga antes, no 1º quadro e depois. */
+function bandSlide(page: Page) {
+  return page.evaluate(async () => {
+    const photo = () => document.querySelector<HTMLElement>('main [data-testid="wide-photo"]')!
+    const top = () => photo().getBoundingClientRect().top
+    const before = top()
+    const b = await import('/src/lib/bootstrap.ts')
+    b.useBootStore.setState({ degradedReasons: [{ code: 'PROBE_FAILED', message: 'e2e' }] })
+    const first = await new Promise<number>((r) => requestAnimationFrame(() => r(top())))
+    await new Promise((r) => setTimeout(r, 700))
+    const band = document.querySelector('[data-testid="status-band"]')!.getBoundingClientRect()
+    return {
+      before,
+      first,
+      after: top(),
+      bandBottom: band.bottom,
+      transformAfter: getComputedStyle(photo()).transform,
+    }
+  })
+}
+
+for (const reduced of [false, true]) {
+  test(`pendência 1 · foto larga ${reduced ? 'assenta direto (menos movimento)' : 'desliza em vez de pular'} quando a faixa aparece`, async ({ page }) => {
+    test.setTimeout(180_000)
+    await page.setViewportSize(VIEWPORTS[1]!)
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    await bootPhotos(page)
+    await wideOnScreen(page)
+    const frameBefore = await frameRect(page)
+    const s = await bandSlide(page)
+    if (reduced) {
+      expect(Math.abs(s.first - s.after), `1º quadro já no lugar (${s.first} vs ${s.after})`).toBeLessThanOrEqual(1)
+    } else {
+      expect(Math.abs(s.first - s.before), `pulou ${s.first - s.before} px`).toBeLessThanOrEqual(1)
+    }
+    // assentou abaixo da faixa, sem transform sobrando
+    expect(s.after).toBeGreaterThanOrEqual(s.bandBottom - 1)
+    expect(s.after - s.before).toBeGreaterThan(10)
+    expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(s.transformAfter)
+    // o card não se move nem encolhe
+    const frameAfter = await frameRect(page)
+    expect(Math.abs(frameAfter.top - frameBefore.top)).toBeLessThanOrEqual(1)
+    expect(Math.abs(frameAfter.height - frameBefore.height)).toBeLessThanOrEqual(1)
+  })
+}

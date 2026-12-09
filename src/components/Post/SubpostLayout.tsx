@@ -484,7 +484,15 @@ function WideLayout({
         <div
           data-testid="wide-photo"
           className="relative w-full shrink-0 overflow-hidden"
-          style={{ aspectRatio: `${w} / ${h}`, maxHeight: '72%' }}
+          // Faixa de status apareceu/sumiu com a foto na tela: ela desliza
+          // até o recuo novo só com transform (FLIP em FeedCardFrame). O
+          // texto abaixo não recebe transform.
+          style={{
+            aspectRatio: `${w} / ${h}`,
+            maxHeight: '72%',
+            transform: 'translateY(var(--status-band-slide, 0px))',
+            transition: 'var(--status-band-slide-transition, none)',
+          }}
         >
           <Image
             src={subpost.imageUrl!}

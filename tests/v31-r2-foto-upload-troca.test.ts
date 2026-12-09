@@ -99,11 +99,11 @@ async function publish(onPublish: ReturnType<typeof vi.fn>) {
 }
 
 describe('achado 2 · remover/trocar durante o envio — contraprova', () => {
-  it('"Tirar imagem" durante o envio: a foto que termina depois não volta nem é publicada', async () => {
+  it('"Tirar foto" durante o envio: a foto que termina depois não volta nem é publicada', async () => {
     const { onPublish } = setup()
     await attachAndUse()
     expect(pending).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'tirar imagem da parte 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'tirar foto da parte 1' }))
     expect(pending[0]!.signal?.aborted).toBe(true)
     await act(async () => pending[0]!.resolve({ url: 'https://img/A.jpg', hash: 'a', dim: '4x5' }))
     expect(screen.queryByText('Enviando imagem…')).toBeNull()
