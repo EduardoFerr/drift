@@ -585,7 +585,8 @@ async function persistPost(event: SignedEvent, deferSideEffects: boolean): Promi
       if (oldest) seenPostIds.delete(oldest)
     }
     seenPostIds.add(postId)
-    bumpUnseenCount()
+    // Item 8 (rodada 2): o contador decide em que abas este post conta.
+    void bumpUnseenCount({ kind: 'post', authorPub: event.pubkey, createdAt: event.created_at })
   }
   await updateUserActivity(event.pubkey, event.created_at)
   // post novo: feed precisa aparecer no topo (score 0 + recente)
@@ -594,8 +595,13 @@ async function persistPost(event: SignedEvent, deferSideEffects: boolean): Promi
   scheduleRankingRecompute()
 }
 
+/** Mesma ideia de `seenPostIds`, para SPREADs: o contador de Boca a boca
+ *  soma uma vez por evento, não uma vez por relay que o repete. */
+const seenSpreadIds = new Set<string>()
+
 async function persistSpread(event: SignedEvent, deferSideEffects: boolean): Promise<void> {
   const postId = getTag(event, 'e')!
+  const isFirstSeenSpread = !seenSpreadIds.has(event.id)
   await runWrite(
     // LWW por (post_id, spreader_pub): guarda o spread MAIS RECENTE.
     // Antes era `INSERT OR IGNORE`, que guardava o PRIMEIRO a chegar —
@@ -625,7 +631,17 @@ async function persistSpread(event: SignedEvent, deferSideEffects: boolean): Pro
   // até o post chegar (eventualmente). Invalidar aqui garante que
   // quando o getMyAction do useEffect roda, encontra o spread persistido
   // e limpa o pending optimistic. Manifesto §6 (Verdade por Eventos).
+  if (isFirstSeenSpread) {
+    if (seenSpreadIds.size >= SEEN_POST_IDS_CAP) {
+      const oldest = seenSpreadIds.values().next().value
+      if (oldest) seenSpreadIds.delete(oldest)
+    }
+    seenSpreadIds.add(event.id)
+  }
   if (deferSideEffects) return // dev-seed: bulk recalc + invalidate no fim
+  // Item 8 (rodada 2): alguém que você segue espalhou → talvez algo novo
+  // em Boca a boca. O contador confere quem espalhou e de quem é o post.
+  if (isFirstSeenSpread) void bumpUnseenCount({ kind: 'spread', spreaderPub: event.pubkey, postId })
   invalidateFeed()
   scheduleRankingRecompute()
   // Track B.2 — "favorito = mirror automático" (RFC §5.3, manifesto §16).

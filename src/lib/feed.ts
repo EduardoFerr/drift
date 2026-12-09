@@ -317,9 +317,10 @@ interface FeedStore {
    * Por tab — cada um conta separadamente. UI mostra badge "+N novos"
    * no botão refresh quando > 0. Reset em `markFeedSeen()`.
    *
-   * Increment em `bumpUnseenCount()` chamado de `events.ts:persistPost`
-   * APÓS detectar insert genuíno (`seenPostIds` set local descarta
-   * duplicatas cross-relay). Manifesto §6 — verdade por eventos.
+   * Increment em `bumpUnseenCount(ev)` chamado de `events.ts`
+   * (persistPost / persistSpread) APÓS detectar insert genuíno (sets
+   * locais descartam duplicatas cross-relay). Cada aba só soma se o
+   * evento de fato entraria nela (`unseenTabsFor`). Manifesto §6.
    */
   unseenByTab: Record<FeedTab, number>
 }
@@ -334,27 +335,95 @@ export const useFeedStore = create<FeedStore>(() => ({
   unseenByTab: { global: 0, following: 0, trending: 0, contagio: 0 },
 }))
 
+/** O mínimo de um post para decidir em que abas ele entra. */
+export interface UnseenPost {
+  authorPub: string
+  /** unix seconds (created_at do evento). */
+  createdAt: number
+}
+
+export interface UnseenContext {
+  /** Chave da identidade ativa (hex). `null` se ainda não há identidade. */
+  me: string | null
+  following: ReadonlySet<string>
+  nowSec: number
+}
+
 /**
- * Incrementa contador "novos não-vistos" de TODOS os tabs.
- * Chamado por `events.ts:persistPost` quando um POST genuinamente novo
- * (não duplicate cross-relay) entra no SQLite.
+ * Em que abas um post recém-chegado conta como "novo" (rodada 2, item 8).
+ * Antes o contador somava nas quatro abas para qualquer post, e quem não
+ * seguia ninguém via "1 novo" em Seguindo e em Boca a boca, vazias.
  *
- * Conservador: incrementa em todas as tabs porque na hora de receber
- * o evento não sabemos qual filter (global/following/trending) ele vai
- * passar. Trade-off: badge pode aparecer em "seguindo" mesmo se autor
- * não é seguido — refresh limpa, user vê que de fato nada novo
- * apareceu lá. Aceitável; alternativa exigia consultar prefs/follows
- * por evento (custo > valor).
+ * - o próprio post não conta (você acabou de publicar, já sabe);
+ * - Global: sempre;
+ * - Seguindo: só se você segue o autor;
+ * - Em alta: só dentro de `TRENDING_WINDOW_HOURS`;
+ * - Boca a boca: nunca por post cru — ele chega por quem você segue
+ *   espalhando (ver `bumpContagioUnseen`).
+ *
+ * Pura: mesma entrada, mesma saída (manifesto §7).
  */
-export function bumpUnseenCount(): void {
+export function unseenTabsFor(p: UnseenPost, ctx: UnseenContext): FeedTab[] {
+  if (ctx.me && p.authorPub === ctx.me) return []
+  const tabs: FeedTab[] = ['global']
+  if (ctx.following.has(p.authorPub)) tabs.push('following')
+  if (ctx.nowSec - p.createdAt <= TRENDING_WINDOW_HOURS * 3600) tabs.push('trending')
+  return tabs
+}
+
+/** Soma 1 nas abas em que o post entra. Substitui o antigo "soma em todas". */
+export function bumpUnseenFor(p: UnseenPost, ctx: UnseenContext): void {
+  const tabs = unseenTabsFor(p, ctx)
+  if (tabs.length === 0) return
+  useFeedStore.setState((s) => {
+    const next = { ...s.unseenByTab }
+    for (const t of tabs) next[t] += 1
+    return { unseenByTab: next }
+  })
+}
+
+/**
+ * Soma 1 em Boca a boca. Chamado quando alguém que você segue espalha um
+ * post que não é seu. Aproximação do lado de quem conta: o motor da aba
+ * (contagion.ts) ainda decide se o post passa do limiar — este número só
+ * avisa que algo andou por ali.
+ */
+export function bumpContagioUnseen(): void {
   useFeedStore.setState((s) => ({
-    unseenByTab: {
-      global: s.unseenByTab.global + 1,
-      following: s.unseenByTab.following + 1,
-      trending: s.unseenByTab.trending + 1,
-      contagio: s.unseenByTab.contagio + 1,
-    },
+    unseenByTab: { ...s.unseenByTab, contagio: s.unseenByTab.contagio + 1 },
   }))
+}
+
+/** O que `events.ts` informa ao contador quando um evento novo entra. */
+export type UnseenEvent =
+  | { kind: 'post'; authorPub: string; createdAt: number }
+  | { kind: 'spread'; spreaderPub: string; postId: string }
+
+/**
+ * Porta de entrada do contador para `events.ts` (POST e SPREAD novos,
+ * já sem duplicata entre relays). Monta o contexto (quem é você, quem
+ * você segue, agora) e decide as abas. O nome antigo foi mantido para
+ * os mocks de `feed` nos testes do pipeline de eventos continuarem
+ * válidos. Nunca lança: contador é enfeite, não pode derrubar o evento.
+ */
+export async function bumpUnseenCount(ev: UnseenEvent): Promise<void> {
+  try {
+    const me = await getCurrentNpub()
+    const following = useFollowsStore.getState().following
+    if (ev.kind === 'post') {
+      bumpUnseenFor(
+        { authorPub: ev.authorPub, createdAt: ev.createdAt },
+        { me, following, nowSec: nowSeconds(Date.now()) },
+      )
+      return
+    }
+    if (ev.spreaderPub === me || !following.has(ev.spreaderPub)) return
+    const row = await db.get<{ author_pub: string }>(`SELECT author_pub FROM posts WHERE id = ?`, [ev.postId])
+    if (row && me && row.author_pub === me) return
+    bumpContagioUnseen()
+  } catch (err) {
+    console.debug('[feed] contador de novos ignorou um evento:', err)
+  }
 }
 
 /**
@@ -375,8 +444,8 @@ export function markFeedSeen(): void {
  *
  * Zera unseenByTab[newTab] no switch — user trocou pra ela, vai ver o
  * conteúdo, dot indicator deve sumir imediatamente. Sem isso, badge
- * persiste mesmo após user "ver" a tab (combinado com bumpUnseenCount
- * que incrementa todas as tabs, criava sensação de "sempre tem novo").
+ * persiste mesmo após user "ver" a tab (criava sensação de "sempre tem
+ * novo").
  * User feedback 2026-05-08.
  */
 export async function setFeedTab(tab: FeedTab): Promise<void> {
