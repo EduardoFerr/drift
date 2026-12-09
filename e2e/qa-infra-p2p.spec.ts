@@ -9,10 +9,15 @@
  * escuta o BroadcastChannel → o `request` da Grace não tem resposta → timeout
  * de 1 s. Falha do MOCK, não do Helia real nem do conceito §16.
  *
- * PROVA da hipótese: com o fluxo original, a falha é no passo Alice→Grace.
- * CONTRAPROVA: se a página da Alice abrir o canal (via `pinBlob`, que anuncia),
- * o resto do cenário §16 passa — inclusive Heidi buscando da Grace com a
- * Alice já fechada.
+ * PROVA da hipótese (rodada 1): com o fluxo original, a falha era no passo
+ * Alice→Grace. CONTRAPROVA: se a página da Alice abrir o canal (via
+ * `pinBlob`, que anuncia), o resto do cenário §16 passa — inclusive Heidi
+ * buscando da Grace com a Alice já fechada.
+ *
+ * CORRIGIDO (INF-9): `addBlob()` agora chama `ensureChannel()`. O primeiro
+ * teste virou a prova da correção — só `addBlob`, sem `pinBlob`, e a Grace
+ * busca da Alice — e mantém a contraprova honesta: CID que ninguém serve
+ * continua dando "timeout na malha".
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
@@ -49,7 +54,7 @@ async function get(page: Page, cid: string): Promise<{ ok: true; len: number } |
 }
 
 test.describe('QA-Infra · Helia mock §16', () => {
-  test('PROVA: com o fluxo original, a falha é Alice→Grace (Alice não escuta a malha)', async ({ browser }) => {
+  test('PROVA (INF-9 corrigido): só com addBlob a Alice serve a Grace; CID que ninguém tem continua falhando', async ({ browser }) => {
     const context = await browser.newContext()
     const grace = await openUser(context, 'grace')
     const alice = await openUser(context, 'alice')
@@ -57,8 +62,13 @@ test.describe('QA-Infra · Helia mock §16', () => {
     const cid = await add(alice, b)
     const r = await get(grace, cid)
     test.info().annotations.push({ type: 'evidência', description: JSON.stringify(r) })
-    expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.err).toContain('timeout na malha')
+    expect(r).toEqual({ ok: true, len: b.length })
+    // CONTRAPROVA: um CID que nenhuma página adicionou não aparece do nada.
+    const orphan = await add(grace, bytesFor('so-da-grace'))
+    await grace.close()
+    const miss = await get(alice, orphan)
+    expect(miss.ok).toBe(false)
+    if (!miss.ok) expect(miss.err).toContain('timeout na malha')
     await context.close()
   })
 
