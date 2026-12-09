@@ -74,9 +74,9 @@ test.describe('RS alcance e anti-abuso', () => {
       expect(r1.idx).toBeLessThan(r0.idx)
       expect(r1.idx, 'com 3 apoios reais a Nina deve chegar ao topo do global').toBeLessThan(10)
 
-      // RISCO social-proof: o contador ↑ exibido conta PESSOAS, inclusive sybils
+      // RISCO social-proof (RS-02): medido aqui, cobrado no teste
+      // "RISCO ABERTO RS-02" abaixo (test.fail) — não deixa este vermelho.
       note('contador-visivel-spam', { spreads: spamAfter.spreads, score: spamAfter.score })
-      expect.soft(spamAfter.spreads, 'contador ↑ do spam mostra as 200 contas falsas (prova social falsa)').toBeLessThan(200)
     } finally {
       await alice.context.close()
     }
@@ -118,8 +118,8 @@ test.describe('RS alcance e anti-abuso', () => {
       note('brigada-veteranos', { pesoVeterano: await weightOf(page, vets[0]!.pub), pesoAntes: vetW, escondidoCom: hiddenWith })
       // PROVA de que a moderação comunitária funciona com peso real
       expect(hiddenWith).toBeGreaterThan(0)
-      // RISCO: quantos bastam? (registrado; manifesto aceita, known-limitations §5c)
-      expect.soft(hiddenWith, 'menos de 5 veteranos conseguem esconder qualquer post como "ilegal"').toBeGreaterThanOrEqual(5)
+      // RISCO (RS-03b): quantos bastam? Cobrado no teste "RISCO ABERTO
+      // RS-03b" abaixo (test.fail) — não deixa este vermelho.
 
       // O post escondido continua no banco (não é apagado, §17)
       const [row] = await sql<{ n: number }>(page, `SELECT COUNT(*) AS n FROM posts WHERE id = ?`, [post2.id])
@@ -149,6 +149,60 @@ test.describe('RS alcance e anti-abuso', () => {
       expect(after).toBeLessThanOrEqual(before)
     } finally {
       await bob.context.close()
+    }
+  })
+
+  // ─── Riscos abertos (Docs/qa/qa-redes-sociais.md, "Prioridade sugerida
+  // ao PO" itens 2 e 3) ───────────────────────────────────────────────
+  // Eram `expect.soft` dentro de RS-01/02 e RS-03 e deixavam esses testes
+  // vermelhos para sempre, escondendo regressão de verdade nos asserts
+  // duros. Agora cada risco é um teste próprio com `test.fail()`: fica
+  // verde enquanto o risco existe e fica VERMELHO ("expected to fail but
+  // passed") no dia em que a decisão de produto mudar o comportamento —
+  // aí é só tirar o `test.fail()`.
+
+  test('RISCO ABERTO RS-02: contador do card mostra as 200 contas falsas (prova social falsa)', async ({ browser }) => {
+    test.fail(true, 'RS-02 aberto: posts.spreads conta pessoas, não peso (decisão de produto pendente)')
+    const alice = await setupUser(browser, 'alice')
+    const page = alice.page
+    try {
+      const spammer = persona('spammer')
+      const farm = personas('farm', 200)
+      const spamPost = postEv(spammer, 'qa-social: COMPRE JÁ promo imperdível', { ageS: 120 })
+      await ingest(page, [spamPost])
+      await ingest(page, farm.map((f) => spreadEv(f, spamPost)))
+      const st = await postState(page, spamPost.id)
+      note('contador-visivel-spam', { spreads: st.spreads, score: st.score })
+      expect(st.score, 'pré-condição: fazenda não sobe score').toBe(0)
+      expect(st.spreads, 'contador ↑ do spam mostra as 200 contas falsas (prova social falsa)').toBeLessThan(200)
+    } finally {
+      await alice.context.close()
+    }
+  })
+
+  test('RISCO ABERTO RS-03b: menos de 5 veteranos escondem qualquer post como "ilegal"', async ({ browser }) => {
+    test.fail(true, 'RS-03b aberto: limiar de illegal em base pequena é 3 pt (decisão de produto pendente)')
+    const alice = await setupUser(browser, 'alice')
+    const page = alice.page
+    try {
+      const victim = persona('vitima')
+      const vets = personas('insider', 6)
+      await anchor(page, vets, 40)
+      const post = postEv(victim, 'qa-social: outra opinião legítima', { ageS: 280 })
+      await ingest(page, [post])
+      let hiddenWith = -1
+      for (let k = 1; k <= vets.length; k++) {
+        await ingest(page, [reportEv(vets[k - 1]!, post.id, victim.pub, 'illegal')])
+        if ((await postState(page, post.id)).score <= -999) {
+          hiddenWith = k
+          break
+        }
+      }
+      note('brigada-veteranos', { pesoVeterano: await weightOf(page, vets[0]!.pub), escondidoCom: hiddenWith })
+      expect(hiddenWith, 'pré-condição: a brigada esconde o post').toBeGreaterThan(0)
+      expect(hiddenWith, 'menos de 5 veteranos conseguem esconder qualquer post como "ilegal"').toBeGreaterThanOrEqual(5)
+    } finally {
+      await alice.context.close()
     }
   })
 })
