@@ -1014,7 +1014,7 @@ function PartCard({
         onChange={(e) => onText(e.target.value)}
         maxLength={MAX}
         disabled={disabled}
-        placeholder={index === 0 ? 'O que você quer espalhar?' : 'Continue aqui…'}
+        placeholder={index === 0 ? 'O que você quer contar?' : 'Continue aqui…'}
         rows={index === 0 ? 3 : 1}
         aria-label={`texto da ${label.toLowerCase()}`}
         aria-invalid={over || undefined}
