@@ -83,7 +83,8 @@ export async function boot(page: Page) {
 }
 
 export async function dismissOnboarding(page: Page) {
-  const skip = page.getByRole('dialog', { name: /onboarding/i }).getByRole('button', { name: 'pular' })
+  // v3.1: o onboarding é um dialog nomeado pelo título da tela; "Pular" em todas.
+  const skip = page.getByRole('dialog').getByRole('button', { name: 'Pular', exact: true })
   const create = page.getByRole('button', { name: 'Novo drift' })
   await expect(skip.or(create).first()).toBeVisible({ timeout: 60_000 })
   if (await skip.isVisible().catch(() => false)) await skip.click()
@@ -92,10 +93,10 @@ export async function dismissOnboarding(page: Page) {
 
 export async function publishViaUi(page: Page, text: string) {
   await page.getByRole('button', { name: 'Novo drift' }).click()
-  await page.getByPlaceholder(/escreva o que vai derivar/).fill(text)
-  await page.getByRole('button', { name: /^publicar/ }).first().click()
+  await page.getByRole('dialog', { name: 'Novo drift' }).getByRole('textbox').first().fill(text)
+  await page.getByRole('button', { name: /^publicar/i }).first().click()
   // Pode existir passo de revisão/confirmação; clica de novo se aparecer.
-  const again = page.getByRole('button', { name: /^publicar/ })
+  const again = page.getByRole('button', { name: /^publicar/i })
   if (await again.first().isVisible({ timeout: 1500 }).catch(() => false)) await again.first().click().catch(() => {})
 }
 

@@ -10,6 +10,10 @@
  */
 import { expect, test } from '@playwright/test'
 import { SEEDS, boot, dismissOnboarding, fakeNet, feedText, post, publishViaUi, receivedTexts } from './qa-infra-helpers'
+import { openDiagnostic, outboxIndicator, outboxList } from './v31-ui'
+
+/** Contador "Eventos recebidos nesta sessão" (Diagnóstico, v3.1). */
+const received = (n: number) => new RegExp(`Eventos recebidos nesta sessão\\s*${n}(?!\\d)`)
 
 
 test.describe('QA-Infra · relays no app real', () => {
@@ -28,15 +32,17 @@ test.describe('QA-Infra · relays no app real', () => {
     // Cada relay vivo recebeu as 3 REQs de sync (kinds Drift, NIP-22, NIP-03).
     await expect.poll(() => net.cores['relay.damus.io'].reqs.length).toBeGreaterThanOrEqual(3)
     await expect.poll(() => net.cores['nos.lol'].reqs.length).toBeGreaterThanOrEqual(3)
-    // O feed mostra 1 card por vez; o contador "N eventos recebidos" conta o que
-    // passou pela verificação do pool. 2 válidos (1 por relay) = 2; forjados = 0.
-    await expect(page.getByRole('button', { name: /^2 eventos recebidos/ })).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByRole('heading', { name: /QA-INFRA-VALIDO-/ })).toBeVisible()
+    // O feed mostra 1 card por vez; o contador "Eventos recebidos nesta sessão"
+    // (Diagnóstico) conta o que passou pela verificação do pool. 2 válidos
+    // (1 por relay) = 2; forjados = 0.
+    await expect(page.getByRole('heading', { name: /QA-INFRA-VALIDO-/ })).toBeVisible({ timeout: 30_000 })
+    const diag = await openDiagnostic(page)
+    await expect(diag).toContainText(received(2), { timeout: 30_000 })
     // O relay forjador ENVIOU os eventos ruins (evidência)…
     const forgedSent = net.cores['nos.lol'].sent.filter((m) => m.includes(forged.id.slice(0, 8)) || m.includes(badSig.id.slice(0, 8)))
     test.info().annotations.push({ type: 'evidência', description: `forjados enviados pelo relay=${net.cores['nos.lol'].sent.filter((m) => m.startsWith('["EVENT"')).length - 1}` })
     await page.waitForTimeout(3000)
-    await expect(page.getByRole('button', { name: /^2 eventos recebidos/ })).toBeVisible()
+    await expect(diag).toContainText(received(2))
     void forgedSent
     const body = await feedText(page)
     expect(body).not.toContain('FORJADO-ADULTERADO')
@@ -52,7 +58,7 @@ test.describe('QA-Infra · relays no app real', () => {
     }
     await expect.poll(() => feedText(page), { timeout: 30_000 }).toContain('QA-INFRA-PUB-OK')
     // CONTRAPROVA (issue #5): publicado → nada na fila, sem indicador.
-    await expect(page.getByRole('button', { name: /pendente de reenvio/ })).toHaveCount(0)
+    await expect(outboxIndicator(page)).toHaveCount(0)
   })
 
   test('PROVA redundância: 1 relay rejeita, 1 caído, 1 honesto → post publicado e visível', async ({ page }) => {
@@ -75,7 +81,7 @@ test.describe('QA-Infra · relays no app real', () => {
     await expect(page.getByText(/ficou na fila de reenvio/i).first()).toBeVisible({ timeout: 20_000 })
     await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
     // …e o indicador mostra 1 pendente; o post não finge estar no feed.
-    await expect(page.getByRole('button', { name: /1 post pendente de reenvio/ })).toBeVisible()
+    await expect(outboxIndicator(page, 1)).toBeVisible()
     expect(await feedText(page)).not.toContain('QA-INFRA-PUB-REJEITADO')
   })
 
@@ -87,11 +93,11 @@ test.describe('QA-Infra · relays no app real', () => {
     await publishViaUi(page, 'QA-INFRA-OFFLINE')
     await expect(page.getByText(/ficou na fila de reenvio/i).first()).toBeVisible({ timeout: 30_000 })
     await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
-    const indicator = page.getByRole('button', { name: /1 post pendente de reenvio/ })
+    const indicator = outboxIndicator(page, 1)
     await expect(indicator).toBeVisible()
     // A fila mostra o post e o último erro.
     await indicator.click()
-    await expect(page.getByRole('list', { name: 'posts pendentes' })).toContainText('QA-INFRA-OFFLINE')
+    await expect(outboxList(page)).toContainText('QA-INFRA-OFFLINE')
     await page.keyboard.press('Escape')
     // Rede volta: o reenvio automático (≤ 30 s) entrega o MESMO evento.
     net.restore()
