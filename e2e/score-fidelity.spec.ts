@@ -10,7 +10,7 @@
  * O que a suite mede, contra o SQLite REAL materializado pelo pipeline
  * (`onNostrEvent` → recalc), exposto via `window.__driftDb` em dev-seed:
  *
- *   #1 Header DERIVA  == posts.score do post visível            (render fiel ao DB)
+ *   #1 Folha "como foi ordenado" == DB do post visível (spreads/idade) (render fiel ao DB)
  *   #2 Card ↑N        == posts.spreads (COUNT, NÃO weighted)    (count-vs-weight)
  *   #3 §23 última-ação — spread→bury do MESMO user conta 1× bury (não soma)
  *   #4 §26 threshold  — 3 posts-alvo escondidos (score = -999)
@@ -63,6 +63,7 @@
 
 import { test, expect } from '@playwright/test'
 import { setupUser, getSeedMeta } from './fixtures/users'
+import { feedCardTitle } from './v31-ui'
 import { calculateScore } from '../src/lib/scoring'
 import { calculateWeight } from '../src/lib/weight'
 import { NAMED_BY_NAME, CASCADE } from '../src/lib/dev-seed/fixtures'
@@ -115,80 +116,57 @@ async function dbGet<T>(
   return rows[0]
 }
 
-/** Lê o número que o HEADER mostra ("deriva X.XXX" / inteiro pt-BR). */
-async function readHeaderDeriva(page: import('@playwright/test').Page): Promise<string> {
-  const btn = page.getByRole('button', { name: /deriva .* abrir guia/i })
-  await btn.waitFor({ state: 'visible' })
-  // O aria-label embute o valor formatado: "deriva 0.004 — abrir guia".
-  const label = (await btn.getAttribute('aria-label')) ?? ''
-  const m = label.match(/deriva\s+([\d.,]+)/i)
-  if (!m) throw new Error(`aria-label do header inesperado: "${label}"`)
-  return m[1]!
-}
-
 // ─────────────────────────────────────────────────────────────────────
-// Spec #1 — Header DERIVA é fiel a posts.score do post visível
+// Spec #1 — "Como este post foi ordenado" é fiel ao DB do post visível
 // ─────────────────────────────────────────────────────────────────────
+//
+// v3.1 (de-para F18): a pílula "deriva X" do topo saiu. O lugar onde o
+// app mostra os números da ordem é a folha "Como este post foi ordenado"
+// (menu do post), que de propósito NÃO mostra o score final (com ele dava
+// para calcular os sinks). A hipótese continua a mesma — o número na tela
+// é o do banco, não um valor fabricado nem de outra grandeza — agora
+// sobre os termos que a folha mostra: Drift = posts.spreads e Idade =
+// (agora − created_at) do post que está no card.
 
-test('#1 header DERIVA == posts.score do post visível (render fiel ao DB)', async ({
+test('#1 folha "como foi ordenado" == DB do post visível (render fiel ao DB)', async ({
   browser,
 }) => {
   const alice = await setupUser(browser, 'alice')
+  const page = alice.page
   try {
-    // O header lê `currentPost.score` — o post no CURSOR do feed. CRÍTICO
-    // (2026-05-29): o cursor NÃO re-segue o feed quando o score reordena após
-    // o recalc (UX intencional — o card não pula embaixo do dedo do user). Ou
-    // seja, o post visível NÃO é necessariamente o top-global por score. Logo
-    // NÃO dá pra comparar o header contra `ORDER BY score DESC LIMIT 1`.
-    //
-    // "Render fiel ao DB" (a hipótese real desta spec) = o número do header é
-    // o score formatado de UM post REAL do banco — não um valor fabricado nem
-    // derivado de outra grandeza (ex: count). Lemos TODOS os scores visíveis,
-    // formatamos cada um com a MESMA regra do app, e exigimos que o header
-    // seja um deles. Isso pega "render mente sobre o DB" sem assumir QUAL post
-    // o cursor está mostrando.
-    // D1 (2026-10-13): o header NÃO mostra mais `posts.score`. Desde que
-    // o decay passou a ser aplicado na leitura, o que a UI exibe é o
-    // valor decaído — o MESMO que ordena o feed (`feed.ts`, alias
-    // `score_now`). Comparar contra a coluna materializada aqui
-    // acusaria falsamente: ela só existe hoje pro sentinela -999, pro
-    // VIRAL_PIN e pro reports_confirmed.
-    //
-    // Então re-derivamos o decaído a partir de `score_base` (numerador,
-    // invariante no tempo) + `created_at`, exatamente como a query faz.
-    const rows = await dbExec<{ score_base: number; created_at: number }>(
-      alice.page,
-      `SELECT score_base, created_at FROM posts WHERE score > -999`,
+    // O cursor não segue o top-global (o card não pula sob o dedo), então
+    // identificamos o post visível pelo título do card, não por ORDER BY.
+    const title = (await feedCardTitle(page).innerText()).trim()
+    expect(title.length, 'card sem título').toBeGreaterThan(0)
+    const rows = await dbExec<{ id: string; spreads: number; created_at: number }>(
+      page,
+      `SELECT id, spreads, created_at FROM posts WHERE content LIKE ? AND score > -999`,
+      [`%${title}%`],
     )
-    expect(rows.length, 'feed vazio — seed não materializou?').toBeGreaterThan(0)
+    expect(rows.length, `título "${title}" deveria casar com 1 post do banco`).toBe(1)
+    const row = rows[0]!
 
-    const fmt = (score: number) =>
-      Math.abs(score) >= 1000 ? Math.round(score).toLocaleString('pt-BR') : score.toFixed(3)
-
-    const decayed = (base: number, createdAt: number, nowSec: number) =>
-      base / Math.pow(Math.max(0, (nowSec - createdAt) / 3600) + 2, 1.5)
-
-    // Entre o render do header e esta leitura passam segundos, e com
-    // decay real o valor muda continuamente — comparação por string num
-    // instante único seria instável na 3ª casa. Geramos os formatados
-    // numa JANELA ao redor de agora; o header tem que ser um deles.
+    await page.getByRole('main').getByRole('button', { name: 'menu do post' }).click()
+    await page.getByRole('dialog', { name: 'menu do post' }).getByRole('button', { name: 'Como este post foi ordenado' }).click()
+    const sheet = page.getByTestId('order-sheet')
+    await expect(sheet).toBeVisible()
+    const text = await sheet.innerText()
     const nowSec = Math.floor(Date.now() / 1000)
-    const allFormatted = new Set<string>()
-    for (let delta = -60; delta <= 5; delta += 1) {
-      for (const r of rows) allFormatted.add(fmt(decayed(r.score_base, r.created_at, nowSec + delta)))
-    }
 
-    const headerStr = await readHeaderDeriva(alice.page)
+    const drift = text.match(/Drift\s*([\d.]+)\s*pessoas/)
+    const idade = text.match(/Idade\s*([\d.]+,\d)\s*h/)
+    expect(drift, `folha sem "Drift N pessoas": ${text}`).not.toBeNull()
+    expect(idade, `folha sem "Idade N,N h": ${text}`).not.toBeNull()
 
-    // ADVERSARIAL: o header tem que ser o score decaído de ALGUM post
-    // real. Se mostra um número que não bate com nenhum, render infiel —
-    // ou pior, voltou a exibir a coluna congelada enquanto o feed ordena
-    // por outra coisa (a incoerência que o §22 proíbe).
+    // ADVERSARIAL: Drift tem que ser o COUNT do banco desse post.
     expect(
-      allFormatted.has(headerStr),
-      `Header mostra "${headerStr}", que não corresponde ao score decaído de ` +
-        `NENHUM post visível (${rows.length} posts). Render não-fiel ao DB.`,
-    ).toBe(true)
+      Number(drift![1]!.replace(/\./g, '')),
+      `folha mostra Drift ${drift![1]}, banco tem posts.spreads=${row.spreads} (post ${row.id.slice(0, 8)})`,
+    ).toBe(row.spreads)
+    // Idade com 1 casa: aceita ±0,2 h entre o render e esta leitura.
+    const shownH = Number(idade![1]!.replace(/\./g, '').replace(',', '.'))
+    const dbH = Math.max(0, (nowSec - row.created_at) / 3600)
+    expect(Math.abs(shownH - dbH), `Idade ${shownH} h vs banco ${dbH.toFixed(2)} h`).toBeLessThanOrEqual(0.2)
   } finally {
     await alice.context.close()
   }
