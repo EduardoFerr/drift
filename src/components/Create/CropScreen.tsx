@@ -13,7 +13,7 @@
  * aviso "Não deu para preparar a foto. Nada foi enviado." e nada sobe.
  * "Cancelar" (ou Esc) fecha sem mexer na foto já anexada.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { m, useReducedMotion } from 'framer-motion'
 import {
   CROP_ASPECT,
@@ -83,8 +83,15 @@ function frameIn(stage: Box, aspect: number): { left: number; top: number; w: nu
 }
 
 export function CropScreen({ file, initialFormat, onCancel, onDone }: CropScreenProps) {
-  const url = useMemo(() => URL.createObjectURL(file), [file])
-  useEffect(() => () => URL.revokeObjectURL(url), [url])
+  // A URL nasce e morre no mesmo efeito. Com useMemo + revoke no cleanup, o
+  // remonte do StrictMode revogava a URL ainda em uso e a foto nunca
+  // carregava ("Usar" ficava desabilitado para sempre).
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    const u = URL.createObjectURL(file)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [file])
 
   const [img, setImg] = useState<Box | null>(null)
   const [format, setFormat] = useState<CropFormat>(initialFormat ?? 'retrato')
@@ -268,32 +275,35 @@ export function CropScreen({ file, initialFormat, onCancel, onDone }: CropScreen
         }`}
         data-crop-stage="true"
       >
-        <img
-          src={url}
-          alt=""
-          draggable={false}
-          onLoad={(e) => {
-            const el = e.currentTarget
-            const w = el.naturalWidth
-            const h = el.naturalHeight
-            if (w > 0 && h > 0) {
-              setImg({ w, h })
-              if (!touchedFormat) setFormat(suggestFormat(w, h))
+        {url && (
+          <img
+            key={url}
+            src={url}
+            alt=""
+            draggable={false}
+            onLoad={(e) => {
+              const el = e.currentTarget
+              const w = el.naturalWidth
+              const h = el.naturalHeight
+              if (w > 0 && h > 0) {
+                setImg({ w, h })
+                if (!touchedFormat) setFormat(suggestFormat(w, h))
+              }
+            }}
+            onError={() => setError(PROCESS_FAILED_MESSAGE)}
+            className="pointer-events-none absolute max-w-none"
+            style={
+              rect
+                ? {
+                    left: frame.left - rect.sx * scale,
+                    top: frame.top - rect.sy * scale,
+                    width: imgW * scale,
+                    height: imgH * scale,
+                  }
+                : { left: 0, top: 0, width: '100%', height: '100%', objectFit: 'contain' }
             }
-          }}
-          onError={() => setError(PROCESS_FAILED_MESSAGE)}
-          className="pointer-events-none absolute max-w-none"
-          style={
-            rect
-              ? {
-                  left: frame.left - rect.sx * scale,
-                  top: frame.top - rect.sy * scale,
-                  width: imgW * scale,
-                  height: imgH * scale,
-                }
-              : { left: 0, top: 0, width: '100%', height: '100%', objectFit: 'contain' }
-          }
-        />
+          />
+        )}
         {/* Quadro: máscara escura fora dele + grade em terços. */}
         {rect && !isOriginal && (
           <div
