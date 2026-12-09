@@ -242,7 +242,7 @@ export function SettingsHome({
           <Row
             icon="rede"
             label="Servidores próprios"
-            sub="Envio de imagens, mapa e limite de denúncias"
+            sub="Envio de imagens, limite de denúncias e registro no Bitcoin"
             onClick={() => open('sovereignty', SovereigntyCard)}
           />
           <Row
