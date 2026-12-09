@@ -34,7 +34,8 @@ describe('IdentityPickerButton — componente do picker', () => {
   it('aplica estado visual distinto quando value !== activeNpub', () => {
     expect(PICKER).toMatch(/const isNonActive = value !== activeNpub/)
     // borda/tint accent condicional ao isNonActive
-    expect(PICKER).toMatch(/isNonActive\s*\n?\s*\?\s*'border-drift-accent/)
+    // v3.1 (leva 4): pílula com anel ocre quando não-ativa
+    expect(PICKER).toMatch(/isNonActive\s*\n?\s*\?\s*'ring-2 ring-drift-warning'/)
   })
 
   it('expõe radiogroup acessível (role=radio + aria-checked)', () => {
@@ -105,13 +106,14 @@ describe('ComposeOverlay — wiring do picker (regras de segurança)', () => {
   })
 
   // Regra 4: CTA nomeia a persona quando não-ativa.
-  it('CTA "publicar como «X» ↑" quando assina como outra persona (regra 4)', () => {
-    expect(COMPOSE).toMatch(/publicar como «\$\{chosenPersonaName\}» ↑/)
+  it('CTA "Publicar como «X»" quando assina como outra persona (regra 4)', () => {
+    // v3.1 (leva 4): sem a seta do estilo antigo; a persona segue nomeada.
+    expect(COMPOSE).toMatch(/Publicar como «\$\{chosenPersonaName\}»/)
   })
 
   // Regra 2 (ambiente): chrome distinto no corpo enquanto não-ativa.
-  it('aplica chrome ambiente (ring accent) quando postingAsOther (regra 2)', () => {
-    expect(COMPOSE).toMatch(/postingAsOther \? 'ring-2 ring-inset ring-drift-accent/)
+  it('aplica chrome ambiente (anel ocre) quando postingAsOther (regra 2)', () => {
+    expect(COMPOSE).toMatch(/postingAsOther \? 'ring-2 ring-inset ring-drift-warning/)
   })
 
   // §28 honestidade (Task 3): nota one-time de correlação multi-id.

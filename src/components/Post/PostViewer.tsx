@@ -311,8 +311,10 @@ export function PostViewer({
     }
   }, [post.id])
 
-  async function handleReport(reason: ReportReason) {
-    if (reporting) return
+  // v3.1 leva 6: devolve true no sucesso; o modal mostra a 13c
+  // ("Denúncia enviada") e só fecha pelo "Voltar ao feed".
+  async function handleReport(reason: ReportReason): Promise<boolean> {
+    if (reporting) return false
     setReporting(true)
     try {
       // Aba Contágio: a denúncia é experiência ruim com o autor e com quem a
@@ -325,13 +327,14 @@ export function PostViewer({
       await reportPost({ postId: post.id, authorPub: post.authorPub, reason })
       await recordReport(post.id, post.authorPub, reportVias)
       invalidateFeed()
-      setShowReport(false)
+      return true
     } catch (err) {
       console.error('report failed', err)
       await dialog.alert(
         `Falha ao denunciar: ${err instanceof Error ? err.message : String(err)}`,
         { title: 'erro' },
       )
+      return false
     } finally {
       setReporting(false)
     }

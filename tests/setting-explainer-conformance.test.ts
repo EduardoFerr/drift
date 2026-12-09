@@ -188,8 +188,10 @@ describe('SettingExplainer — Phase 6 menu detalhado (4 flags granulares)', () 
     const appSrc = readFileSync('src/App.tsx', 'utf8')
     expect(appSrc).not.toMatch(/function AdvancedToggle/)
     expect(appSrc).not.toMatch(/<AdvancedToggle\s*\/>/)
-    // Em vez disso tem entry 'menu-detalhado' no SettingsTarget
-    expect(appSrc).toMatch(/'menu-detalhado'/)
+    // v3.1 leva 6: o menu de Ajustes vive no SettingsHome, com a linha do
+    // menu detalhado (MenuDetailCard).
+    const home = readFileSync('src/components/Settings/SettingsHome.tsx', 'utf8')
+    expect(home).toMatch(/MenuDetailCard/)
   })
 })
 

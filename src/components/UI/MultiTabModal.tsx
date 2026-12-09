@@ -1,66 +1,74 @@
 /**
- * MultiTabModal — exibido quando OPFS sinaliza NoModificationAllowedError
- * (db.worker → 'MULTI_TAB_CONFLICT' → bootstrap em step='error' com
- * error='MULTI_TAB_CONFLICT').
+ * MultiTabModal — design 14d "Outra aba aberta" (de-para F05).
  *
- * Por que isso acontece: OPFS permite apenas 1 SyncAccessHandle por
- * arquivo. Se outra aba do mesmo origin já segura `/drift.db`, esta aba
- * não consegue abrir o banco. Solução pragmática (Opção A): explicar
- * pro user e oferecer ações claras (fechar / recarregar). Cliente nativo
- * (Fase 6) e/ou BroadcastChannel + leader election ficam pra depois.
+ * Aparece quando o OPFS recusa o banco porque outra aba do mesmo site já
+ * o segura (db.worker → 'MULTI_TAB_CONFLICT' → bootstrap em
+ * step='error'). Duas saídas:
+ *   - "Usar aqui (a outra aba para)": pede a vez por BroadcastChannel
+ *     (ver Boot/tab-takeover.ts) e recarrega esta aba.
+ *   - "Fechar esta aba": `window.close()`. O navegador só deixa fechar
+ *     abas abertas por script; se não fechar, avisamos.
  *
- * Nota: window.close() só funciona em abas abertas via window.open() ou
- * via target=_blank a partir do próprio site — em outras situações o
- * browser silenciosamente ignora. Por isso o botão "Recarregar" também
- * é oferecido (nesse caso o user fecha a outra aba primeiro e clica
- * recarregar).
- *
- * V3.4 reskin: consome `<SlideUpOverlay>` + `<ModalHeader hideClose>`.
- * `backdropDismissible={false}` — user precisa decidir explicitamente
- * (não pode dispensar por click out).
+ * Não fecha com Esc nem com toque fora: a pessoa precisa escolher.
+ * Foco preso no cartão.
  */
-
-import { SlideUpOverlay } from './SlideUpOverlay'
-import { ModalHeader } from './ModalHeader'
+import { useRef, useState } from 'react'
+import { useFocusTrap } from './useFocusTrap'
+import { BTN } from '../Boot/buttons'
+import { requestTabTakeover, TAKEOVER_RELOAD_MS } from '../Boot/tab-takeover'
 
 export function MultiTabModal() {
+  const cardRef = useRef<HTMLDivElement | null>(null)
+  useFocusTrap(cardRef)
+  const [taking, setTaking] = useState(false)
+  const [closeFailed, setCloseFailed] = useState(false)
+
+  function takeOverHere() {
+    if (taking) return
+    setTaking(true)
+    requestTabTakeover()
+    setTimeout(() => window.location.reload(), TAKEOVER_RELOAD_MS)
+  }
+
+  function closeTab() {
+    window.close()
+    // Se ainda estamos aqui, o navegador não deixou fechar.
+    setTimeout(() => setCloseFailed(true), 300)
+  }
+
   return (
-    <SlideUpOverlay
-      onClose={() => {}}
-      backdropDismissible={false}
-      ariaLabel="Drift já está aberto em outra aba"
-    >
-      <ModalHeader
-        title="Drift já está aberto em outra aba"
-        onClose={() => {}}
-        hideClose
-      />
-      <p className="mb-3 text-[12px] leading-relaxed text-drift-text">
-        Os dados do Drift neste aparelho só podem ser abertos por uma aba de
-        cada vez, e outra aba (ou uma que acabou de fechar) ainda está com
-        eles.
-      </p>
-      <div className="mb-4 rounded border border-drift-border bg-drift-surface p-3">
-        <p className="text-[12px] font-bold text-drift-muted">O que fazer:</p>
-        <ol className="mt-1 list-inside list-decimal text-[12px] leading-relaxed text-drift-muted">
-          <li>Feche as outras abas do Drift no navegador</li>
-          <li>Toque em <strong className="text-drift-accent">Recarregar</strong>, abaixo</li>
-        </ol>
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-        <button
-          onClick={() => window.close()}
-          className="rounded border border-drift-border px-3 py-2 text-[12px] uppercase tracking-widest text-drift-text hover:border-drift-accent hover:text-drift-accent"
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(10,10,10,0.72)] px-5 font-sans">
+      <div
+        ref={cardRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="drift-multitab-title"
+        aria-describedby="drift-multitab-desc"
+        className="w-full max-w-sm rounded-[22px] bg-drift-surface p-[22px] text-drift-text"
+      >
+        <h2
+          id="drift-multitab-title"
+          className="tracking-head font-display text-[22px] font-semibold leading-[1.15] text-drift-text"
         >
-          Fechar esta aba
-        </button>
-        <button
-          onClick={() => location.reload()}
-          className="rounded border border-drift-accent bg-drift-accent/10 px-3 py-2 text-[12px] font-bold uppercase tracking-widest text-drift-accent hover:bg-drift-accent/20"
-        >
-          Recarregar
-        </button>
+          O drift já está aberto em outra aba.
+        </h2>
+        <p id="drift-multitab-desc" className="mt-2.5 text-[14px] leading-normal text-drift-body">
+          Duas abas com a mesma chave podem gravar a mesma coisa duas vezes. Use uma de cada vez.
+        </p>
+        <div className="mt-[18px] flex flex-col gap-2">
+          <button type="button" className={`${BTN.ink} w-full`} onClick={takeOverHere} disabled={taking} aria-busy={taking}>
+            {taking ? 'Abrindo aqui…' : 'Usar aqui (a outra aba para)'}
+          </button>
+          <button type="button" className={`${BTN.ghost} w-full`} onClick={closeTab}>
+            Fechar esta aba
+          </button>
+        </div>
+        {closeFailed && (
+          <p role="status" className="mt-2 text-center text-[13px] text-drift-muted">
+            O navegador não deixou fechar. Feche esta aba pela barra de abas.
+          </p>
+        )}
       </div>
-    </SlideUpOverlay>
+    </div>
   )
 }

@@ -320,14 +320,6 @@ describe('Mode badge REMOVIDO (user 2026-05-29: toast ruído)', () => {
   })
 })
 
-describe('MapOverlay default mode (Satoshi A1 2026-05-22)', () => {
-  it('App.tsx MapOverlay default mapMode = "global" (não "post")', () => {
-    const APP = readFileSync('src/App.tsx', 'utf8')
-    // LOCK_VIA_TEST: NavBar entry-point sempre abre em modo agregado.
-    // Mini-map embedded no PostViewer continua `post` (não passa mode prop).
-    expect(APP).toMatch(/useState<SpreadMapMode>\(['"]global['"]\)/)
-  })
-})
 
 describe('SpreadMap network mode — empty states', () => {
   it('network + anônimo: placeholder "modo rede desativado"', () => {
@@ -349,62 +341,22 @@ describe('SpreadMap network mode — empty states', () => {
   })
 })
 
-describe('MapOverlay — título dinâmico (item #6 fricção iniciante)', () => {
-  // LOCK_VIA_TEST 2026-05-25 — header do MapOverlay deve refletir aba
-  // ativa em vocabulário user-facing 'mapa · <contexto>'. Antes: header
-  // estático 'propagação' enquanto nav dizia 'MAPA' e abas internas
-  // POST/GLOBAL/NETWORK — 3 nomenclaturas pra mesma feature, user
-  // iniciante perdia o mental model.
-  const APP = readFileSync('src/App.tsx', 'utf8')
 
-  it('MapOverlay computa title dinâmico baseado em mapMode', () => {
-    // Pattern: const mapTitle = mapMode === 'post' ? 'mapa · este post' : …
-    expect(APP).toMatch(/mapa\s*·\s*este post/)
-    expect(APP).toMatch(/mapa\s*·\s*sua rede/)
-    expect(APP).toMatch(/mapa\s*·\s*global/)
+
+// v3.1 leva 5: o MapOverlay (MapLibre) saiu da barra; o Mapa é o MapScreen
+// (SVG local). Os invariantes de entrada se mantêm nele.
+describe('Mapa da barra (v3.1) — MapScreen', () => {
+  const MS = readFileSync('src/components/Map/MapScreen.tsx', 'utf8')
+  const APP_SRC = readFileSync('src/App.tsx', 'utf8')
+  it('abre em Global por padrão', () => {
+    expect(MS).toMatch(/initialMode = 'global'/)
   })
-
-  it('MapOverlay NÃO usa mais título estático "propagação" como header', () => {
-    // Allowlist: aria-label e comments podem mencionar propagação;
-    // mas title prop do FullPageCard deve ser dinâmico.
-    expect(APP).not.toMatch(/title="propagação"/)
+  it('a barra abre o MapScreen (não o MapOverlay)', () => {
+    expect(APP_SRC).toMatch(/component: MapScreen/)
+    expect(APP_SRC).not.toMatch(/function MapOverlay/)
   })
-
-  it('FullPageCard recebe title={mapTitle} no MapOverlay', () => {
-    expect(APP).toMatch(/title=\{mapTitle\}/)
-  })
-})
-
-describe('MapOverlay — headerRight sem counter EV (user feedback 2026-05-26)', () => {
-  // LOCK_VIA_TEST 2026-05-26 — counter 'ev' no headerRight era ruído
-  // no contexto do mapa (header global do app já exibe). Diluía FECHAR
-  // como ação primária. headerRight agora é só o botão fechar.
-  const APP = readFileSync('src/App.tsx', 'utf8')
-
-  it('MapOverlay headerRight NÃO contém o counter eventsReceived', () => {
-    const overlayMatch = APP.match(/function MapOverlay\([\s\S]*?(?=\n\/\/\s*─)/m)
-    expect(overlayMatch, 'MapOverlay function not found').not.toBeNull()
-    const body = overlayMatch![0]
-    // Defesa contra regressão: events.toLocaleString não pode reaparecer
-    // dentro do MapOverlay (era o pattern do counter removido).
-    expect(body).not.toMatch(/events\.toLocaleString/)
-    // Defesa léxica: sufixo ' ev' no headerRight literal era a string
-    // user-facing — não pode voltar dentro de MapOverlay.
-    expect(body).not.toMatch(/\}\s*ev\s*</)
-  })
-
-  it('MapOverlay headerRight = botão "?" (legenda) + FECHAR (user 2026-05-29)', () => {
-    // O counter 'ev' continua removido (test acima). headerRight agora tem
-    // 2 ações: "?" abre o MapExplainerCard (legenda visível, antes só via
-    // long-press 3s) + FECHAR. NÃO pode reintroduzir o counter de eventos.
-    const overlayMatch = APP.match(/function MapOverlay\([\s\S]*?(?=\n\/\/\s*─)/m)
-    const body = overlayMatch![0]
-    // botão de legenda: abre o explainer.
-    expect(body).toMatch(/setShowExplainer\(true\)/)
-    expect(body).toMatch(/aria-label="legenda do mapa/)
-    // explainer renderizado no contexto do modo ativo.
-    expect(body).toMatch(/<MapExplainerCard context=\{mapMode\}/)
-    // FECHAR continua presente como ação primária.
-    expect(body).toMatch(/aria-label="fechar mapa"/)
+  it('título "Mapa" sem contador de eventos', () => {
+    expect(MS).toMatch(/title="Mapa"/)
+    expect(MS).not.toMatch(/eventsReceived/)
   })
 })

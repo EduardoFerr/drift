@@ -166,6 +166,39 @@ export function getMapExplainerCopy(context: MapExplainerContext): ExplainerCopy
 }
 
 /**
+ * v3.1 (tela 05): o explicador que abria segurando 3 s virou a LEGENDA
+ * fixa da tela Mapa — uma linha no painel de tempo (`caption`) e uma nota
+ * abaixo dele (`note`, seguida de "Ver como lista ›"). Sem jargão, sem
+ * MAIÚSCULAS, sem número de Sink. A tela nova usa só isto; o card antigo
+ * abaixo continua para quem ainda o abre (mini-mapa do post).
+ */
+export interface MapLegend {
+  /** Linha do painel de tempo. Vazio no modo post (a linha mostra contagens). */
+  caption: string
+  /** Nota abaixo do painel. */
+  note: string
+}
+
+export function getMapLegend(mode: SpreadMapMode): MapLegend {
+  if (mode === 'post') {
+    return {
+      caption: '',
+      note: 'Onde há menos de 3 pessoas com local, o ponto vai para o estado. Quem passou para quem é estimado: o drift não registra de quem cada um viu.',
+    }
+  }
+  if (mode === 'network') {
+    return {
+      caption: 'Posts de quem você segue, nas últimas 24 h, por cidade. Só aparece quem ligou o local.',
+      note: 'Tamanho: quantos posts saíram dali. Cidade com menos de 3 pessoas aparece como o estado.',
+    }
+  }
+  return {
+    caption: 'Posts das últimas 24 h, por cidade. Só aparece quem ligou o local.',
+    note: 'Tamanho: quantos posts saíram dali. Cidade com menos de 3 pessoas aparece como o estado.',
+  }
+}
+
+/**
  * Guia curto dos 3 modos do mapa — renderizado em TODO contexto (exceto
  * 'overlay-default', cuja legenda já é esta lista). User 2026-05-29: o "?"
  * deve explicar o que POST/GLOBAL/NETWORK mostram, independente de qual modo

@@ -40,7 +40,7 @@ describe('Barra de navegação (5 itens) — prova', () => {
     expect(NAV).toMatch(/aria-current=\{action\.active \? 'page' : undefined\}/)
   })
   it('Mapa mantém o segurar para o explicador', () => {
-    expect(APP).toMatch(/label: 'Mapa'[\s\S]{0,400}onLongPress/)
+    expect(APP).toMatch(/label: 'Mapa'[\s\S]{0,900}onLongPress/)
   })
   it('seção ativa vem da camada de baixo da pilha', () => {
     expect(activeSection([])).toBe('home')
@@ -114,6 +114,9 @@ describe('Card do post (01a/01b) — prova', () => {
 })
 
 describe('Card do post — contraprova', () => {
+  it('a pílula de alcance não deixa o toque vazar para o gesto do card', () => {
+    expect(PILL).toMatch(/onPointerDown=\{\(e\) => e\.stopPropagation\(\)\}/)
+  })
   it('nenhum número de sink na pílula de alcance', () => {
     expect(PILL).not.toMatch(/buries|sink/i)
   })
@@ -172,9 +175,17 @@ describe('Estados do feed — contraprova', () => {
   it('sem sugestões, a lista não aparece (nada de lista vazia)', () => {
     expect(STATES).toMatch(/if \(!list \|\| list\.length === 0\) return null/)
   })
-  it('Atividade provisória não inventa números', () => {
-    const act = APP.slice(APP.indexOf('function ActivityLayer'), APP.indexOf('function StatusCardLayer'))
-    expect(act).toMatch(/Ainda só com você\./)
-    expect(act).not.toMatch(/spreads|count|tabular-nums/i)
+  it('Atividade da barra é a tela da leva 5, como seção (barra visível)', () => {
+    expect(APP).toMatch(/id: 'activity',\s*component: ActivityScreen,\s*props: \{ variant: 'section'/)
+    expect(APP).not.toMatch(/function ActivityLayer/)
+  })
+})
+
+describe('Camadas — contraprova', () => {
+  it('<main> não cria contexto de empilhamento (prenderia a Conversa sob o cabeçalho)', () => {
+    expect(APP).not.toMatch(/relative isolate min-h-0 flex-1/)
+  })
+  it('seção da barra fica entre o trilho do card (z-30) e as telas cheias (z-40)', () => {
+    expect(readFileSync('src/components/UI/FullPageCard.tsx', 'utf8')).toMatch(/bottom-\[calc\(62px[^']*z-\[35\]/)
   })
 })

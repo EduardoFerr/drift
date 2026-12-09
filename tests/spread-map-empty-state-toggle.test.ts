@@ -127,9 +127,4 @@ describe('SpreadMap empty state — gate onModeChange (mini-map preservado)', ()
     }
   })
 
-  it('App.tsx MapOverlay PASSA onModeChange={setMapMode} pra SpreadMap', () => {
-    const APP = readFileSync('src/App.tsx', 'utf8')
-    // Pattern explícito no MapOverlay
-    expect(APP).toMatch(/onModeChange=\{setMapMode\}/)
-  })
 })

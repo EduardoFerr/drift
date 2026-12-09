@@ -173,15 +173,10 @@ describe('GuideCard — wiring em App.tsx', () => {
     expect(APP_SRC).toMatch(/const GuideCard = lazy/)
   })
 
-  it("SettingsTarget inclui 'guia'", () => {
-    expect(APP_SRC).toMatch(/\|\s*'guia'/)
-  })
-
-  it("case 'guia' roteia pra GuideCard", () => {
-    expect(APP_SRC).toMatch(/case 'guia':[\s\S]{0,200}GuideCard/)
-  })
-
-  it("entry de menu 'guia do drift' existe", () => {
-    expect(APP_SRC).toMatch(/label: 'guia do drift'/)
+  // v3.1 leva 6: o menu de Ajustes saiu do App para o SettingsHome (09).
+  it("Ajustes (SettingsHome) tem a linha do guia e abre o GuideCard", () => {
+    const home = readFileSync(resolve(__dirname, '../src/components/Settings/SettingsHome.tsx'), 'utf-8')
+    expect(home).toMatch(/open\('guia', GuideCard/)
+    expect(home).toMatch(/label="Manifesto e guia"/)
   })
 })

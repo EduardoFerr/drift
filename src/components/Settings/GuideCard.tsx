@@ -85,10 +85,13 @@ import { getMapExplainerCopy } from '../Feed/MapExplainerCard'
 
 interface GuideCardProps {
   onClose: () => void
+  /** v3.1: "Como a ordem funciona" (Ajustes, Perfil) abre direto numa seção. */
+  initialSection?: GuideSectionId
 }
 
 /** IDs das 5 seções do hub. */
-type SectionId = 'maps' | 'acoes' | 'algos' | 'privacy' | 'responsabilidade'
+export type GuideSectionId = 'maps' | 'acoes' | 'algos' | 'privacy' | 'responsabilidade'
+type SectionId = GuideSectionId
 
 /**
  * Parágrafo padrão pro corpo de cada tópico. Usa drift-body com tracking
@@ -822,8 +825,8 @@ function SectionLevel({
 
 // ─── Card ───────────────────────────────────────────────────────────────
 
-export function GuideCard({ onClose }: GuideCardProps) {
-  const [openSection, setOpenSection] = useState<SectionId | null>(null)
+export function GuideCard({ onClose, initialSection }: GuideCardProps) {
+  const [openSection, setOpenSection] = useState<SectionId | null>(initialSection ?? null)
   const reduced = useReducedMotion()
 
   const active = openSection

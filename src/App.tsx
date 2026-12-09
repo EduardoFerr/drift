@@ -1,8 +1,6 @@
 ﻿import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
 import { AnimatePresence, m, useReducedMotion } from 'framer-motion'
 import { OPTIMISTIC_TIMEOUT_MS, CLIENT_VERSION, FEED_SNAPSHOT_STALE_MS } from './config/constants'
-import { db } from './lib/db'
 import {
   getCurrentLocation,
   getLastFailureReason,
@@ -39,7 +37,7 @@ import {
 import { decideShortcut, isTextField } from './lib/drift-shortcuts'
 import { UndoToast, ShortcutConfirmPopover } from './components/Feed/UndoToast'
 import { StatusBand } from './components/Feed/StatusBand'
-import { DriftSymbol, Icon, Wordmark } from './components/Brand/Brand'
+import { Icon, Wordmark } from './components/Brand/Brand'
 import {
   DeepLinkWaiting,
   FeedCardSkeleton,
@@ -78,16 +76,22 @@ const DialogHost = lazy(() =>
     default: m.DialogHost,
   })),
 )
-const LensNudgeBanner = lazy(() =>
-  import('./components/Settings/LensNudgeBanner').then((m) => ({
-    default: m.LensNudgeBanner,
+// v3.1 leva 3 (17b): uma sugestão por vez (instalar → relays → lente).
+const SuggestionSlot = lazy(() =>
+  import('./components/Suggest/SuggestionSlot').then((m) => ({
+    default: m.SuggestionSlot,
   })),
 )
-const DiscoverNudgeBanner = lazy(() =>
-  import('./components/Settings/DiscoverNudgeBanner').then((m) => ({
-    default: m.DiscoverNudgeBanner,
+const InstallSheet = lazy(() =>
+  import('./components/Suggest/InstallSheet').then((m) => ({
+    default: m.InstallSheet,
   })),
 )
+import { BootScreen } from './components/Boot/BootScreen'
+import { openOutboxScreen } from './components/Outbox/OutboxScreen'
+import { OPEN_PATH_EVENT } from './components/Post/ReachPill'
+import { useOutboxStore } from './lib/outbox'
+import { listenForTabTakeover } from './components/Boot/tab-takeover'
 import { dialog } from './lib/dialog'
 import { pushLayer, popLayer, replaceLayer, useLayerStack } from './lib/layer-stack'
 import { activeSection, goHome, openSection } from './lib/nav-sections'
@@ -95,9 +99,6 @@ import { NavBar } from './components/UI/NavBar'
 import { HintChip } from './components/UI/HintChip'
 import { getHintRule } from './lib/guidance'
 import { FullPageCard } from './components/UI/FullPageCard'
-import { SlideUpOverlay } from './components/UI/SlideUpOverlay'
-import { ModalHeader } from './components/UI/ModalHeader'
-import { DriftButton } from './components/UI/DriftButton'
 import { LayerRenderer } from './components/UI/LayerRenderer'
 import { LazyBoundary } from './components/UI/LazyBoundary'
 import { Collapse } from './components/UI/Collapse'
@@ -111,105 +112,48 @@ import { DriftSkeleton } from './components/UI/DriftSkeleton'
 //
 // SettingsCards exporta 6 componentes — `lazy()` precisa default export
 // shape, então wrapping individual via `.then(m => ({ default: m.X }))`.
-const FiltersCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.FiltersCard })),
-)
 const LocationCard = lazy(() =>
   import('./components/Settings/SettingsCards').then((m) => ({ default: m.LocationCard })),
-)
-const MapViewCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.MapViewCard })),
 )
 const NetworkModeCard = lazy(() =>
   import('./components/Settings/SettingsCards').then((m) => ({ default: m.NetworkModeCard })),
 )
-const BlobsCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.BlobsCard })),
-)
-const PeersCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.PeersCard })),
-)
-const DiagnosticCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.DiagnosticCard })),
-)
-const PermissionsCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.PermissionsCard })),
-)
-const SovereigntyCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.SovereigntyCard })),
-)
-const MenuDetailCard = lazy(() =>
-  import('./components/Settings/SettingsCards').then((m) => ({ default: m.MenuDetailCard })),
-)
 const GuideCard = lazy(() =>
   import('./components/Settings/GuideCard').then((m) => ({ default: m.GuideCard })),
-)
-const AppearanceCard = lazy(() =>
-  import('./components/Settings/AppearanceCard').then((m) => ({ default: m.AppearanceCard })),
-)
-const SuaLenteCard = lazy(() =>
-  import('./components/Settings/SuaLenteCard').then((m) => ({ default: m.SuaLenteCard })),
-)
-const RelaySettings = lazy(() =>
-  import('./components/Settings/RelaySettings').then((m) => ({ default: m.RelaySettings })),
-)
-const LocalListsSettings = lazy(() =>
-  import('./components/Settings/LocalListsSettings').then((m) => ({
-    default: m.LocalListsSettings,
-  })),
 )
 const OnboardingOverlay = lazy(() =>
   import('./components/Onboarding/OnboardingOverlay').then((m) => ({
     default: m.OnboardingOverlay,
   })),
 )
-const ProfileModal = lazy(() =>
-  import('./components/Profile/ProfileModal').then((m) => ({ default: m.ProfileModal })),
+const ProfileScreen = lazy(() =>
+  import('./components/Profile/ProfileModal').then((m) => ({ default: m.ProfileScreen })),
 )
 const IdentityPanel = lazy(() =>
   import('./components/Identity/IdentityPanel').then((m) => ({ default: m.IdentityPanel })),
-)
-const IdentitySwitcher = lazy(() =>
-  import('./components/Identity/IdentitySwitcher').then((m) => ({
-    default: m.IdentitySwitcher,
-  })),
 )
 const ComposeOverlay = lazy(() =>
   import('./components/Create/ComposeOverlay').then((m) => ({ default: m.ComposeOverlay })),
 )
 import {
-  MapIcon,
-  SlidersIcon,
-  KeyIcon,
-  UsersIcon,
-  ServerIcon,
-  GlobeIcon,
-  PinIcon,
-  ListIcon,
-  ActivityIcon,
-  BoxIcon,
-  RefreshIcon,
-  InfoIcon,
-  TrashIcon,
-  DownloadIcon,
-  ShieldIcon,
-  LinkIcon,
   ChevronDownIcon,
-  PaletteIcon,
-  EyeIcon,
 } from './components/UI/Icons'
-// SpreadMap pull MapLibre GL (1.1 MB) + Deck.gl ArcLayer (467 KB) —
-// só carrega quando user abre overlay de mapa. Ver MapOverlay abaixo.
-const SpreadMap = lazy(() =>
-  import('./components/Feed/SpreadMap').then((m) => ({ default: m.SpreadMap })),
+// v3.1 leva 5: Mapa (SVG local, sem tiles), Atividade e Caminho do post.
+const MapScreen = lazy(() => import('./components/Map/MapScreen').then((m) => ({ default: m.MapScreen })))
+const SettingsHome = lazy(() =>
+  import('./components/Settings/SettingsHome').then((m) => ({ default: m.SettingsHome })),
+)
+const ActivityScreen = lazy(() =>
+  import('./components/Activity/ActivityScreen').then((m) => ({ default: m.ActivityScreen })),
+)
+const PostPathScreen = lazy(() =>
+  import('./components/Path/PostPathScreen').then((m) => ({ default: m.PostPathScreen })),
 )
 // V_2026-05-22 — MapExplainerCard via long-press 3s no botão MAPA da NavBar
 // E no toggle de modos do SpreadMap. NOT lazy: pesa ~3KB e abre rápido
 // (UX: long-press já demanda 3s de espera; load chunk dropframe seria ruim).
 import { MapExplainerCard } from './components/Feed/MapExplainerCard'
 import type { MapExplainerContext } from './components/Feed/MapExplainerCard'
-// Type-only re-export pra type ser tree-shaken sem trigger lazy chunk
-import type { SpreadMapMode } from './hooks/useSpreadMap'
 import type {
   DriftIdentity,
   LocationGranularity,
@@ -217,48 +161,6 @@ import type {
   Subpost,
   ContentWarning,
 } from './types/drift'
-
-async function handleClearLocal() {
-  const ok = await dialog.confirm(
-    'Apagar TODOS os posts/spreads/buries locais? (identidade preservada)',
-    { title: 'limpar local', dangerous: true, okLabel: 'apagar' },
-  )
-  if (!ok) return
-  await db.run(`DELETE FROM posts`)
-  await db.run(`DELETE FROM spreads`)
-  await db.run(`DELETE FROM buries`)
-  await db.run(`DELETE FROM reports`)
-  await db.run(`DELETE FROM sync_log`)
-  location.reload()
-}
-
-/**
- * Atividade (08b vazia) — provisória da leva 1. A tela completa (08a:
- * "Seu post pegou", quem levou para onde) vem na leva 5.
- */
-function ActivityLayer({ onClose }: { onClose: () => void }) {
-  return (
-    <FullPageCard title="Atividade" onClose={onClose} withNav>
-      <div className="flex min-h-full flex-col items-center justify-center px-6 pb-16 text-center">
-        <DriftSymbol size={56} ink="var(--drift-text)" />
-        <h3 className="tracking-head mt-4 font-display text-[22px] font-bold text-drift-text">Ainda só com você.</h3>
-        <p className="mt-2 text-[15px] leading-[1.45] text-drift-body">
-          Quando alguém der drift ou responder um post seu, aparece aqui.
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            onClose()
-            window.dispatchEvent(new CustomEvent('drift:compose'))
-          }}
-          className="mt-6 min-h-12 w-full rounded-[14px] bg-drift-surface text-[15px] font-semibold text-drift-text shadow-[inset_0_0_0_1.5px_var(--drift-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
-        >
-          Escrever um drift
-        </button>
-      </div>
-    </FullPageCard>
-  )
-}
 
 function StatusCardLayer({ onClose }: { onClose: () => void }) {
   const boot = useBootStore()
@@ -580,10 +482,8 @@ function App() {
   // (WCAG 2.3.3 — suprime slide-y, mantém opacity curta).
   const gpsBannerReducedMotion = useReducedMotion() ?? false
 
-  // V10b — install vira modal. Auto-abre 1x quando disponível (ainda
-  // não dismissed nem instalado). User dispensa via X ou via botão
-  // "instalar"; reaparece via item dedicado em SettingsRoot.
-  const installAutoOpenedRef = useRef(false)
+  // v3.1 leva 3 (14b): "Abrir sem conexão" com banco e chave prontos.
+  const [openedOffline, setOpenedOffline] = useState(false)
 
   const onboardingDone = usePrefsStore((s) => s.onboarding_done)
   const locationGranularity = usePrefsStore((s) => s.location_granularity)
@@ -630,6 +530,22 @@ function App() {
   const [shortcutConfirm, setShortcutConfirm] = useState<'spread' | 'bury' | null>(null)
   const keyboardShortcuts = usePrefsStore((s) => s.keyboard_shortcuts)
   const layerCount = useLayerStack((s) => s.layers.length)
+  // v3.1 leva 6: Ajustes (09). Abre por cima do que estiver aberto.
+  function openSettings(): void {
+    pushLayer({
+      id: 'settings',
+      component: SettingsHome,
+      props: {
+        identity: boot.identity,
+        onOpenAbout: () => pushLayer({ id: 'about', component: AboutCardLayer, parent: 'settings' }),
+        onOpenStatus: () => pushLayer({ id: 'status', component: StatusCardLayer, parent: 'settings' }),
+        onOpenOutbox: openOutboxScreen,
+        onOpenInstall: () =>
+          pushLayer({ id: 'install', component: InstallSheet, props: { install: installPrompt }, parent: 'settings' }),
+        installAvailable: installPrompt.available,
+      },
+    })
+  }
   const navSection = useLayerStack((s) => activeSection(s.layers))
   // GPS capture pode demorar até 8s (timeout de getCurrentLocation). Sem
   // feedback, parece travado. Trackeamos quais postIds estão capturando
@@ -639,12 +555,11 @@ function App() {
   const [gpsCapturing, setGpsCapturing] = useState<Set<string>>(new Set())
   const [showCreate, setShowCreate] = useState(false)
 
+  // v3.1 leva 3 (14d): "Usar aqui" em outra aba pede para esta parar.
   useEffect(() => {
-    if (installPrompt.available && !installAutoOpenedRef.current) {
-      installAutoOpenedRef.current = true
-      pushLayer({ id: 'install', component: InstallModal })
-    }
-  }, [installPrompt.available])
+    if (boot.step !== 'ready') return
+    return listenForTabTakeover()
+  }, [boot.step])
   // V9.20 / V10.9 — post linkado via `?p=<nevent>`. Compartilhamento
   // (share menu → URL ?p=) faz user chegar nesse post como CARD ATUAL
   // do home view (V8 embedded UX). Antes (V9.20-V10.8) renderizava em
@@ -716,6 +631,16 @@ function App() {
     return () => window.removeEventListener('drift:compose', open)
   }, [])
 
+  // v3.1 leva 5: a pílula de alcance do card abre o Caminho deste post.
+  useEffect(() => {
+    const open = (e: Event) => {
+      const postId = (e as CustomEvent<{ postId: string }>).detail?.postId
+      if (postId) pushLayer({ id: 'post-path', component: PostPathScreen, props: { postId } })
+    }
+    window.addEventListener(OPEN_PATH_EVENT, open)
+    return () => window.removeEventListener(OPEN_PATH_EVENT, open)
+  }, [])
+
   // PWA shortcuts: manifest declara `/?action=compose` e `/?action=settings`
   // (long-press no ícone do app). Lemos o param no mount e abrimos o estado
   // certo, depois limpamos a URL pra não disparar de novo num refresh.
@@ -727,7 +652,7 @@ function App() {
     if (parsed.action === 'compose') {
       setShowCreate(true)
     } else if (parsed.action === 'settings') {
-      pushLayer({ id: 'settings', component: SettingsRoot })
+      openSettings()
     }
     // V9.20 / V10.9 — deep link `?p=<nevent>` gerado pelo share post.
     // Fluxo:
@@ -1203,10 +1128,10 @@ function App() {
           const { enqueue } = await import('./lib/outbox')
           await enqueue(err.event, err.message)
           setShowCreate(false)
-          await dialog.alert(
-            'Nenhum relay aceitou o post agora. Ele ficou na fila de reenvio (↻ no topo) e será publicado automaticamente quando a conexão voltar.',
-            { title: 'post pendente' },
-          )
+          // v3.1 leva 4: a faixa e a tela Fila mostram o item; um aviso curto basta.
+          await dialog.alert('O post ficou na fila de reenvio e sai sozinho quando a conexão voltar.', {
+            title: 'Post na fila',
+          })
           return
         } catch (queueErr) {
           // Fila indisponível: cai no caminho antigo (aviso + texto no compose).
@@ -1381,8 +1306,8 @@ function App() {
     return <MultiTabModal />
   }
 
-  if (boot.step !== 'ready') {
-    return <BootView state={boot} />
+  if (boot.step !== 'ready' && !(openedOffline && boot.identity && boot.storage)) {
+    return <BootScreen state={boot} onOpenOffline={() => setOpenedOffline(true)} />
   }
 
   // V8 paradigm shift: layout vertical h-screen flex column.
@@ -1403,7 +1328,11 @@ function App() {
         locationGranularity={locationGranularity}
         onOpenLocation={() => pushLayer({ id: 'location', component: LocationCard })}
         onOpenNetworkMode={() => pushLayer({ id: 'network', component: NetworkModeCard })}
-        onOpenStatus={() => pushLayer({ id: 'status', component: StatusCardLayer })}
+        onOpenStatus={() => {
+          // v3.1 leva 4: com itens na fila, o "Ver" da faixa abre a Fila.
+          if (useOutboxStore.getState().items.length > 0) openOutboxScreen()
+          else pushLayer({ id: 'status', component: StatusCardLayer })
+        }}
         onOpenIdentity={() => {
           if (!boot.identity) return
           pushLayer({
@@ -1414,14 +1343,9 @@ function App() {
         }}
         onOpenProfile={() => {
           if (!boot.identity) return
-          pushLayer({
-            id: 'profile',
-            component: ProfileModal,
-            props: { identity: boot.identity },
-          })
+          pushLayer({ id: 'profile', component: ProfileScreen, props: { identity: boot.identity } })
         }}
         onOpenGuide={() => pushLayer({ id: 'guia', component: GuideCard })}
-        onOpenSettings={() => pushLayer({ id: 'settings', component: SettingsRoot })}
         onActiveTabTap={() => setPostByIndex(0)}
       />
 
@@ -1449,10 +1373,7 @@ function App() {
         <DialogHost />
       </LazyBoundary>
       <LazyBoundary fallback={null}>
-        <DiscoverNudgeBanner />
-      </LazyBoundary>
-      <LazyBoundary fallback={null}>
-        <LensNudgeBanner />
+        <SuggestionSlot install={installPrompt} />
       </LazyBoundary>
 
 
@@ -1478,7 +1399,7 @@ function App() {
           card faz um "settle" sutil (transform+opacity, ver abaixo) sem nunca
           redimensionar/repintar. Zero reflow animado. */}
       <main
-        className={`relative isolate min-h-0 flex-1 overflow-hidden ${
+        className={`relative min-h-0 flex-1 overflow-hidden ${
           slimMode ? 'p-0' : 'px-4 pt-3 pb-[88px]'
         }`}
       >
@@ -1577,7 +1498,7 @@ function App() {
                 `queue` (PostViewer.tsx:778-790). Shadow visual era
                 redundante. Pra restaurar pattern Tinder-like correto:
                 seguir DRIFT_CARD_SHADOW_BACK_CLASS em UI/DriftCard.tsx. */}
-            <div className="relative h-full w-full overflow-hidden rounded-2xl border border-drift-border/40 bg-drift-surface">
+            <div className="relative h-full w-full overflow-hidden rounded-[20px] bg-drift-surface">
               <AnimatePresence mode="wait" custom={exitDir}>
                 <PostViewer
                   key={currentPost.id}
@@ -1661,7 +1582,16 @@ function App() {
               icon: <Icon name="mapa" size={22} />,
               label: 'Mapa',
               active: navSection === 'map',
-              onClick: () => openSection({ id: 'map', component: MapOverlay, props: { currentPost } }),
+              onClick: () =>
+                openSection({
+                  id: 'map',
+                  component: MapScreen,
+                  props: {
+                    postId: currentPost?.id ?? null,
+                    variant: 'section',
+                    onOpenLocationSettings: () => openSettings(),
+                  },
+                }),
               // V_2026-05-22: long-press abre o explicador (vira legenda na leva 5).
               onLongPress: () =>
                 pushLayer({
@@ -1677,7 +1607,12 @@ function App() {
               icon: <Icon name="atividade" size={22} />,
               label: 'Atividade',
               active: navSection === 'activity',
-              onClick: () => openSection({ id: 'activity', component: ActivityLayer }),
+              onClick: () =>
+                openSection({
+                  id: 'activity',
+                  component: ActivityScreen,
+                  props: { variant: 'section', onCompose: () => setShowCreate(true) },
+                }),
               ariaLabel: 'Atividade',
             },
             {
@@ -1686,8 +1621,12 @@ function App() {
               active: navSection === 'profile',
               onClick: () =>
                 boot.identity
-                  ? openSection({ id: 'profile', component: ProfileModal, props: { identity: boot.identity } })
-                  : pushLayer({ id: 'settings', component: SettingsRoot }),
+                  ? openSection({
+                      id: 'profile',
+                      component: ProfileScreen,
+                      props: { identity: boot.identity, variant: 'tab', onOpenSettings: openSettings },
+                    })
+                  : openSettings(),
               ariaLabel: 'Perfil',
             },
           ]}
@@ -1743,7 +1682,6 @@ function HomeHeader({
   onOpenStatus,
   onOpenIdentity,
   onOpenProfile,
-  onOpenSettings,
   onActiveTabTap,
 }: {
   identity: DriftIdentity | null
@@ -1759,7 +1697,6 @@ function HomeHeader({
   onOpenStatus: () => void
   onOpenIdentity: () => void
   onOpenProfile: () => void
-  onOpenSettings: () => void
   /**
    * Abre o GuideCard (explicação dos algoritmos: score/DERIVA, weight,
    * threshold, PPR/decay). UX 2026-05-25 (item #1 fricção iniciante):
@@ -1812,15 +1749,6 @@ function HomeHeader({
             </span>
           )}
         </h1>
-        {/* PROVISÓRIO (até a leva 6 pôr Ajustes dentro do Perfil 07a). */}
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-label="Configurações"
-          className="flex h-11 w-11 items-center justify-center rounded-full text-drift-muted hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
-        >
-          <Icon name="ajustes" size={22} />
-        </button>
       </div>
       <div className="pb-0.5">
         <FeedTabs {...(onActiveTabTap ? { onActiveTabTap } : {})} />
@@ -2049,1009 +1977,6 @@ function EndOfFeed({
   )
 }
 
-// ─── MapOverlay (V8) ─────────────────────────────────────────────────
-
-/**
- * V8 — overlay fullscreen de propagação. Acionado pela NavBar [MAPA].
- *
- * Mockup v0.7 (.overlay #map-overlay): header "propagação" + FECHAR,
- * map svg fullscreen, legend bottom "• ATIVO • RECENTE", events count
- * em algum canto.
- *
- * Implementação: usa SpreadMap existente do post atualmente visível
- * (proxy de "global" — agregação real de eventos cross-post fica pra
- * track futura). Events count vem do syncStore (contador de eventos
- * recebidos via subscribe nos relays — manifesto §6).
- */
-function MapOverlay({
-  currentPost,
-  onClose,
-}: {
-  currentPost?: Post | null
-  onClose: () => void
-}) {
-  // Satoshi A1 2026-05-22 (audit satoshi-maps-audit Gap #3): default
-  // `global` quando entry-point é NavBar — user pediu "ver o mapa" da
-  // rede, não deste post específico. Mini-map embedded no PostViewer
-  // continua `post` fixo (não passa onModeChange, ModeToggle não
-  // renderiza). Resolve "abro NavBar MAPA e vejo só este post".
-  const [mapMode, setMapMode] = useState<SpreadMapMode>('global')
-
-  // Legenda do mapa (user 2026-05-29, re-pedido): o MapExplainerCard já
-  // existe mas só era acessível via long-press 3s nos botões — gesto que
-  // ninguém descobre. Agora um "?" VISÍVEL ao lado de FECHAR abre a legenda
-  // (símbolos/cores + disclaimer §28) no contexto do modo atual.
-  const [showExplainer, setShowExplainer] = useState(false)
-
-  // User feedback 2026-05-26 (sessão H pós-revisão): counter 'ev' ao
-  // lado de FECHAR era ruído no contexto do mapa — header global do
-  // app já exibe esse counter. headerRight = [?] (legenda) + FECHAR.
-  const headerRight = (
-    <div className="flex items-center gap-2">
-      <button
-        onClick={() => setShowExplainer(true)}
-        className="flex h-[26px] w-[26px] items-center justify-center rounded-full border border-drift-border font-sans text-[13px] font-semibold leading-none text-drift-muted transition-colors hover:border-drift-accent2 hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-        aria-label="legenda do mapa — o que cada símbolo significa"
-        title="legenda: o que cada cor/símbolo significa no mapa"
-      >
-        ?
-      </button>
-      <button
-        onClick={onClose}
-        className="rounded border border-drift-border px-3 py-[5px] font-sans text-[10px] uppercase tracking-[2px] text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-        aria-label="fechar mapa"
-      >
-        fechar
-      </button>
-    </div>
-  )
-
-  const postId = mapMode === 'post' ? (currentPost?.id ?? null) : null
-
-  // Item #6 fricção UX iniciante 2026-05-23: user via 3 nomenclaturas
-  // diferentes pra mesma feature (header 'propagação', nav 'MAPA',
-  // abas internas POST/GLOBAL/NETWORK). Título dinâmico do FullPageCard
-  // agora reflete a aba ativa em formato 'MAPA · <contexto>':
-  //   - post    → 'MAPA · este post'
-  //   - global  → 'MAPA · global'
-  //   - network → 'MAPA · sua rede'
-  // Aba interna (POST/GLOBAL/NETWORK) preservada como controle de
-  // mudança; título narra qual está ativa em vocabulário user-facing.
-  const mapTitle =
-    mapMode === 'post'
-      ? 'mapa · este post'
-      : mapMode === 'network'
-      ? 'mapa · sua rede'
-      : 'mapa · global'
-
-  return (
-    <>
-      <FullPageCard
-        onClose={onClose}
-        title={mapTitle}
-        headerRight={headerRight}
-        ariaLabel={`mapa de propagação — ${mapMode}`}
-      >
-        <div className="relative h-full w-full">
-          <LazyBoundary fallback={<DriftSkeleton variant="image" aspect="16/9" />}>
-            <SpreadMap
-              postId={postId}
-              mode={mapMode}
-              onModeChange={setMapMode}
-              className="h-full w-full"
-              onOpenLocationSettings={() => {
-                popLayer({ id: 'map' })
-                pushLayer({ id: 'location', component: LocationCard })
-              }}
-              {...(currentPost ? { currentPostId: currentPost.id } : {})}
-            />
-          </LazyBoundary>
-        </div>
-      </FullPageCard>
-      {/* Legenda sob demanda — empilha sobre o mapa no contexto do modo
-          ativo. Botão "?" no headerRight abre; ESC/fechar do próprio card
-          retorna ao mapa (não fecha o overlay inteiro). */}
-      {showExplainer && (
-        <MapExplainerCard context={mapMode} onClose={() => setShowExplainer(false)} />
-      )}
-    </>
-  )
-}
-
-// ─── SettingsRoot (V8) ───────────────────────────────────────────────
-
-/**
- * V8 — menu consolidador de configurações. Acionado pelo CONFIG da
- * NavBar, substitui os 7 botões soltos do header legado:
- *   chave (IdentityPanel) · identidades (IdentitySwitcher) ·
- *   relays (RelaySettings) · listas (LocalListsSettings) ·
- *   settings (ContentSettings) · status (toggle DiagnosticPanel) ·
- *   limpar local (handleClearLocal — destrutivo, confirma 2x)
- *
- * Cada item é um botão s-row; click fecha o root e abre o overlay
- * específico via onSelect. Pattern alinhado ao mockup v0.7 (.s-row).
- *
- * Track futura V10: virar tabbed sub-overlays (Identidade / Rede /
- * Conteúdo / Localização / Sobre) com toggles inline (mockup .toggle).
- * V8 entrega o intermediário simples — lista de routing, sem inline
- * state, ainda valioso pra desempenado o header.
- */
-type SettingsTarget =
-  | 'chave'
-  | 'identidades'
-  | 'relays'
-  | 'listas'
-  | 'filtros'
-  | 'location'
-  | 'mapa'
-  | 'rede'
-  | 'peers'
-  | 'blobs'
-  | 'diagnostico'
-  | 'status'
-  | 'sobre'
-  | 'permissoes'
-  | 'aparencia'
-  | 'sua-lente'
-  | 'soberania'
-  | 'menu-detalhado'
-  | 'guia'
-  | 'instalar'
-  | 'limpar'
-
-function SettingsRoot({ onClose }: { onClose: () => void }) {
-  const installPromptLocal = useInstallPrompt()
-  const identity = useBootStore((s) => s.identity)
-  const [expanded, setExpanded] = useState<number | null>(0)
-  function toggleSection(i: number) {
-    setExpanded((prev) => (prev === i ? null : i))
-  }
-
-  function handleSettingsSelect(target: SettingsTarget) {
-    const p = 'settings'
-    switch (target) {
-      case 'chave':
-        if (!identity) return
-        pushLayer({
-          id: 'identity',
-          component: IdentityPanel,
-          parent: p,
-          props: { identity },
-        })
-        break
-      case 'identidades':
-        pushLayer({
-          id: 'switcher', component: IdentitySwitcher, parent: p,
-          props: {
-            onRequestExport: () => {
-              if (!identity) return
-              popLayer({ id: 'switcher' })
-              pushLayer({
-                id: 'identity',
-                component: IdentityPanel,
-                parent: p,
-                props: { identity },
-              })
-            },
-          },
-        })
-        break
-      case 'relays':
-        pushLayer({ id: 'relays', component: RelaySettings, parent: p })
-        break
-      case 'listas':
-        pushLayer({ id: 'lists', component: LocalListsSettings, parent: p })
-        break
-      case 'filtros':
-        pushLayer({ id: 'filters', component: FiltersCard, parent: p })
-        break
-      case 'location':
-        pushLayer({ id: 'location', component: LocationCard, parent: p })
-        break
-      case 'mapa':
-        pushLayer({ id: 'mapview', component: MapViewCard, parent: p })
-        break
-      case 'rede':
-        pushLayer({ id: 'network', component: NetworkModeCard, parent: p })
-        break
-      case 'peers':
-        pushLayer({ id: 'peers', component: PeersCard, parent: p })
-        break
-      case 'blobs':
-        pushLayer({ id: 'blobs', component: BlobsCard, parent: p })
-        break
-      case 'permissoes':
-        pushLayer({ id: 'permissions', component: PermissionsCard, parent: p })
-        break
-      case 'aparencia':
-        pushLayer({ id: 'appearance', component: AppearanceCard, parent: p })
-        break
-      case 'sua-lente':
-        pushLayer({ id: 'sua-lente', component: SuaLenteCard, parent: p })
-        break
-      case 'diagnostico':
-        pushLayer({ id: 'diagnostic', component: DiagnosticCard, parent: p })
-        break
-      case 'soberania':
-        pushLayer({ id: 'sovereignty', component: SovereigntyCard, parent: p })
-        break
-      case 'menu-detalhado':
-        pushLayer({ id: 'menu-detail', component: MenuDetailCard, parent: p })
-        break
-      case 'guia':
-        pushLayer({ id: 'guia', component: GuideCard, parent: p })
-        break
-      case 'status':
-        pushLayer({ id: 'status', component: StatusCardLayer, parent: p })
-        break
-      case 'sobre':
-        pushLayer({ id: 'about', component: AboutCardLayer, parent: p })
-        break
-      case 'instalar':
-        installPromptLocal.setDismissed(false)
-        pushLayer({ id: 'install', component: InstallModal, parent: p })
-        break
-      case 'limpar':
-        void handleClearLocal()
-        break
-    }
-  }
-
-  // V9: agrupado por categoria visual (mockup s-row pattern). Identidade
-  // primeiro pq é o caminho mais comum; Sistema (status/limpar) por
-  // último porque diagnostic + destrutivo. Cada categoria tem header
-  // muted small caps. Mantém UX previsível: idioma do label + hint
-  // explicativo + chevron à direita.
-  // V9.2c — cada seção da ContentSettings também aparece como entry
-  // direto no menu inicial (não nested). Click → scroll-to-section
-  // em ContentSettings (rota direta sem buscar na overlay grande).
-  type SettingsGroup = {
-    title: string
-    groupIcon: (props: { size?: number; className?: string }) => ReactElement
-    danger?: boolean
-    items: {
-      target: SettingsTarget
-      label: string
-      danger?: boolean
-      hint: string
-      icon: (props: { size?: number; className?: string }) => ReactElement
-    }[]
-  }
-
-  const groups: SettingsGroup[] = [
-    {
-      title: 'identidade',
-      groupIcon: KeyIcon,
-      items: [
-        {
-          target: 'chave',
-          label: 'chave',
-          hint: 'backup/import nsec',
-          icon: KeyIcon,
-        },
-        {
-          target: 'identidades',
-          label: 'identidades',
-          hint: 'múltiplas identidades',
-          icon: UsersIcon,
-        },
-      ],
-    },
-    {
-      title: 'rede',
-      groupIcon: ServerIcon,
-      items: [
-        {
-          target: 'relays',
-          label: 'relays',
-          hint: 'gerenciar relays + NIP-65',
-          icon: ServerIcon,
-        },
-        {
-          target: 'rede',
-          label: 'modo de rede',
-          hint: 'clearnet / tor / onion-only',
-          icon: GlobeIcon,
-        },
-        {
-          target: 'peers',
-          label: 'peers P2P',
-          hint: 'QR, link direto, bundle offline',
-          icon: LinkIcon,
-        },
-      ],
-    },
-    {
-      title: 'conteúdo',
-      groupIcon: SlidersIcon,
-      items: [
-        {
-          target: 'sua-lente',
-          label: 'sua lente',
-          hint: 'reordenamento local — feed na sua perspectiva',
-          icon: EyeIcon,
-        },
-        {
-          target: 'filtros',
-          label: 'filtros',
-          hint: 'NSFW / spoilers / anúncios',
-          icon: SlidersIcon,
-        },
-        {
-          target: 'location',
-          label: 'location',
-          hint: 'granularidade nos meus posts',
-          icon: PinIcon,
-        },
-        {
-          target: 'mapa',
-          label: 'mapa de spread',
-          hint: 'enquadramento fechado / aberto',
-          icon: MapIcon,
-        },
-        {
-          target: 'listas',
-          label: 'listas',
-          hint: 'fixados, bloqueados, silenciados, não trazem',
-          icon: ListIcon,
-        },
-        {
-          target: 'guia',
-          label: 'guia do drift',
-          hint: 'o que cada mapa, ação e algoritmo faz na rede',
-          icon: InfoIcon,
-        },
-        {
-          target: 'menu-detalhado',
-          label: 'menu detalhado',
-          hint: 'detalhes, manifesto, como funciona, algoritmo',
-          icon: SlidersIcon,
-        },
-      ],
-    },
-    {
-      title: 'sistema',
-      groupIcon: ShieldIcon,
-      items: [
-        {
-          target: 'permissoes',
-          label: 'permissões',
-          hint: 'GPS / câmera / áudio',
-          icon: ShieldIcon,
-        },
-        {
-          target: 'aparencia',
-          label: 'aparência',
-          hint: 'tema visual — cinder / rosenholz / velatura',
-          icon: PaletteIcon,
-        },
-        {
-          target: 'status',
-          label: 'status',
-          hint: 'diagnóstico em tempo real',
-          icon: ActivityIcon,
-        },
-        {
-          target: 'blobs',
-          label: 'blobs (ipfs)',
-          hint: 'servindo blobs a peers',
-          icon: BoxIcon,
-        },
-        {
-          target: 'soberania',
-          label: 'soberania',
-          hint: 'endpoints próprios — upload, mapa, moderação',
-          icon: ServerIcon,
-        },
-        {
-          target: 'diagnostico',
-          label: 'redefinir cache',
-          hint: 'reconstrói banco local',
-          icon: RefreshIcon,
-        },
-        {
-          target: 'sobre',
-          label: `versão ${CLIENT_VERSION}`,
-          hint: 'manifesto + licença',
-          icon: InfoIcon,
-        },
-        ...(installPromptLocal.available
-          ? [
-              {
-                target: 'instalar' as SettingsTarget,
-                label: 'instalar app',
-                hint: 'PWA na tela inicial',
-                icon: DownloadIcon,
-              },
-            ]
-          : []),
-      ],
-    },
-    {
-      title: 'limpar local',
-      groupIcon: TrashIcon,
-      danger: true,
-      items: [
-        {
-          target: 'limpar',
-          label: 'apagar dados locais',
-          danger: true,
-          hint: 'remove banco SQLite — identidade preservada',
-          icon: TrashIcon,
-        },
-      ],
-    },
-  ]
-
-  // Phase 6 (2026-05-19 user pivot): toggle binário removido. User
-  // controla DENSIDADE DE INFO via 4 flags granulares em 'menu
-  // detalhado' (CONTEÚDO group). Menu items TODOS visíveis sempre.
-  return (
-    <FullPageCard
-      onClose={onClose}
-      title="configurações"
-      ariaLabel="configurações"
-    >
-      <div className="space-y-3 px-4 py-5">
-        {groups.map((group, gi) => {
-          const isOpen = expanded === gi
-          const GroupIcon = group.groupIcon
-          return (
-            <section key={group.title} aria-labelledby={`settings-group-${gi}`}>
-              <button
-                id={`settings-group-${gi}`}
-                onClick={() => toggleSection(gi)}
-                aria-expanded={isOpen}
-                className={`flex w-full items-center gap-3 rounded-2xl border px-5 py-4 text-left transition-colors ${
-                  group.danger
-                    ? 'border-drift-danger/20 bg-drift-danger/5'
-                    : 'border-drift-border/40 bg-drift-surface/50'
-                }`}
-              >
-                <span className={`shrink-0 ${group.danger ? 'text-drift-danger' : 'text-drift-accent'}`}>
-                  <GroupIcon size={18} />
-                </span>
-                <span
-                  className={`flex-1 font-display text-[14px] font-bold uppercase tracking-tag ${
-                    group.danger ? 'text-drift-danger' : 'text-drift-accent'
-                  }`}
-                >
-                  {group.title}
-                </span>
-                <span
-                  className={`shrink-0 transition-transform duration-motion-emphasis ease-drift-inout ${isOpen ? 'rotate-180' : ''} ${
-                    group.danger ? 'text-drift-danger/40' : 'text-drift-muted/40'
-                  }`}
-                >
-                  <ChevronDownIcon size={16} />
-                </span>
-              </button>
-
-              <Collapse open={isOpen}>
-                <div className="mt-1.5 space-y-1.5 pl-3">
-                  {group.items.map((item) => {
-                    const Icon = item.icon
-                    return (
-                      <button
-                        key={item.target}
-                        onClick={() => handleSettingsSelect(item.target)}
-                        tabIndex={isOpen ? 0 : -1}
-                        className={`group flex w-full items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
-                          item.danger
-                            ? 'border-drift-danger/15 bg-drift-danger/5 hover:border-drift-danger/30'
-                            : 'border-drift-border/30 bg-drift-surface/30 hover:border-drift-accent2/25'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`shrink-0 ${item.danger ? 'text-drift-danger/60' : 'text-drift-accent2/70'}`}
-                        >
-                          <Icon size={16} />
-                        </span>
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span
-                            className={`font-sans text-[13px] ${
-                              item.danger ? 'text-drift-danger' : 'text-drift-text'
-                            }`}
-                          >
-                            {item.label}
-                          </span>
-                          <span
-                            className={`truncate font-sans text-[10px] ${
-                              item.danger ? 'text-drift-danger/30' : 'text-drift-muted/40'
-                            }`}
-                          >
-                            {item.hint}
-                          </span>
-                        </div>
-                        <span
-                          aria-hidden="true"
-                          className={`shrink-0 text-[14px] ${
-                            item.danger ? 'text-drift-danger/25' : 'text-drift-muted/20'
-                          }`}
-                        >
-                          ›
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </Collapse>
-            </section>
-          )
-        })}
-
-        <p className="px-2 pt-2 font-sans text-[10px] leading-relaxed text-drift-muted/60">
-          algumas alterações podem exigir reinicialização do app.
-        </p>
-      </div>
-    </FullPageCard>
-  )
-}
-
-// ─── Install Banner ──────────────────────────────────────────────────
-
-function InstallModal({ onClose }: { onClose: () => void }) {
-  const ip = useInstallPrompt()
-  const kind = ip.kind === 'unavailable' ? 'ios-safari' : ip.kind
-  const [showIosHelp, setShowIosHelp] = useState(kind === 'ios-safari')
-
-  return (
-    <SlideUpOverlay onClose={onClose} maxWidth="sm" ariaLabel="instalar Drift">
-      <ModalHeader
-        title="instalar Drift"
-        subtitle={
-          kind === 'ios-safari'
-            ? 'Safari iOS não tem botão de instalar — segue o passo a passo abaixo.'
-            : 'PWA — instala sem app store. Manifesto §1 (existência autônoma).'
-        }
-        onClose={onClose}
-      />
-
-      {kind === 'ios-safari' ? (
-        <>
-          {showIosHelp && (
-            <ol className="mb-4 list-decimal space-y-2 pl-5 text-[12px] text-drift-text">
-              <li>
-                Toque no botão <strong>Compartilhar</strong> (quadrado com
-                seta) na barra do Safari
-              </li>
-              <li>
-                Role e toque em{' '}
-                <strong>&ldquo;Adicionar à Tela de Início&rdquo;</strong>
-              </li>
-              <li>Confirme em &ldquo;Adicionar&rdquo;</li>
-              <li>
-                Drift aparece na tela inicial — abre fullscreen, sem barra
-                do Safari
-              </li>
-            </ol>
-          )}
-          {!showIosHelp && (
-            <DriftButton
-              variant="ghost"
-              size="lg"
-              onClick={() => setShowIosHelp(true)}
-              className="mb-3 w-full"
-            >
-              como instalar
-            </DriftButton>
-          )}
-        </>
-      ) : (
-        <DriftButton
-          variant="primary"
-          size="lg"
-          onClick={async () => {
-            await ip.install()
-            onClose()
-          }}
-          className="mb-3 inline-flex w-full items-center justify-center gap-2"
-        >
-          <DownloadIcon size={16} />
-          instalar agora
-        </DriftButton>
-      )}
-
-      <DriftButton
-        variant="cancel"
-        size="md"
-        onClick={() => {
-          ip.setDismissed(true)
-          onClose()
-        }}
-        className="w-full"
-      >
-        não mostrar de novo
-      </DriftButton>
-    </SlideUpOverlay>
-  )
-}
-
-// ─── Bootstrap view ─────────────────────────────────────────────────
-
-function BootView({ state }: { state: BootState }) {
-  // User feedback 2026-05-09: bootstrap errors precisam de recovery
-  // actions inline. Cada Check ganha botão discreto na própria etapa
-  // que falhou — usuário comum encontra mitigação no contexto.
-  const reloadPage = () => window.location.reload()
-
-  // Bug #4 (loading honesto): em vez de uma tela estática durante o
-  // catch-up de eventos, mostramos o que está acontecendo. `syncEvents`
-  // é o contador live do subscribe; `bootBusy` indica trabalho em curso
-  // (qualquer step antes de 'ready'/'error') pra animar o indicador.
-  const syncEvents = useSyncStore((s) => s.eventsReceived)
-  const bootBusy = state.step !== 'ready' && state.step !== 'error'
-  const phaseLabel =
-    state.step === 'error'
-      ? 'interrompido'
-      : state.step === 'seed'
-      ? state.seedProgress && state.seedProgress.done < state.seedProgress.total
-        ? `sincronizando ${state.seedProgress.done}/${state.seedProgress.total} eventos…`
-        : 'preparando dados locais…'
-      : state.step === 'sync'
-      ? syncEvents > 0
-        ? `sincronizando ${syncEvents} eventos…`
-        : 'conectando aos relays…'
-      : 'iniciando…'
-
-  /**
-   * Force-update path: bootstrap interrompido frequentemente é causado
-   * por **service worker stale** — o SW serve `index.html` em cache que
-   * referencia um chunk JS antigo (e.g. `passkey-B2ccoolv.js`) que sumiu
-   * após deploy novo no Vercel. Reload simples só re-instala o mesmo
-   * HTML cacheado, loop infinito.
-   *
-   * Solução: desregistrar TODOS os SWs + apagar todos os Cache Storage
-   * antes do reload. Próximo load pega o `index.html` fresh do server
-   * com os hashes atuais.
-   *
-   * Best-effort: cada operação falha silenciosamente; pior caso o user
-   * cai no reload normal sem cleanup (= comportamento atual quebrado,
-   * mas pelo menos não trava).
-   */
-  const forceUpdateAndReload = async () => {
-    try {
-      // 1. Unregister TODOS os service workers no scope atual.
-      if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations()
-        await Promise.all(regs.map((r) => r.unregister().catch(() => false)))
-      }
-    } catch {
-      /* SW unregister best-effort */
-    }
-    try {
-      // 2. Apaga TODOS os Cache Storage (Workbox precaches, runtime caches).
-      if ('caches' in window) {
-        const keys = await caches.keys()
-        await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)))
-      }
-    } catch {
-      /* Cache delete best-effort */
-    }
-    // 3. Reload com query bust pra forçar bypass de qualquer HTTP cache
-    //    intermediário que ainda esteja servindo HTML stale.
-    const url = new URL(window.location.href)
-    url.searchParams.set('_drift_force_reload', String(Date.now()))
-    window.location.replace(url.toString())
-  }
-
-  const clearLocalAndReload = async () => {
-    try {
-      // Limpa OPFS storage (sqlite-wasm) + IndexedDB (master key) +
-      // localStorage. Identity é recriada no próximo boot — backup
-      // export antes é responsabilidade do user (warning no UI).
-      const ok = await dialog.confirm(
-        'isso vai apagar todos os dados locais (cache de posts, feed, configurações). identidade nsec será regenerada — exporta antes se quiser preservar. continuar?',
-        { title: 'limpar local + recarregar', dangerous: true, okLabel: 'limpar' },
-      )
-      if (!ok) return
-      try {
-        // OPFS root.remove() — não-tipado em todos os browsers; cast pra
-        // any pra contornar lib.dom.d.ts incompleta. Best-effort.
-        const root = await navigator.storage?.getDirectory?.()
-        if (root) {
-          // Itera entries e apaga tudo (mais portável que root.remove inexistente).
-          // @ts-expect-error: FileSystemDirectoryHandle async iteration é nova
-          for await (const [name] of root.entries()) {
-            try {
-              await root.removeEntry(name, { recursive: true })
-            } catch {
-              /* ignore individual entry failures */
-            }
-          }
-        }
-      } catch {
-        /* OPFS clean best-effort */
-      }
-      try {
-        const dbs = await indexedDB.databases?.()
-        for (const d of dbs ?? []) if (d.name) indexedDB.deleteDatabase(d.name)
-      } catch {
-        /* IDB clean best-effort */
-      }
-      try {
-        localStorage.clear()
-      } catch {
-        /* localStorage clean best-effort */
-      }
-      // Crítico: clearLocal sem unregister SW + clear caches deixa o
-      // SW servindo `index.html` cacheado → loop bootstrap error.
-      // forceUpdateAndReload já faz reload (com query bust), não chama
-      // window.location.reload() depois.
-      await forceUpdateAndReload()
-    } catch (err) {
-      console.error('clearLocalAndReload falhou:', err)
-      await forceUpdateAndReload()
-    }
-  }
-
-  return (
-    <main className="min-h-full p-6 font-sans text-sm sm:p-10">
-      <div className="mx-auto max-w-2xl">
-        <header className="mb-10">
-          <h1 className="font-display text-[25px] font-extrabold leading-none tracking-[-0.5px] text-drift-text">
-            dri<em className="not-italic text-drift-accent">ft</em>
-          </h1>
-          <p className="mt-2 flex items-center gap-2 text-xs uppercase tracking-widest text-drift-muted">
-            {bootBusy && (
-              <span
-                aria-hidden
-                className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-drift-accent"
-              />
-            )}
-            <span>Bootstrap · {state.step}</span>
-          </p>
-          {/* Bug #4: loading honesto — comunica o que está acontecendo em
-              vez de deixar o user diante de uma tela aparentemente morta.
-              A verify-storm de eventos é trabalho real; mostramos o
-              progresso (contagem live) pra que a espera tenha contexto. */}
-          {bootBusy && (
-            <p
-              className="mt-3 text-[13px] text-drift-text"
-              role="status"
-              aria-live="polite"
-            >
-              {phaseLabel}
-            </p>
-          )}
-        </header>
-
-        <Check
-          label="cross-origin isolation"
-          state={state.isolated === null ? 'pending' : state.isolated ? 'ok' : 'fail'}
-          detail={
-            state.isolated === null
-              ? 'verificando…'
-              : state.isolated
-              ? 'COOP/COEP ativos · OPFS disponível'
-              : 'COOP/COEP inativos · recarregue a página ou tente em outro navegador'
-          }
-          action={
-            state.isolated === false
-              ? {
-                  label: '↻ recarregar',
-                  onClick: reloadPage,
-                  title: 'recarrega a página — COOP/COEP costumam vir em segundo load',
-                }
-              : undefined
-          }
-        />
-        <Check
-          label="sqlite wasm"
-          state={
-            state.storage === null
-              ? state.step === 'db'
-                ? 'pending'
-                : 'idle'
-              : state.storage === 'memory'
-              ? 'partial'
-              : 'ok'
-          }
-          detail={
-            state.storage === null
-              ? state.step === 'db'
-                ? state.dbSlow
-                  ? 'ainda trabalhando nos dados deste aparelho — pode esperar ou recarregar, sem perder nada'
-                  : state.dbProgress ?? 'abrindo os dados deste aparelho…'
-                : 'aguardando'
-              : state.storage === 'opfs'
-              ? 'storage: OPFS (persistente)'
-              : state.storage === 'kvvfs'
-              ? 'storage: localStorage (~5MB · Safari < 17 ou contexto sem OPFS)'
-              : 'storage: memória — banco NÃO persiste após reload'
-          }
-          action={
-            state.storage === 'memory'
-              ? {
-                  label: '↻ recarregar',
-                  onClick: reloadPage,
-                  title: 'tenta abrir OPFS de novo — modo memória é fallback temporário',
-                }
-              : state.storage === null && state.step === 'db' && state.dbSlow
-              ? {
-                  label: '↻ recarregar',
-                  onClick: reloadPage,
-                  title: 'recarregar é seguro: o banco desfaz o trabalho pela metade e retoma',
-                }
-              : undefined
-          }
-        />
-        {/* Dev-seed progress (bug #4): só aparece sob ?dev-seed=1. Mostra
-            catch-up honesto ("sincronizando N/M eventos…") em vez de
-            deixar o user olhando "inicializando worker…" por segundos. */}
-        {(state.step === 'seed' || state.seedProgress) && (
-          <Check
-            label="dev seed → sqlite"
-            state={
-              state.step === 'seed' && state.seedProgress?.done !== state.seedProgress?.total
-                ? 'pending'
-                : state.seedProgress
-                ? 'ok'
-                : 'idle'
-            }
-            detail={
-              state.seedProgress
-                ? state.seedProgress.done >= state.seedProgress.total
-                  ? `${state.seedProgress.total} eventos processados (fixtures)`
-                  : `sincronizando ${state.seedProgress.done}/${state.seedProgress.total} eventos…`
-                : 'preparando fixtures…'
-            }
-          />
-        )}
-        <Check
-          label="identidade nostr"
-          state={state.identity ? 'ok' : state.step === 'identity' ? 'pending' : 'idle'}
-          detail={
-            state.identity
-              ? `${state.identity.npubBech32}\ncriada: ${new Date(state.identity.createdAt).toLocaleString()}`
-              : state.step === 'identity'
-              ? 'gerando ou carregando…'
-              : 'aguardando'
-          }
-        />
-        <Check
-          label="sync nostr → sqlite"
-          state={
-            ['relays', 'ready'].includes(state.step)
-              ? 'ok'
-              : state.step === 'sync'
-              ? 'pending'
-              : 'idle'
-          }
-          detail={
-            ['relays', 'ready'].includes(state.step)
-              ? syncEvents > 0
-                ? `subscribe ativo · ${syncEvents} eventos recebidos`
-                : 'subscribe ativo'
-              : state.step === 'sync'
-              ? syncEvents > 0
-                ? `recebendo eventos (${syncEvents})…`
-                : 'iniciando…'
-              : 'aguardando'
-          }
-        />
-        <Check
-          label="relays nostr"
-          state={
-            state.relays
-              ? state.relays.every((r) => r.ok)
-                ? 'ok'
-                : state.relays.some((r) => r.ok)
-                ? 'partial'
-                : 'fail'
-              : state.step === 'relays'
-              ? 'pending'
-              : 'idle'
-          }
-          detail={
-            state.relays
-              ? state.relays
-                  .map(
-                    (r) =>
-                      `${r.ok ? '✓' : '✗'} ${r.url}${
-                        r.latencyMs !== null ? `  ${r.latencyMs}ms` : ''
-                      }`,
-                  )
-                  .join('\n')
-              : state.step === 'relays'
-              ? 'verificando…'
-              : 'aguardando'
-          }
-          action={
-            state.relays && !state.relays.every((r) => r.ok)
-              ? {
-                  label: '↻ tentar de novo',
-                  onClick: reloadPage,
-                  title: 'recarrega — relays podem estar passageiramente offline',
-                }
-              : undefined
-          }
-        />
-
-        {state.step === 'error' && state.error && (
-          <div className="mt-6 rounded-lg border border-drift-bury/60 bg-drift-bury/10 p-5 text-drift-bury">
-            <div className="mb-1 text-[12px] font-bold uppercase tracking-widest">
-              erro · bootstrap interrompido
-            </div>
-            <p className="mb-3 text-[12px] text-drift-muted">
-              Erro na etapa{' '}
-              <span className="font-bold text-drift-bury">
-                {
-                  ({
-                    idle: '0/5 · inicialização',
-                    isolation: '1/5 · cross-origin isolation',
-                    db: '2/5 · sqlite wasm',
-                    seed: '2/5 · dev seed',
-                    identity: '3/5 · identidade nostr',
-                    sync: '4/5 · sync nostr',
-                    relays: '5/5 · relays nostr',
-                    ready: '—',
-                    error: '—',
-                  } as Record<string, string>)[state.error === 'MULTI_TAB_CONFLICT' ? 'db' : (
-                    // Infer failed step: last step before error. The error string
-                    // itself doesn't encode the step, but we can approximate from
-                    // the check states visible above.
-                    state.isolated === false ? 'isolation'
-                    : state.storage === null ? 'db'
-                    : !state.identity ? 'identity'
-                    : !state.relays ? 'sync'
-                    : 'relays'
-                  )]
-                }
-              </span>
-            </p>
-            <pre className="mb-4 whitespace-pre-wrap break-words rounded border border-drift-border bg-drift-bg/60 p-3 text-[12px] text-drift-muted">
-              {state.error}
-            </pre>
-
-            {/* Primary CTA: limpar local — most likely to fix persistent errors */}
-            <div className="mb-4 flex flex-col gap-3">
-              <button
-                type="button"
-                onClick={() => void clearLocalAndReload()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-drift-bury bg-drift-bury/15 px-4 py-3 font-sans text-[13px] font-bold uppercase tracking-[2px] text-drift-bury transition-colors hover:bg-drift-bury/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-bury"
-                title="apaga OPFS + IndexedDB + localStorage e recarrega — destrói dados locais"
-              >
-                <span className="text-base">🗑️</span>
-                limpar local + recarregar
-              </button>
-              <p className="text-center text-[12px] leading-relaxed text-drift-muted">
-                Remove o cache local (posts, feed, configurações).
-                <br />
-                Apaga também a sua identidade neste aparelho: só dá para
-                recuperá-la se você a exportou antes.
-              </p>
-            </div>
-
-            {/* Secondary CTA: força atualização (SW unregister + caches
-                clear + reload). Em estado de erro, reload simples
-                geralmente não resolve — SW continua servindo HTML stale
-                que referencia chunks JS antigos (deploy novo Vercel
-                quebrou cache). forceUpdateAndReload mata o SW + caches
-                antes do reload. */}
-            <div className="flex flex-col items-center gap-2 border-t border-drift-border pt-4">
-              <button
-                type="button"
-                onClick={() => void forceUpdateAndReload()}
-                className="rounded border border-drift-accent/60 bg-drift-bg/40 px-4 py-2 font-sans text-[12px] uppercase tracking-[2px] text-drift-accent transition-colors hover:border-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-                title="desregistra service worker + limpa caches + recarrega — resolve deploy stale"
-              >
-                ↻ forçar atualização
-              </button>
-              <p className="text-[12px] text-drift-muted">
-                Desregistra service worker + limpa caches.
-                <br />
-                Útil quando deploy novo quebrou o cache antigo.
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-    </main>
-  )
-}
-
 // ─── Diagnostic panel ───────────────────────────────────────────────
 
 function DiagnosticPanel({ boot }: { boot: BootState }) {
@@ -3242,64 +2167,6 @@ function kindColor(kind: number): string {
 
 // ─── Helpers de UI ──────────────────────────────────────────────────
 
-type CheckState = 'idle' | 'pending' | 'ok' | 'fail' | 'partial'
-
-function Check({
-  label,
-  state,
-  detail,
-  action,
-}: {
-  label: string
-  state: CheckState
-  detail: string
-  /**
-   * User feedback 2026-05-09: "em casos de erro do bootstrap, devemos
-   * apresentar botões de ações para mitigar o erro e retomar". Cada
-   * Check renderiza botão discreto na própria etapa quando state=fail
-   * ou partial — user encontra mitigação no contexto, não precisa
-   * navegar até DiagnosticPanel.
-   */
-  action?: {
-    label: string
-    onClick: () => void
-    title?: string
-  }
-}) {
-  const dot =
-    state === 'pending' ? '◌' : state === 'ok' ? '✓' : state === 'partial' ? '◐' : state === 'fail' ? '✗' : '·'
-  const color =
-    state === 'pending'
-      ? 'text-yellow-400'
-      : state === 'ok'
-      ? 'text-drift-spread'
-      : state === 'partial'
-      ? 'text-yellow-400'
-      : state === 'fail'
-      ? 'text-drift-bury'
-      : 'text-drift-muted'
-  return (
-    <div className="mb-3 rounded border border-drift-border bg-drift-surface p-4">
-      <div className="mb-2 flex items-center gap-3">
-        <span className={`text-base ${color}`}>{dot}</span>
-        <span className="text-[12px] uppercase tracking-[0.2em] text-drift-muted">{label}</span>
-      </div>
-      <pre className="ml-6 whitespace-pre-wrap break-all text-xs text-drift-muted">{detail}</pre>
-      {action && (state === 'fail' || state === 'partial') && (
-        <div className="ml-6 mt-3">
-          <button
-            type="button"
-            onClick={action.onClick}
-            title={action.title}
-            className="rounded border border-drift-accent/60 bg-drift-bg/40 px-3 py-1.5 font-sans text-[10px] uppercase tracking-[2px] text-drift-accent transition-colors hover:border-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2"
-          >
-            {action.label}
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
 
 // `timeAgo` removido em V_pre0 — vive em components/Feed/PostCard.tsx.
 // Outros consumidores (PostViewer, LocalListsSettings) têm cópias

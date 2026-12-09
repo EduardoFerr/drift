@@ -8,29 +8,26 @@
  * vaza no máximo uma cidade — identidade errada é deanon permanente.
  *
  * **Classe de risco ⇒ regras de UI (review BLOCKERS):**
- *  1. A identidade assinante fica PERSISTENTEMENTE visível no corpo do
- *     compose, ao lado do `publicar ↑` — NÃO escondida atrás de
- *     tap-to-reveal. Este componente renderiza esse display inline
- *     (identicon + label/npub-short) E o mecanismo de troca (popover,
- *     espelhando GpsScopeButton).
- *  2. Quando a identidade escolhida ≠ ativa, o display ganra estado
- *     visual distinto (tint/borda accent) — "postando como outra persona"
- *     é glanceable, não um fato pontual. O caller também aplica chrome
- *     ambiente (border do compose) com base em `value !== activeNpub`.
+ *  1. A identidade assinante fica PERSISTENTEMENTE visível no topo do
+ *     Novo drift (pílula "Ana ▾", v3.1 04a) — NÃO escondida atrás de
+ *     tap-to-reveal. A pílula mostra identicon + nome; tocar abre a folha.
+ *  2. Quando a identidade escolhida ≠ ativa, a pílula ganha estado visual
+ *     distinto (anel ocre + "como") — glanceable, não um fato pontual. O
+ *     caller também aplica chrome ambiente com base em `value !== activeNpub`.
  *  3. Per-compose state (caller). Reseta pra ativa a cada abertura. NUNCA
  *     persiste a escolha como novo default (anti-deanon).
  *
  * **Determinismo do identicon:** hue derivado dos 8 primeiros chars do
- * npub hex. Mesma fórmula do AuthorChip/ProfileModal — consistência
- * cross-component (manifesto §7). Sem dep nova.
+ * npub hex. Mesma fórmula do AuthorChip/ProfileModal (manifesto §7).
  *
  * Só deve ser montado quando `identities.length > 1` (caller decide).
  *
  * **LOCK_VIA_TEST:** `tests/compose-identity-picker-conformance.test.ts`.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { IdentityRecord } from '../../lib/identities'
+import { SlideUpOverlay } from '../UI/SlideUpOverlay'
 
 export interface IdentityPickerButtonProps {
   /** Lista de identidades conhecidas (>1, caller garante). */
@@ -49,7 +46,7 @@ export interface IdentityPickerButtonProps {
  * Label curta pra exibição. Usa o label da identidade quando presente;
  * fallback `npub…<last6>` do bech32 (público — nunca o nsec).
  */
-function shortIdentity(rec: IdentityRecord): string {
+export function shortIdentity(rec: IdentityRecord): string {
   const label = rec.label?.trim()
   if (label) return label
   const b = rec.npubBech32
@@ -69,7 +66,7 @@ function IdentitySwatch({ npub, px = 18 }: { npub: string; px?: number }) {
     <span
       aria-hidden="true"
       style={{ width: px, height: px, background: `hsl(${hue}, 50%, 60%)` }}
-      className="grid shrink-0 place-items-center rounded-full border border-drift-border/40 font-display text-[9px] font-bold text-drift-bg"
+      className="grid shrink-0 place-items-center rounded-full font-sans text-[9px] font-bold text-drift-bg"
     >
       {initials}
     </span>
@@ -84,8 +81,6 @@ export function IdentityPickerButton({
   disabled = false,
 }: IdentityPickerButtonProps) {
   const [open, setOpen] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement | null>(null)
-  const popoverRef = useRef<HTMLDivElement | null>(null)
 
   const current =
     identities.find((i) => i.npub === value) ?? identities.find((i) => i.npub === activeNpub) ?? identities[0]!
@@ -93,31 +88,18 @@ export function IdentityPickerButton({
   // (glanceable). Não é fato pontual — fica enquanto a escolha durar.
   const isNonActive = value !== activeNpub
 
-  // Click-outside + Esc pra fechar (espelha GpsScopeButton).
+  // Esc fecha só a folha (não o Novo drift de baixo).
   useEffect(() => {
     if (!open) return
-    function onDocClick(e: MouseEvent) {
-      const tgt = e.target as Node
-      if (
-        popoverRef.current && !popoverRef.current.contains(tgt) &&
-        buttonRef.current && !buttonRef.current.contains(tgt)
-      ) {
-        setOpen(false)
-      }
-    }
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault()
+        e.stopPropagation()
         setOpen(false)
-        buttonRef.current?.focus()
       }
     }
-    document.addEventListener('mousedown', onDocClick)
     document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDocClick)
-      document.removeEventListener('keydown', onKey)
-    }
+    return () => document.removeEventListener('keydown', onKey)
   }, [open])
 
   function handleSelect(npub: string) {
@@ -133,81 +115,92 @@ export function IdentityPickerButton({
     : `assinar como: ${currentLabel} (identidade ativa)`
 
   return (
-    <div className="relative">
-      {/* Display PERSISTENTE (regra 1): identicon + label sempre visível.
-          Estado distinto quando não-ativa (regra 2): borda + tint accent +
-          rótulo "como". É também o trigger do popover. */}
+    <>
+      {/* Display PERSISTENTE (regra 1): identicon + nome sempre visíveis.
+          Estado distinto quando não-ativa (regra 2): anel ocre + "como". */}
       <button
-        ref={buttonRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen(true)}
         disabled={disabled}
         aria-label={ariaLabel}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         data-identity-picker={value}
         data-identity-nonactive={isNonActive ? 'true' : 'false'}
-        className={`flex max-w-[150px] items-center gap-1.5 rounded-xl border px-2 py-1.5 font-sans text-[11px] tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 disabled:opacity-40 ${
+        className={`flex min-h-11 min-w-0 max-w-[60%] items-center gap-[7px] rounded-full bg-drift-surface pl-2.5 pr-3.5 font-sans text-[13px] font-semibold text-drift-text ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text disabled:opacity-40 ${
           isNonActive
-            ? 'border-drift-accent/50 bg-drift-accent/10 text-drift-accent hover:bg-drift-accent/15'
-            : 'border-drift-border/40 bg-drift-surface/30 text-drift-muted hover:border-drift-accent2/30 hover:text-drift-text'
+            ? 'ring-2 ring-drift-warning'
+            : 'ring-[1.5px] ring-drift-line'
         }`}
       >
         <IdentitySwatch npub={current.npub} />
         {isNonActive && (
-          <span aria-hidden="true" className="shrink-0 uppercase opacity-70">
+          <span aria-hidden="true" className="shrink-0 font-normal text-drift-warning">
             como
           </span>
         )}
         <span className="truncate">{currentLabel}</span>
+        <span aria-hidden="true" className="text-drift-muted">
+          ▾
+        </span>
       </button>
 
       {open && (
-        <div
-          ref={popoverRef}
-          role="menu"
-          aria-label="escolha de identidade que assina o post"
-          // Acima do botão (popover sobe): compose footer fica no rodapé,
-          // então abrir pra cima evita vazar viewport. Alinhado à direita.
-          className="absolute bottom-full right-0 z-50 mb-2 w-[260px] rounded-xl border border-drift-border/60 bg-drift-bg shadow-xl"
+        <SlideUpOverlay
+          onClose={() => setOpen(false)}
+          variant="bottom-sheet"
+          dragToDismiss
+          dragHandleVisible
+          labelledBy="drift-identity-sheet-title"
         >
-          <div className="border-b border-drift-border/40 px-3 py-2 font-sans text-[10px] uppercase tracking-meta text-drift-muted">
-            assinar este post como — manifesto §4
-          </div>
-          <div role="radiogroup" aria-label="identidade assinante" className="max-h-[260px] overflow-y-auto p-1.5">
-            {identities.map((rec) => {
-              const active = rec.npub === value
-              const isTheActive = rec.npub === activeNpub
-              return (
-                <button
-                  key={rec.npub}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  data-identity-option={rec.npub}
-                  onClick={() => handleSelect(rec.npub)}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
-                    active
-                      ? 'bg-drift-accent2/10 text-drift-accent2'
-                      : 'text-drift-text hover:bg-drift-surface/60'
-                  }`}
-                >
-                  <IdentitySwatch npub={rec.npub} px={22} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-sans text-[12px] tracking-meta">
-                      {active ? '✓ ' : ''}
-                      {shortIdentity(rec)}
+          <div className="overflow-y-auto pb-[26px]">
+            <div className="px-[18px] pt-1.5">
+              <h2
+                id="drift-identity-sheet-title"
+                className="tracking-head font-display text-[22px] font-bold text-drift-text"
+              >
+                Assinar este post como
+              </h2>
+              <p className="mb-2.5 mt-1.5 font-sans text-[14px] leading-[1.45] text-drift-body">
+                Vale só para este post. Assinar com a identidade errada liga as duas para sempre.
+              </p>
+            </div>
+            <div role="radiogroup" aria-label="identidade assinante">
+              {identities.map((rec) => {
+                const active = rec.npub === value
+                const isTheActive = rec.npub === activeNpub
+                return (
+                  <button
+                    key={rec.npub}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-identity-option={rec.npub}
+                    onClick={() => handleSelect(rec.npub)}
+                    className="flex min-h-[60px] w-full items-center gap-3.5 border-t border-drift-line px-[18px] py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drift-text"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-[22px] w-[22px] shrink-0 rounded-full ring-inset ring-drift-text ${
+                        active ? 'ring-[7px]' : 'ring-2'
+                      }`}
+                    />
+                    <IdentitySwatch npub={rec.npub} px={26} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-sans text-[15px] font-semibold text-drift-text">
+                        {shortIdentity(rec)}
+                      </span>
+                      <span className="mt-0.5 block truncate font-sans text-[12px] text-drift-muted">
+                        {isTheActive ? 'identidade ativa' : rec.npubBech32}
+                      </span>
                     </span>
-                    <span className="mt-0.5 block truncate font-sans text-[10px] leading-snug text-drift-muted">
-                      {isTheActive ? 'identidade ativa' : rec.npubBech32}
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
+                  </button>
+                )
+              })}
+            </div>
           </div>
-        </div>
+        </SlideUpOverlay>
       )}
-    </div>
+    </>
   )
 }

@@ -1,170 +1,316 @@
 /**
- * OnboardingOverlay — primeira execução. Aparece UMA vez. Persiste em
- * `user_prefs.onboarding_done` quando o user fecha (skip ou conclui).
+ * OnboardingOverlay — primeiros passos v3.1 (de-para F87, design 11a–d).
+ * Aparece UMA vez. Persiste `user_prefs.onboarding_done` ao concluir
+ * ("Entrar no drift"), ao pular ("Pular", em todas as telas) ou ao ir
+ * fazer o backup da chave.
  *
- * Steps vêm de `lib/guidance.tsx:ONBOARDING_RULES` (refactor PR1 DAOP-001
- * 2026-05-17). Componente é consumer puro — não hardcoda conteúdo.
+ * Telas, na ordem, a partir de `lib/guidance.tsx:ONBOARDING_RULES`
+ * (filtradas por capabilities — quem já tem backup não vê a da chave):
+ *   welcome  → 11a boas-vindas (sempre escura, como no design)
+ *   swipes   → 11b gesto: arrastar só navega; Drift e Sink são botões
+ *   identity → 11c chave (só sem backup)
+ *   location → 11d local: desligado / país / cidade
+ * A regra 'manifest-rules' não tem tela no v3.1: é registrada como
+ * dispensada junto com as outras ao concluir.
  *
- * Filosofia visual: zero animação chamativa, zero CTA exagerado. Drift
- * é um produto sóbrio. Onboarding deve refletir isso — informativo,
- * direto, fácil de pular.
+ * Tela cheia, foco preso. Não fecha com Esc nem com toque no fundo (a
+ * camada é empurrada com `dismiss: []`); só "Pular" ou concluir.
  */
 
-import { useEffect, useMemo, useState } from 'react'
-// `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
-import { m, AnimatePresence } from 'framer-motion'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { setPref, usePrefsStore } from '../../lib/prefs'
-import {
-  ONBOARDING_RULES,
-  filterApplicableRules,
-  type GuidanceRuleContext,
-} from '../../lib/guidance'
+import { ONBOARDING_RULES, filterApplicableRules } from '../../lib/guidance'
 import { dismissRules, useCapabilitiesStore } from '../../lib/capabilities'
-import { DriftButton } from '../UI/DriftButton'
-import { SlideUpOverlay } from '../UI/SlideUpOverlay'
+import type { LocationGranularity } from '../../types/drift'
+import { DriftSymbol, Icon, Wordmark } from '../Brand/Brand'
+import { BTN } from '../Boot/buttons'
+import { useFocusTrap } from '../UI/useFocusTrap'
 
 export interface OnboardingOverlayProps {
   onClose: () => void
   onOpenIdentity: () => void
 }
 
+/** Regras do guidance que têm tela no v3.1. */
+export const ONBOARDING_SCREEN_IDS = ['welcome', 'swipes', 'identity', 'location'] as const
+
+const LOCATION_OPTIONS: { value: LocationGranularity; label: string }[] = [
+  { value: 'off', label: 'Desligado' },
+  { value: 'country', label: 'País' },
+  { value: 'city', label: 'Cidade' },
+]
+
+const TITLE = 'tracking-head font-display text-[30px] font-semibold leading-[1.08] text-drift-text'
+const LEAD = 'mt-3 text-[15px] leading-normal text-drift-body'
+
 export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlayProps) {
   const [step, setStep] = useState(0)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  useFocusTrap(rootRef)
 
-  // Context injetado nas body factories das regras. Adicionar callbacks
-  // novos aqui exige extension do GuidanceRuleContext em lib/guidance.ts.
-  const ruleContext: GuidanceRuleContext = { onOpenIdentity }
-
-  // PR2 DAOP-001 (2026-05-17): filtra regras por capabilities. User que
-  // já fez backup do nsec pula 'identity'. Snapshot é estável dentro do
-  // overlay (caps capturado no mount via useMemo) — mudar mid-flow seria
-  // jarring (steps somem). Se loaded=false (race no boot), fallback é
-  // mostrar lista inteira (paridade PR1).
+  // Capabilities filtram as regras (quem já fez backup pula 'identity').
+  // Snapshot estável no mount: mudar no meio faria telas sumirem.
   const caps = useCapabilitiesStore((s) => s.caps)
-  const applicableRules = useMemo(
+  const consideredRules = useMemo(
     () => filterApplicableRules(ONBOARDING_RULES, caps),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
+  const applicableRules = useMemo(
+    () => consideredRules.filter((r) => (ONBOARDING_SCREEN_IDS as readonly string[]).includes(r.id)),
+    [consideredRules],
+  )
 
   const currentRule = applicableRules[step]
   const isLast = step === applicableRules.length - 1
+  const granularity = usePrefsStore((s) => s.location_granularity)
 
-  function finish() {
-    // Store primeiro (síncrono) → onClose segundo (síncrono) → persist
-    // ao SQLite fire-and-forget. Versão anterior (await setPref →
-    // onClose) travava quando o worker demorava a responder (OPFS
-    // contention, sync pesado no boot).
+  function persistDone() {
+    // Store primeiro (síncrono) → persistência fire-and-forget. Esperar
+    // o worker travava o fechamento com OPFS ocupado no boot.
     usePrefsStore.setState({ onboarding_done: true })
-    onClose()
     setPref('onboarding_done', true).catch((err) => {
       console.warn('[OnboardingOverlay] setPref onboarding_done falhou:', err)
     })
-    // PR2: marca regras mostradas como dispensadas. Permite PR3 (hints
-    // contextuais) re-mostrar regras NÃO incluídas no onboarding atual
-    // (ex.: user que pulou backup vê hint contextual depois).
-    dismissRules(applicableRules.map((r) => r.id)).catch((err) => {
+    // Regras mostradas viram dispensadas: hints contextuais podem
+    // reaparecer depois só para o que não foi visto.
+    dismissRules(consideredRules.map((r) => r.id)).catch((err) => {
       console.warn('[OnboardingOverlay] dismissRules falhou:', err)
     })
   }
 
+  function finish() {
+    persistDone()
+    onClose()
+  }
+
   function next() {
-    if (isLast) void finish()
+    if (isLast) finish()
     else setStep((s) => s + 1)
   }
 
-  function skip() {
-    void finish()
+  function goToIdentity() {
+    // Quem vai fazer o backup já viu o essencial: não volta no próximo boot.
+    persistDone()
+    onOpenIdentity()
   }
 
-  // Barney+Robin fix 2026-05-18: se TODAS as regras foram filtradas via
-  // appliesIf (user já fez tudo: backup + post + drift + follow), o
-  // overlay renderizava VAZIO (currentRule=undefined → title/body
-  // ausentes), trancando UI atrás de backdropDismissible=false. Auto-
-  // finish + null render escapa do limbo.
+  function chooseLocation(v: LocationGranularity) {
+    usePrefsStore.setState({ location_granularity: v })
+    setPref('location_granularity', v).catch((err) => {
+      console.warn('[OnboardingOverlay] setPref location_granularity falhou:', err)
+    })
+  }
+
+  // Todas as regras filtradas (backup feito etc.): conclui sem tela vazia.
   useEffect(() => {
-    if (applicableRules.length === 0) {
-      void finish()
-    }
+    if (applicableRules.length === 0) finish()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  if (applicableRules.length === 0) return null
+  if (applicableRules.length === 0 || !currentRule) return null
 
-  return (
-    <SlideUpOverlay
-      onClose={skip}
-      ariaLabel="onboarding do drift"
-      maxWidth="md"
-      // boost=true → z-[60] pra dominar UpdatePrompt z-50. User report
-      // 2026-05-09: "Pular/Começar não avança" — antes era z-[60] inline.
-      boost
-      // backdropDismissible=false: user precisa ação explícita (pular
-      // ou completar). Tap acidental no backdrop não deve pular intro.
-      backdropDismissible={false}
-      padded={false}
-    >
-      <div className="flex flex-col px-4 py-5">
-        {/* Progress bar estilo Stories — itera sobre ONBOARDING_RULES */}
-        <div className="mb-4 flex gap-1">
-          {applicableRules.map((_, i) => (
-            <div
-              key={i}
-              className={`h-0.5 flex-1 rounded-full ${
-                i < step
-                  ? 'bg-drift-accent/60'
-                  : i === step
-                  ? 'bg-drift-accent'
-                  : 'bg-drift-border/60'
-              }`}
-            />
-          ))}
+  const dark = currentRule.id === 'welcome'
+  let body: ReactNode
+  let footer: ReactNode
+
+  switch (currentRule.id) {
+    case 'welcome':
+      body = (
+        <div className="-mt-10 flex flex-1 flex-col items-center justify-center px-7 text-center">
+          <DriftSymbol size={180} />
+          <div className="mt-[22px] text-drift-text">
+            <Wordmark size={44} />
+          </div>
+          <h2 id="drift-onb-title" className={`${TITLE} mt-6`}>
+            Ideia boa pega.
+          </h2>
+          <p className={LEAD}>Aqui um post só anda quando alguém passa adiante. Ninguém escolhe por você.</p>
         </div>
-
-        {/* CLS fix 2026-05-17 (Lily audit): min-h fixo no container do
-            slide impede layout shift entre steps. Steps variam de 3
-            linhas a 8+ itens; sem min-h, header/buttons saltavam a
-            cada step swap. min-h-[320px] cobre step médio (~6 linhas)
-            sem desperdiçar viewport em telas pequenas. */}
-        <div className="min-h-[320px]" style={{ contain: 'layout' }}>
-          <AnimatePresence mode="wait">
-            <m.div
-              key={step}
-              initial={{ opacity: 0, x: 12 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -12 }}
-              transition={{ duration: 0.18 }}
-            >
-              <h2 className="mb-3 font-display text-[14px] font-bold uppercase tracking-tag text-drift-accent">
-                {currentRule?.title}
-              </h2>
-              <div className="space-y-3 text-sm text-drift-text [&_code]:text-[12px] [&_p]:leading-relaxed">
-                {currentRule?.body(ruleContext)}
+      )
+      footer = (
+        <button type="button" className={`${BTN.ink} w-full`} onClick={next}>
+          Começar
+        </button>
+      )
+      break
+    case 'swipes':
+      body = (
+        <div className="flex-1 px-[22px] pt-5">
+          <h2 id="drift-onb-title" className={TITLE}>
+            Arrastar só navega.
+          </h2>
+          <p className={LEAD}>Para cima, o próximo. Para baixo, o anterior. Para os lados, as partes do post.</p>
+          <ul className="mt-[22px] flex flex-col gap-3.5">
+            <li className="flex items-center gap-3.5">
+              <span className="flex h-[50px] w-[50px] flex-none items-center justify-center rounded-full bg-drift-red text-drift-on-red">
+                <Icon name="drift" size={26} />
+              </span>
+              <div>
+                <p className="text-[16px] font-semibold text-drift-text">Drift</p>
+                <p className="text-[14px] leading-[1.4] text-drift-body">passa o post adiante. Quem segue você vê.</p>
               </div>
-            </m.div>
-          </AnimatePresence>
+            </li>
+            <li className="flex items-center gap-3.5">
+              <span className="flex h-[50px] w-[50px] flex-none items-center justify-center rounded-full border-[1.5px] border-drift-line bg-drift-surface text-drift-text">
+                <Icon name="sink" size={24} />
+              </span>
+              <div>
+                <p className="text-[16px] font-semibold text-drift-text">Sink</p>
+                <p className="text-[14px] leading-[1.4] text-drift-body">
+                  diminui o alcance. Não pune quem publicou e ninguém é avisado.
+                </p>
+              </div>
+            </li>
+          </ul>
+          <p className="mt-[18px] text-[13px] leading-[1.45] text-drift-muted">
+            Errou? Você tem <span className="font-mono">5</span> segundos para desfazer antes de o drift sair.
+          </p>
         </div>
-
-        <div className="mt-6 flex items-center justify-between">
-          <DriftButton variant="cancel" size="md" onClick={skip}>
-            pular
-          </DriftButton>
-          <div className="flex gap-2">
-            {step > 0 && (
-              <DriftButton
-                variant="ghost"
-                size="md"
-                onClick={() => setStep((s) => s - 1)}
-                aria-label="voltar"
-              >
-                ←
-              </DriftButton>
-            )}
-            <DriftButton variant="primary" size="md" onClick={next}>
-              {isLast ? 'começar' : 'próximo →'}
-            </DriftButton>
+      )
+      footer = (
+        <button type="button" className={`${BTN.ink} w-full`} onClick={next}>
+          Continuar
+        </button>
+      )
+      break
+    case 'identity':
+      body = (
+        <div className="flex-1 px-[22px] pt-5">
+          <h2 id="drift-onb-title" className={TITLE}>
+            Sua chave é sua conta.
+          </h2>
+          <p className={LEAD}>Ela foi criada neste aparelho. Sem e-mail, sem senha. Se perder, ninguém recupera.</p>
+          <button
+            type="button"
+            onClick={goToIdentity}
+            className="mt-5 flex min-h-11 w-full items-center gap-3 rounded-2xl border border-drift-line bg-drift-surface p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+          >
+            <span className="text-drift-text">
+              <Icon name="chave" size={28} />
+            </span>
+            <span>
+              <span className="block text-[15px] font-semibold text-drift-text">Guardar um backup</span>
+              <span className="block text-[13px] leading-[1.4] text-drift-muted">Arquivo criptografado ou passkey</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={goToIdentity}
+            className="mt-2.5 flex min-h-11 w-full items-center gap-3 rounded-2xl border border-drift-line p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+          >
+            <span className="text-drift-text">
+              <Icon name="perfil" size={28} />
+            </span>
+            <span>
+              <span className="block text-[15px] font-semibold text-drift-text">Já tenho uma chave</span>
+              <span className="block text-[13px] leading-[1.4] text-drift-muted">Importar nsec</span>
+            </span>
+          </button>
+        </div>
+      )
+      footer = (
+        <>
+          <button type="button" className={`${BTN.ghost} mb-1 w-full`} onClick={next}>
+            Depois, em Configurações
+          </button>
+          <button type="button" className={`${BTN.ink} w-full`} onClick={goToIdentity}>
+            Fazer backup agora
+          </button>
+        </>
+      )
+      break
+    case 'location':
+      body = (
+        <div className="flex-1 px-[22px] pt-5">
+          <h2 id="drift-onb-title" className={TITLE}>
+            Local fica desligado.
+          </h2>
+          <p className={LEAD}>
+            Você escolhe a cada post se diz de onde veio: país, cidade ou ponto exato. O padrão é não dizer.
+          </p>
+          <div
+            role="radiogroup"
+            aria-labelledby="drift-onb-title"
+            className="mt-5 overflow-hidden rounded-2xl border border-drift-line bg-drift-surface"
+          >
+            {LOCATION_OPTIONS.map((o, i) => {
+              const on = granularity === o.value
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => chooseLocation(o.value)}
+                  className={`flex min-h-[54px] w-full items-center gap-3.5 px-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drift-text ${
+                    i ? 'border-t border-drift-line' : ''
+                  }`}
+                >
+                  <span
+                    aria-hidden
+                    className={`h-[22px] w-[22px] flex-none rounded-full border-drift-text ${on ? 'border-[7px]' : 'border-2'}`}
+                  />
+                  <span className="text-[15px] font-semibold text-drift-text">{o.label}</span>
+                </button>
+              )
+            })}
           </div>
         </div>
+      )
+      footer = (
+        <button type="button" className={`${BTN.ink} w-full`} onClick={next}>
+          {isLast ? 'Entrar no drift' : 'Continuar'}
+        </button>
+      )
+      break
+    default:
+      body = null
+      footer = null
+  }
+
+  // Última tela sempre conclui com "Entrar no drift", seja qual for.
+  if (isLast && currentRule.id !== 'location' && currentRule.id !== 'identity') {
+    footer = (
+      <button type="button" className={`${BTN.ink} w-full`} onClick={next}>
+        Entrar no drift
+      </button>
+    )
+  }
+
+  return (
+    // design-system: ok — tela cheia de primeira execução (11a–d), sem
+    // cabeçalho "voltar": FullPageCard não cabe; foco preso aqui mesmo.
+    <div
+      ref={rootRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drift-onb-title"
+      data-theme={dark ? 'escuro' : undefined}
+      data-step={currentRule.id}
+      className="fixed inset-0 z-[60] flex flex-col bg-drift-bg font-sans text-drift-text"
+    >
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col pt-[max(env(safe-area-inset-top),16px)]">
+        <div className="flex gap-1 px-4 pt-2.5" aria-hidden>
+          {applicableRules.map((r, i) => (
+            <span key={r.id} className={`h-[3px] flex-1 rounded-sm ${i <= step ? 'bg-drift-text' : 'bg-drift-line'}`} />
+          ))}
+        </div>
+        <p className="sr-only">
+          Passo {step + 1} de {applicableRules.length}
+        </p>
+        {/* relative z-10: o conteúdo de baixo sobe com -mt-10 e cobria o "Pular". */}
+        <div className="relative z-10 flex min-h-11 items-center justify-end px-2 pt-1.5">
+          <button
+            type="button"
+            onClick={finish}
+            className="min-h-11 rounded-lg px-2 text-[14px] font-semibold text-drift-muted hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+          >
+            Pular
+          </button>
+        </div>
+        {body}
+        <div className="px-4 pb-[max(env(safe-area-inset-bottom),34px)] pt-4">{footer}</div>
       </div>
-    </SlideUpOverlay>
+    </div>
   )
 }

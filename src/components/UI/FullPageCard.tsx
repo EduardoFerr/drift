@@ -112,9 +112,12 @@ export function fullPageCardMotionExit() {
 export const FULL_PAGE_CARD_CONTAINER_CLASS =
   'fixed inset-0 z-40 mx-auto flex max-w-md flex-col border-drift-border bg-drift-bg sm:border-x'
 
-/** Variante de seção: para acima da barra de navegação (z abaixo dela). */
+/**
+ * Variante de seção: para acima da barra de navegação. z-[35]: acima do
+ * card do feed (trilho z-30) e abaixo das telas cheias (z-40).
+ */
 export const FULL_PAGE_CARD_WITH_NAV_CLASS =
-  'fixed inset-x-0 top-0 bottom-[calc(62px+max(env(safe-area-inset-bottom),8px))] z-20 mx-auto flex max-w-md flex-col border-drift-border bg-drift-bg sm:border-x'
+  'fixed inset-x-0 top-0 bottom-[calc(62px+max(env(safe-area-inset-bottom),8px))] z-[35] mx-auto flex max-w-md flex-col border-drift-border bg-drift-bg sm:border-x'
 
 export function FullPageCard({
   onClose,

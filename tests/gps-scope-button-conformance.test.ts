@@ -71,14 +71,15 @@ describe('GpsScopeButton — 4 estados PT-BR', () => {
 })
 
 describe('GpsScopeButton — a11y shape', () => {
-  it('botão tem aria-label dinâmico + aria-haspopup="menu" + aria-expanded', () => {
+  it('botão tem aria-label dinâmico + aria-haspopup="dialog" + aria-expanded', () => {
+    // v3.1 (leva 4): a pílula abre a folha "Local deste post" (dialog).
     expect(PRIMITIVE).toMatch(/aria-label=\{ariaLabel\}/)
-    expect(PRIMITIVE).toMatch(/aria-haspopup="menu"/)
+    expect(PRIMITIVE).toMatch(/aria-haspopup="dialog"/)
     expect(PRIMITIVE).toMatch(/aria-expanded=\{open\}/)
   })
 
-  it('popover tem role="menu" + radiogroup interno', () => {
-    expect(PRIMITIVE).toMatch(/role="menu"/)
+  it('folha (SlideUpOverlay) + radiogroup interno', () => {
+    expect(PRIMITIVE).toMatch(/<SlideUpOverlay\b/)
     expect(PRIMITIVE).toMatch(/role="radiogroup"/)
   })
 
@@ -121,10 +122,8 @@ describe('ComposeOverlay — wire GpsScopeButton no header', () => {
     expect(COMPOSE).toMatch(/<GpsScopeButton\b/)
   })
 
-  it('mantém botão cancelar lado a lado', () => {
-    // Header right tem flex + items-center + gap + DriftButton cancelar
-    expect(COMPOSE).toMatch(/aria-label="cancelar"/)
-    expect(COMPOSE).toMatch(/cancelar\s*<\/DriftButton>/)
+  it('mantém o Cancelar no cabeçalho (v3.1: à esquerda)', () => {
+    expect(COMPOSE).toMatch(/onClick=\{onClose\}[\s\S]*?>\s*Cancelar\s*<\/button>/)
   })
 
   it('gpsScope state usa setState com default = prefs.location_granularity', () => {

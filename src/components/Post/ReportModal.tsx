@@ -1,293 +1,323 @@
 /**
- * ReportModal — modal de denúncia comunitária (manifesto §26).
+ * Denunciar (v3.1 · telas 13a motivo → 13b detalhes → 13c enviada).
  *
- * Cliente NÃO escaneia conteúdo automaticamente (manifesto §25). A
- * moderação é reativa: usuários reportam → threshold dinâmico decide
- * quando esconder do feed default. Três categorias:
+ * Manifesto §25/§26: o cliente não escaneia nada; a moderação é reativa.
+ * A denúncia é um evento público assinado (kind 9081 Drift + kind 1984
+ * NIP-56); relays e listas decidem o que fazer. O drift não apaga nada
+ * sozinho e não silencia ninguém sem você pedir:
+ *  - nenhum motivo vem marcado; Continuar fica desligado até escolher;
+ *  - canais oficiais (SaferNet, Disque 100…) só em "Conteúdo ilegal";
+ *  - "Silenciar … também" começa desligado; em 13c, Silenciar e
+ *    Bloquear são botões, nunca automáticos.
  *
- *   illegal      — conteúdo crime (CSAM, violência real, ameaça)
- *                  threshold mais agressivo, comunidade defende
- *                  rapidamente
- *   spam         — conteúdo automatizado, propaganda repetitiva
- *   harassment   — assédio direcionado, doxxing, bullying
+ * Os 6 motivos da tela viram os 3 do protocolo (`ReportReason`):
+ * ver `REPORT_CATEGORIES`.
  *
- * Pra `illegal`, oferecemos botões pra denunciar a autoridades
- * competentes — manifesto Nota Legal: cliente oficial encoraja, não
- * substitui. NCMEC (EUA), SaferNet (Brasil), IWF (UK), e link
- * genérico INHOPE pros demais países.
+ * 13c aparece quando `onSubmit` termina sem erro e devolve algo
+ * diferente de `false` (o PostViewer devolve true no sucesso).
  */
 
 import { useState } from 'react'
 import type { ReportReason, Post } from '../../types/drift'
-import { FullPageCard } from '../UI/FullPageCard'
-import { DriftButton } from '../UI/DriftButton'
-import { SectionHeader } from '../UI/SectionHeader'
+import { Icon } from '../Brand/Brand'
 import { PeopleNames } from './ContagionViaChip'
 import { useFollowsStore } from '../../lib/follows'
+import { useUserMetadata } from '../../lib/profiles'
+import { block, mute, useModLocalStore } from '../../lib/moderation-local'
+import { invalidateFeed } from '../../lib/feed'
+import { Btn, Callout, FOCUS, Group, Row, ToggleRow } from '../Settings/v31-ui'
+import { HeaderIconButton, V31Page } from '../Settings/v31-page'
+import { profileName } from '../Profile/profile-utils'
+
+export type ReportCategory = 'spam' | 'harassment' | 'violence' | 'nudity' | 'illegal' | 'other'
+
+export interface ReportCategoryOption {
+  value: ReportCategory
+  label: string
+  /** Motivo enviado no evento (o protocolo tem 3). */
+  reason: ReportReason
+}
+
+/** Ordem e textos da tela 13a. */
+export const REPORT_CATEGORIES: readonly ReportCategoryOption[] = [
+  { value: 'spam', label: 'Spam ou golpe', reason: 'spam' },
+  { value: 'harassment', label: 'Assédio ou ódio', reason: 'harassment' },
+  { value: 'violence', label: 'Violência', reason: 'harassment' },
+  { value: 'nudity', label: 'Nudez sem aviso', reason: 'spam' },
+  { value: 'illegal', label: 'Conteúdo ilegal', reason: 'illegal' },
+  { value: 'other', label: 'Outro motivo', reason: 'spam' },
+]
+
+/** Só "Conteúdo ilegal" mostra os canais oficiais. */
+export function showsOfficialChannels(category: ReportCategory): boolean {
+  return category === 'illegal'
+}
+
+export interface ReportExtra {
+  category: ReportCategory
+  /** Texto livre de 13b (opcional). */
+  details: string
+}
 
 export interface ReportModalProps {
   post: Post
   /** Aba Contágio: quem a pílula "↪ chegou por" mostrava — também perdem
-   *  vínculo com esta denúncia (o passo de confirmação diz isso). */
+   *  vínculo com esta denúncia (13b diz isso antes do envio). */
   vias?: readonly string[]
   pending: boolean
-  onSubmit: (reason: ReportReason) => Promise<void> | void
+  /** Envia. `false` = falhou (fica em 13b); qualquer outro retorno = 13c. */
+  onSubmit: (reason: ReportReason, extra?: ReportExtra) => Promise<void | boolean> | void | boolean
   onClose: () => void
 }
 
-interface ReasonOption {
-  value: ReportReason
-  label: string
-  description: string
-  tone: 'danger' | 'warning' | 'muted'
-}
+type Step = 'reason' | 'details' | 'sent'
 
-const REASONS: ReasonOption[] = [
-  {
-    value: 'illegal',
-    label: 'ilegal',
-    description: 'CSAM, violência real, ameaça concreta',
-    tone: 'danger',
-  },
-  {
-    value: 'harassment',
-    label: 'assédio',
-    description: 'bullying direcionado, doxxing, perseguição',
-    tone: 'warning',
-  },
-  {
-    value: 'spam',
-    label: 'spam',
-    description: 'propaganda repetitiva, scams, links maliciosos',
-    tone: 'muted',
-  },
-]
-
-function toneClasses(tone: ReasonOption['tone'], active: boolean) {
-  const base = active
-    ? {
-        danger: 'border-drift-danger/50 bg-drift-danger/10 text-drift-danger',
-        warning: 'border-drift-warning/50 bg-drift-warning/10 text-drift-warning',
-        muted: 'border-drift-accent2/40 bg-drift-accent2/10 text-drift-accent2',
-      }
-    : {
-        danger:
-          'border-drift-border/30 bg-drift-surface/30 text-drift-text hover:border-drift-danger/30',
-        warning:
-          'border-drift-border/30 bg-drift-surface/30 text-drift-text hover:border-drift-warning/30',
-        muted:
-          'border-drift-border/30 bg-drift-surface/30 text-drift-text hover:border-drift-accent2/30',
-      }
-  return base[tone]
-}
-
-export function ReportModal({ post, vias = [], pending, onSubmit, onClose }: ReportModalProps) {
-  const [selected, setSelected] = useState<ReportReason | null>(null)
-  const [confirmStep, setConfirmStep] = useState(false)
-  const followsAuthor = useFollowsStore((s) => s.following.has(post.authorPub))
-
-  async function handleSubmit() {
-    if (!selected || pending) return
-    await onSubmit(selected)
-  }
-
-  return (
-    <FullPageCard onClose={onClose} title="denunciar" ariaLabel="denunciar post">
-      <div className="space-y-3 px-4 py-5">
-        {!confirmStep && (
-          <>
-            <SectionHeader title="motivo" />
-            <p className="px-1 font-sans text-[10px] text-drift-muted/60">
-              reports são públicos e assinados. ao atingir threshold, post some do feed default.
-            </p>
-
-            <div className="space-y-2 pl-3">
-              <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[11px]">
-                <div className="mb-1 text-[10px] uppercase tracking-meta text-drift-muted/40">
-                  post denunciado
-                </div>
-                <div className="line-clamp-3 text-drift-text/80">
-                  {post.subposts[0]?.text ?? '(imagem)'}
-                </div>
-              </div>
-
-              {REASONS.map((opt) => {
-                const active = selected === opt.value
-                return (
-                  <button
-                    key={opt.value}
-                    onClick={() => setSelected(opt.value)}
-                    className={`w-full rounded-xl border px-4 py-3.5 text-left transition-colors ${toneClasses(opt.tone, active)}`}
-                  >
-                    <div className="font-sans text-[13px]">
-                      {active ? '✓ ' : ''}
-                      {opt.label}
-                    </div>
-                    <div className="mt-0.5 font-sans text-[10px] opacity-60">
-                      {opt.description}
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="mt-4 flex justify-end gap-2 pl-3">
-              <DriftButton variant="ghost" size="md" onClick={onClose}>
-                cancelar
-              </DriftButton>
-              <DriftButton
-                variant="primary"
-                size="md"
-                onClick={() => selected && setConfirmStep(true)}
-                disabled={!selected}
-              >
-                continuar →
-              </DriftButton>
-            </div>
-          </>
-        )}
-
-        {confirmStep && selected && (
-          <ConfirmStep
-            reason={selected}
-            vias={vias}
-            followsAuthor={followsAuthor}
-            pending={pending}
-            onBack={() => setConfirmStep(false)}
-            onSubmit={handleSubmit}
-          />
-        )}
-      </div>
-    </FullPageCard>
-  )
-}
-
-
-function ConfirmStep({
-  reason,
-  vias,
-  followsAuthor,
-  pending,
-  onBack,
-  onSubmit,
-}: {
-  reason: ReportReason
-  vias: readonly string[]
-  followsAuthor: boolean
-  pending: boolean
-  onBack: () => void
-  onSubmit: () => void
-}) {
-  return (
-    <>
-      <SectionHeader title="confirmar" />
-      <div className="space-y-2 pl-3">
-        <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px]">
-          <span className="text-drift-muted/50">motivo: </span>
-          <span className="text-drift-accent">{reason}</span>
-        </div>
-
-        {/* D4 — warning pré-submit. Reporter pubkey vai PÚBLICO em
-            ambos kind 9081 (Drift) + kind 1984 (NIP-56) com assinatura
-            Schnorr. Target sabe quem reportou; stalker pode mapear
-            padrões (Barney threat 2026-05-17 Tier 1 risk).
-            Mitigation: multi-id (§15) permite descartável. */}
-        <div
-          role="note"
-          aria-label="aviso de privacidade do reporter"
-          className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[10px] leading-relaxed text-drift-warning"
-        >
-          <div className="mb-1 font-bold uppercase tracking-meta text-drift-warning">
-            ⚠ privacy
-          </div>
-          <p>
-            seu npub vai PÚBLICO em ambos os reports (kind 9081 + kind 1984
-            NIP-56 pra interop). o autor reportado verá quem o reportou.
-            stalker pode mapear padrões.
-          </p>
-          <p className="mt-1.5">
-            considere trocar pra uma identidade descartável (§15 multi-id)
-            antes de denunciar conteúdo sensível.
-          </p>
-        </div>
-        <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/40">
-          report é evento nostr imutável. não pode ser desfeito (§6).
-        </p>
-        {/* Aba Contágio (manifesto §24 emendado: nenhum sinal escondido):
-            a denúncia também baixa a confiança da aba — dito ANTES do envio. */}
-        <p
-          role="note"
-          data-testid="report-contagion-note"
-          className="px-1 font-sans text-[10px] leading-relaxed text-drift-warning"
-        >
-          {/* Só promete o efeito no autor se o leitor o segue: sem follow o
-              vínculo já é zero e os posts dele seguem chegando pelos contatos. */}
-          {followsAuthor && <>na sua aba contágio, o que vem do autor passa a chegar menos, sem volta.{' '}</>}
-          {vias.length > 0 && (
-            <>
-              {followsAuthor ? 'o mesmo vale para ' : 'na sua aba contágio, o que vem de '}
-              <PeopleNames pubs={vias} withKey />, que {vias.length > 1 ? 'trouxeram' : 'trouxe'} este post
-              {!followsAuthor && ', passa a chegar menos, sem volta'} (registro só no seu aparelho).{' '}
-            </>
-          )}
-          denúncia é para spam, golpe ou abuso — para o que só não te agrada, use sink.
-        </p>
-
-        {reason === 'illegal' && <AuthoritiesBlock />}
-
-        <div className="mt-4 flex justify-end gap-2">
-          <DriftButton variant="ghost" size="md" onClick={onBack} disabled={pending}>
-            ← voltar
-          </DriftButton>
-          <button
-            onClick={onSubmit}
-            disabled={pending}
-            className="rounded-xl border border-drift-danger/30 bg-drift-danger/10 px-4 py-2.5 font-sans text-[12px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/15 disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/40"
-          >
-            {pending ? 'enviando…' : 'denunciar'}
-          </button>
-        </div>
-      </div>
-    </>
-  )
-}
-
-interface Authority {
+interface Channel {
   name: string
-  region: string
+  sub: string
   url: string
 }
 
-const AUTHORITIES: Authority[] = [
-  { name: 'NCMEC CyberTipline', region: 'EUA / global', url: 'https://report.cybertip.org/' },
-  { name: 'SaferNet', region: 'Brasil', url: 'https://new.safernet.org.br/denuncie' },
-  { name: 'IWF', region: 'Reino Unido / global', url: 'https://www.iwf.org.uk/report/' },
-  { name: 'INHOPE (busca por país)', region: 'Internacional', url: 'https://www.inhope.org/EN/articles/find-a-hotline' },
+/** Canais oficiais (só para "Conteúdo ilegal"). */
+export const OFFICIAL_CHANNELS: readonly Channel[] = [
+  { name: 'SaferNet Brasil', sub: 'denúncia anônima de crimes na internet', url: 'https://new.safernet.org.br/denuncie' },
+  { name: 'Disque 100', sub: 'direitos humanos', url: 'tel:100' },
+  { name: 'Fora do Brasil', sub: 'INHOPE: canal oficial de cada país', url: 'https://www.inhope.org/EN/articles/find-a-hotline' },
 ]
 
-function AuthoritiesBlock() {
+export function ReportModal({ post, vias = [], pending, onSubmit, onClose }: ReportModalProps) {
+  const [step, setStep] = useState<Step>('reason')
+  const [category, setCategory] = useState<ReportCategory | null>(null)
+  const [details, setDetails] = useState('')
+  const [muteToo, setMuteToo] = useState(false)
+  const followsAuthor = useFollowsStore((s) => s.following.has(post.authorPub))
+  const meta = useUserMetadata(post.authorPub)
+  const name = profileName(meta, post.authorPub)
+  const option = REPORT_CATEGORIES.find((c) => c.value === category) ?? null
+
+  async function handleSend() {
+    if (!option || pending) return
+    const result = await onSubmit(option.reason, { category: option.value, details: details.trim() })
+    if (result === false) return
+    // Silenciar junto só se a pessoa ligou o interruptor.
+    if (muteToo) {
+      await mute(post.authorPub)
+      invalidateFeed()
+    }
+    setStep('sent')
+  }
+
+  if (step === 'sent') {
+    return <SentStep name={name} pub={post.authorPub} onClose={onClose} />
+  }
+
+  if (step === 'details' && option) {
+    return (
+      <V31Page
+        ariaLabel={`Denunciar: ${option.label}`}
+        left={<HeaderIconButton icon="voltar" label="Voltar" onClick={() => setStep('reason')} />}
+        onEscape={onClose}
+        testId="report-details"
+      >
+        <div className="pb-8 font-sans">
+          <h2 className="tracking-head px-[18px] pt-1 font-display text-[24px] font-bold text-drift-text">{option.label}</h2>
+
+          {showsOfficialChannels(option.value) ? (
+            <>
+              <p className="mx-[18px] mt-2 text-[14px] leading-[1.5] text-drift-body">
+                Sua denúncia vai para os relays. Crimes também devem ir às autoridades, que podem agir fora da rede.
+              </p>
+              <Group className="!mt-3" >
+                {OFFICIAL_CHANNELS.map((c) => (
+                  <a
+                    key={c.url}
+                    href={c.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="official-channel"
+                    className={`flex min-h-14 items-center gap-3.5 px-4 py-2 ${FOCUS}`}
+                  >
+                    <Icon name="link" size={22} className="text-drift-text" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-medium text-drift-text">{c.name}</span>
+                      <span className="mt-0.5 block text-[12px] text-drift-muted">{c.sub}</span>
+                    </span>
+                    <Icon name="seta" size={18} className="text-drift-muted" />
+                  </a>
+                ))}
+              </Group>
+            </>
+          ) : (
+            <p className="mx-[18px] mt-2 text-[14px] leading-[1.5] text-drift-body">
+              Sua denúncia vai para os relays. Cada relay decide o que fazer.
+            </p>
+          )}
+
+          <div className="mx-4 mt-4">
+            <label htmlFor="report-details" className="text-[13px] font-semibold text-drift-muted">
+              Detalhes (opcional)
+            </label>
+            <textarea
+              id="report-details"
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
+              maxLength={500}
+              rows={3}
+              placeholder="O que mais devemos saber?"
+              className="mt-1.5 w-full resize-none rounded-xl bg-drift-surface px-3.5 py-3 text-[15px] leading-[1.45] text-drift-text ring-1 ring-inset ring-drift-line placeholder:text-drift-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+            />
+          </div>
+
+          <Group className="!mt-3">
+            <ToggleRow icon="silenciar" label={`Silenciar ${name} também`} checked={muteToo} onChange={setMuteToo} />
+          </Group>
+
+          {/* Aba Contágio (§24 emendado: nenhum sinal escondido) — dito ANTES do envio. */}
+          <p role="note" data-testid="report-contagion-note" className="mx-[18px] mt-3 text-[12px] leading-[1.5] text-drift-muted">
+            {followsAuthor && <>Em Boca a boca, o que vem de {name} passa a chegar menos, sem volta. </>}
+            {vias.length > 0 && (
+              <>
+                {followsAuthor ? 'O mesmo vale para ' : 'Em Boca a boca, o que vem de '}
+                <PeopleNames pubs={vias} withKey />, que {vias.length > 1 ? 'trouxeram' : 'trouxe'} este post
+                {!followsAuthor && ', passa a chegar menos, sem volta'} (registro só neste aparelho).{' '}
+              </>
+            )}
+            Denúncia é para spam, golpe ou abuso. Para o que só não te agrada, use Sink.
+          </p>
+          {/* Reporter vai PÚBLICO nos dois eventos (9081 + 1984). */}
+          <Callout className="mx-4 mt-3">
+            <span role="note" aria-label="aviso de privacidade de quem denuncia">
+              Sua chave pública vai junto: {name} pode ver quem denunciou. Para algo sensível, use uma identidade
+              separada. A denúncia não pode ser desfeita.
+            </span>
+          </Callout>
+
+          <div className="mx-4 mt-4">
+            <Btn kind="ink" className="w-full" onClick={() => void handleSend()} disabled={pending} testId="report-send">
+              {pending ? 'Enviando…' : 'Enviar denúncia'}
+            </Btn>
+          </div>
+        </div>
+      </V31Page>
+    )
+  }
+
+  // 13a — motivo
   return (
-    <div className="mt-3 rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3">
-      <div className="mb-1 font-sans text-[11px] font-semibold uppercase tracking-meta text-drift-warning">
-        denuncie também a autoridades
-      </div>
-      <p className="mb-3 font-sans text-[10px] leading-relaxed text-drift-warning/50">
-        drift não substitui denúncia formal. canais oficiais têm capacidade de investigação que nenhuma rede descentralizada tem.
-      </p>
-      <div className="space-y-1.5">
-        {AUTHORITIES.map((a) => (
-          <a
-            key={a.url}
-            href={a.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between rounded-lg border border-drift-warning/20 bg-drift-warning/5 px-3 py-2 font-sans text-[11px] text-drift-warning transition-colors hover:bg-drift-warning/10"
+    <V31Page
+      ariaLabel="Denunciar post"
+      title="Denunciar"
+      left={<HeaderIconButton icon="fechar" label="Fechar" onClick={onClose} />}
+      onEscape={onClose}
+      testId="report-reason"
+    >
+      <div className="pb-8 font-sans">
+        <p className="mx-[18px] text-[15px] leading-[1.45] text-drift-text">
+          O que há de errado com este post {meta?.displayName || meta?.name ? `de ${name}` : `(${name})`}?
+        </p>
+        <div
+          role="radiogroup"
+          aria-label="motivo da denúncia"
+          className="mx-3 mt-3 divide-y divide-drift-line overflow-hidden rounded-2xl bg-drift-surface ring-1 ring-inset ring-drift-line"
+        >
+          {REPORT_CATEGORIES.map((c) => {
+            const on = category === c.value
+            return (
+              <button
+                key={c.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setCategory(c.value)}
+                className={`flex min-h-14 w-full items-center gap-3.5 px-4 text-left ${FOCUS}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full ring-2 ring-inset ${
+                    on ? 'ring-drift-text' : 'ring-drift-line'
+                  }`}
+                >
+                  {on && <span className="h-3 w-3 rounded-full bg-drift-text" />}
+                </span>
+                <span className="text-[15px] font-medium text-drift-text">{c.label}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="mx-[18px] mt-3 text-[12px] leading-[1.5] text-drift-muted">
+          A denúncia é um evento público assinado pela sua chave. Relays e listas que você usa podem agir; o drift não
+          apaga nada sozinho.
+        </p>
+        <div className="mx-4 mt-4">
+          <Btn
+            kind={category ? 'ink' : 'line'}
+            className="w-full"
+            disabled={!category}
+            onClick={() => category && setStep('details')}
+            testId="report-continue"
           >
-            <span className="truncate">{a.name}</span>
-            <span className="ml-2 shrink-0 text-drift-warning/50">{a.region} ↗</span>
-          </a>
-        ))}
+            Continuar
+          </Btn>
+        </div>
       </div>
-    </div>
+    </V31Page>
+  )
+}
+
+function SentStep({ name, pub, onClose }: { name: string; pub: string; onClose: () => void }) {
+  const muted = useModLocalStore((s) => s.muted.has(pub))
+  const blocked = useModLocalStore((s) => s.blocked.has(pub))
+  return (
+    <V31Page
+      ariaLabel="Denúncia enviada"
+      left={<HeaderIconButton icon="fechar" label="Fechar" onClick={onClose} />}
+      onEscape={onClose}
+      testId="report-sent"
+    >
+      <div className="pb-8 font-sans">
+        <div className="px-[18px] pt-2">
+          <Icon name="check" size={34} className="text-drift-ok" />
+          <h2 className="tracking-head mt-2 font-display text-[26px] font-bold leading-[1.15] text-drift-text">
+            Denúncia enviada aos relays.
+          </h2>
+          <p className="mt-2 text-[14px] leading-[1.5] text-drift-body">
+            Cada relay decide o que fazer. O post continua no seu feed até você silenciar ou bloquear.
+          </p>
+        </div>
+        <Group>
+          <Row
+            icon="silenciar"
+            label={muted ? `${name} silenciado` : `Silenciar ${name}`}
+            sub="some do seu feed"
+            right={muted ? <Icon name="check" size={18} /> : undefined}
+            onClick={
+              muted
+                ? undefined
+                : () => {
+                    void mute(pub).then(() => invalidateFeed())
+                  }
+            }
+          />
+          <Row
+            icon="fechar"
+            label={blocked ? `${name} bloqueado` : `Bloquear ${name}`}
+            sub="nada dele aparece para você; ninguém é avisado"
+            right={blocked ? <Icon name="check" size={18} /> : undefined}
+            onClick={
+              blocked
+                ? undefined
+                : () => {
+                    void block(pub).then(() => invalidateFeed())
+                  }
+            }
+          />
+        </Group>
+        <div className="mx-4 mt-4">
+          <Btn kind="ink" className="w-full" onClick={onClose} testId="report-done">
+            Voltar ao feed
+          </Btn>
+        </div>
+      </div>
+    </V31Page>
   )
 }

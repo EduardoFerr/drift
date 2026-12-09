@@ -1,83 +1,112 @@
 /**
- * AppErrorBoundary — fallback de último recurso pra qualquer exception
- * não capturada na árvore de render do Drift.
+ * AppErrorBoundary — fallback de último recurso para qualquer exceção não
+ * capturada na árvore de render do Drift (de-para F06–F07, design 14c/14f).
  *
- * `LazyBoundary` já cobre erros de fetch em `React.lazy()`; este boundary
- * é o catch-all do root. Sem ele, qualquer crash em App.tsx / boot /
- * componente eagerly-mounted vira tela branca silenciosa — UX hostil
- * (user reabre, mesmo erro acontece, sem caminho de saída).
+ * `LazyBoundary` cobre erros de fetch em `React.lazy()`; este boundary é o
+ * catch-all do root. Sem ele, um crash vira tela branca sem saída.
  *
- * Comportamento:
- *   1. Captura via `getDerivedStateFromError` (state.error)
- *   2. Renderiza fallback ASCII-style (font-sans)
- *   3. "↻ Recarregar" reload simples
- *   4. "↻ Limpar cache e recarregar" abre modal CUSTOM INLINE (B-UX-3
- *      P0 threat fix 2026-05-23): substitui `window.confirm` nativo
- *      por flow de 2 etapas — export do nsec primeiro, depois apagar.
- *      Modal vive dentro do boundary (não usa `dialog.confirm` porque
- *      `DialogHost` monta dentro do App, e o boundary monta acima).
- *      Sem Zustand, sem Framer Motion, sem providers — só class state.
- *   5. Loga em `console.error`
+ * 14c "Algo quebrou nesta tela.":
+ *   - Recarregar → `location.reload()`. Não apaga nada.
+ *   - Copiar detalhes → copia mensagem + pilha. Não apaga nada.
+ *   - Apagar tudo deste aparelho… → abre o 14f.
  *
- * Manifesto §3 — dispositivo descartável, identidade NÃO. User em
- * estado de erro tem direito de saber que apagar TUDO sem exportar
- * o nsec = perda permanente da conta. §17 — sem telemetria silenciosa.
+ * 14f, apagar em 2 etapas (B-UX-3, sem `window.confirm`):
+ *   - Passo 1: copiar a chave (export do nsec, import dinâmico — o banco
+ *     pode estar quebrado) e marcar "Guardei minha chave em outro lugar".
+ *     Continuar fica desabilitado sem a caixa marcada. Se o export
+ *     falhar, avisa que apagar perde a conta para sempre.
+ *   - Passo 2: "Apagar tudo, inclusive a chave" → apaga IndexedDB + OPFS
+ *     e recarrega (como antes).
  *
- * Class component (não function) porque `componentDidCatch` /
- * `getDerivedStateFromError` exigem class API. React 18 não mudou isso.
+ * Manifesto §3 — dispositivo descartável, identidade não. §17 — sem
+ * telemetria: "Copiar detalhes" só vai para a área de transferência.
+ *
+ * Vive acima do LazyMotion e do DialogHost: nada de Zustand, Framer
+ * Motion ou dialog aqui. Class component porque `getDerivedStateFromError`
+ * exige a API de classe.
  */
 
-import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { RefreshIcon } from './Icons'
+import { Component, useRef, type ErrorInfo, type ReactNode } from 'react'
+import { Icon } from '../Brand/Brand'
+import { BTN } from '../Boot/buttons'
+import { useFocusTrap } from './useFocusTrap'
 
 interface Props {
   children: ReactNode
 }
 
-type WipeStep = 'idle' | 'warn' | 'final' | 'wiping'
+type WipeStep = 'idle' | 'step1' | 'step2' | 'wiping'
 
 interface State {
   error: Error | null
+  /** Componente onde o erro nasceu (1ª linha do componentStack). */
+  where: string | null
   wipeStep: WipeStep
   exportedNsec: string | null
   exportFailed: boolean
-  copied: boolean
+  keyCopied: boolean
+  savedKey: boolean
+  detailsCopied: boolean
 }
 
 const INITIAL_STATE: State = {
   error: null,
+  where: null,
   wipeStep: 'idle',
   exportedNsec: null,
   exportFailed: false,
-  copied: false,
+  keyCopied: false,
+  savedKey: false,
+  detailsCopied: false,
+}
+
+/** Nome do componente mais interno do componentStack do React. */
+export function componentFromStack(stack: string | null | undefined): string | null {
+  if (!stack) return null
+  const m = /^\s*(?:at\s+|in\s+)?([A-Z][A-Za-z0-9_$]*)/m.exec(stack)
+  return m?.[1] ?? null
 }
 
 export class AppErrorBoundary extends Component<Props, State> {
   state: State = INITIAL_STATE
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     return { ...INITIAL_STATE, error }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    // Log estruturado pro DevTools. Stack do React em info.componentStack.
     console.error('[AppErrorBoundary] caught:', error)
     console.error('[AppErrorBoundary] componentStack:', info.componentStack)
+    this.setState({ where: componentFromStack(info.componentStack) })
   }
 
   handleReload = (): void => {
     window.location.reload()
   }
 
-  // Abre etapa 1 do modal — tenta exportar nsec (best-effort) e mostra
-  // texto pro user copiar ANTES de apagar. Se export falhar (db pode
-  // estar corrompido — é exatamente o cenário de erro), mostra warning
-  // explícito de que nsec é irrecuperável.
-  openWipeWarn = async (): Promise<void> => {
-    this.setState({ wipeStep: 'warn' })
+  detailsText(): string {
+    const err = this.state.error
+    if (!err) return ''
+    const head = `${this.state.where ? `${this.state.where} · ` : ''}${err.name}: ${err.message}`
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+    return [head, err.stack ?? '', ua].filter(Boolean).join('\n\n')
+  }
+
+  copyDetails = async (): Promise<void> => {
     try {
-      // Import dinâmico evita acoplar identity.ts (e seu cadeia de
-      // imports SQLite) ao boundary em condições normais.
+      await navigator.clipboard.writeText(this.detailsText())
+      this.setState({ detailsCopied: true })
+    } catch (err) {
+      console.warn('[AppErrorBoundary] clipboard falhou:', err)
+    }
+  }
+
+  // Passo 1: tenta exportar o nsec (best-effort) para a pessoa copiar
+  // ANTES de apagar. Se falhar (banco corrompido — o cenário de erro),
+  // avisa que a chave se perde para sempre.
+  openWipe = async (): Promise<void> => {
+    this.setState({ wipeStep: 'step1', savedKey: false, keyCopied: false })
+    try {
       const { exportIdentity } = await import('../../lib/identity')
       const id = await exportIdentity()
       this.setState({ exportedNsec: id.nsecBech32, exportFailed: false })
@@ -87,28 +116,30 @@ export class AppErrorBoundary extends Component<Props, State> {
     }
   }
 
-  closeWipeModal = (): void => {
+  closeWipe = (): void => {
     this.setState({
       wipeStep: 'idle',
       exportedNsec: null,
       exportFailed: false,
-      copied: false,
+      keyCopied: false,
+      savedKey: false,
     })
   }
 
-  copyNsec = async (): Promise<void> => {
+  copyKey = async (): Promise<void> => {
     const nsec = this.state.exportedNsec
     if (!nsec) return
     try {
       await navigator.clipboard.writeText(nsec)
-      this.setState({ copied: true })
+      this.setState({ keyCopied: true })
     } catch (err) {
       console.warn('[AppErrorBoundary] clipboard falhou:', err)
     }
   }
 
-  proceedToFinal = (): void => {
-    this.setState({ wipeStep: 'final' })
+  toStep2 = (): void => {
+    if (!this.state.savedKey) return
+    this.setState({ wipeStep: 'step2' })
   }
 
   doWipe = async (): Promise<void> => {
@@ -141,182 +172,169 @@ export class AppErrorBoundary extends Component<Props, State> {
     window.location.reload()
   }
 
-  renderWipeModal(): ReactNode {
-    const { wipeStep, exportedNsec, exportFailed, copied } = this.state
-    if (wipeStep === 'idle') return null
-
-    const wiping = wipeStep === 'wiping'
-
-    return (
-      <div
-        className="fixed inset-0 z-[9999] flex items-center justify-center bg-drift-bg p-4"
-        // Backdrop OPACO (não translúcido) — coerente com fix B7+B9.
-        // Estado de erro merece ainda mais clareza visual.
-      >
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="drift-wipe-title"
-          aria-describedby="drift-wipe-desc"
-          className="w-full max-w-md space-y-4 rounded border border-drift-danger bg-drift-surface p-5"
-        >
-          <h2
-            id="drift-wipe-title"
-            className="font-display text-lg font-bold uppercase tracking-tag text-drift-danger"
-          >
-            apagar tudo localmente
-          </h2>
-
-          <div
-            id="drift-wipe-desc"
-            className="space-y-2 font-sans text-[12px] leading-relaxed text-drift-text"
-          >
-            <p>· Isso apaga sua identidade Drift local.</p>
-            <p>
-              · Se você não exportou o nsec,{' '}
-              <strong className="text-drift-danger">você perde a conta</strong>
-              .
-            </p>
-            <p className="text-drift-muted">
-              · Manifesto §3: dispositivo descartável, identidade não.
-            </p>
-          </div>
-
-          {wipeStep === 'warn' && (
-            <div className="space-y-3">
-              {exportedNsec && (
-                <div className="rounded border border-drift-accent/60 bg-drift-bg/60 p-3">
-                  <div className="mb-1 font-sans text-[11px] uppercase tracking-meta text-drift-muted">
-                    seu nsec (copie antes de continuar)
-                  </div>
-                  <textarea
-                    readOnly
-                    value={exportedNsec}
-                    aria-label="nsec para backup"
-                    className="h-20 w-full resize-none break-all bg-transparent font-sans text-[11px] text-drift-text outline-none"
-                  />
-                  <button
-                    onClick={() => void this.copyNsec()}
-                    className="mt-2 w-full rounded border border-drift-accent px-3 py-1.5 font-sans text-[11px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/10"
-                  >
-                    {copied ? '✓ copiado' : 'copiar nsec'}
-                  </button>
-                </div>
-              )}
-              {exportFailed && (
-                <div className="rounded border border-drift-danger/60 bg-drift-danger/5 p-3 font-sans text-[11px] text-drift-danger">
-                  Export do nsec FALHOU (banco local pode estar corrompido).
-                  Se você não tem backup externo, apagar agora{' '}
-                  <strong>perde a identidade permanentemente</strong>.
-                </div>
-              )}
-              <div className="flex flex-col gap-2 pt-1">
-                <button
-                  onClick={this.closeWipeModal}
-                  className="w-full rounded border border-drift-accent bg-drift-accent/5 px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
-                >
-                  voltar (não apagar)
-                </button>
-                <button
-                  onClick={this.proceedToFinal}
-                  className="w-full rounded border border-drift-border px-4 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-muted hover:bg-drift-bg/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
-                >
-                  apagar tudo mesmo assim
-                </button>
-              </div>
-            </div>
-          )}
-
-          {(wipeStep === 'final' || wiping) && (
-            <div className="space-y-3">
-              <div className="rounded border border-drift-danger/60 bg-drift-danger/5 p-3 font-sans text-[12px] text-drift-danger">
-                Última confirmação: vai apagar IndexedDB + OPFS. Sem volta.
-              </div>
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={this.closeWipeModal}
-                  disabled={wiping}
-                  className="w-full rounded border border-drift-accent bg-drift-accent/5 px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/15 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
-                >
-                  cancelar
-                </button>
-                <button
-                  onClick={() => void this.doWipe()}
-                  disabled={wiping}
-                  className="w-full rounded border border-drift-border px-4 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-muted hover:bg-drift-bg/40 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
-                >
-                  {wiping ? 'apagando…' : 'confirmar apagar tudo'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    )
-  }
-
   render(): ReactNode {
-    if (!this.state.error) return this.props.children
+    const { error, where, wipeStep, detailsCopied } = this.state
+    if (!error) return this.props.children
 
-    const err = this.state.error
-    const msg = err instanceof Error ? err.message : String(err)
-    const stack = err instanceof Error ? err.stack : null
+    const msg = `${where ? `${where} · ` : ''}${error.name}: ${error.message}`
 
     return (
-      <div
-        role="alert"
-        className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-drift-bg p-6 text-drift-text"
-      >
-        <div className="w-full max-w-md space-y-5 rounded border border-drift-danger/60 bg-drift-surface p-5">
-          <div className="space-y-2">
-            <h1 className="font-display text-lg font-bold uppercase tracking-tag text-drift-danger">
-              algo quebrou
+      <div role="alert" className="flex min-h-dvh flex-col bg-drift-bg font-sans text-drift-text">
+        <div
+          className={`mx-auto flex w-full max-w-md flex-1 flex-col ${wipeStep !== 'idle' ? 'opacity-30' : ''}`}
+          aria-hidden={wipeStep !== 'idle' ? true : undefined}
+        >
+          <div className="flex-1 px-[22px] pt-10">
+            <span className="text-drift-warning">
+              <Icon name="aviso" size={34} />
+            </span>
+            <h1 className="tracking-head mt-4 font-display text-[26px] font-semibold leading-[1.12] text-drift-text">
+              Algo quebrou nesta tela.
             </h1>
-            <p className="font-sans text-[12px] leading-relaxed text-drift-muted">
-              Drift travou aqui. Não é a internet — algo no app local. Tenta
-              recarregar primeiro; se persistir, limpe o cache (perde estado
-              local — backup do nsec recupera identidade).
+            <p className="mt-2.5 text-[15px] leading-normal text-drift-body">
+              Seus posts e sua chave estão salvos. Recarregar costuma resolver.
             </p>
-          </div>
-
-          <div className="rounded border border-drift-border bg-drift-bg/60 p-3">
-            <div className="font-sans text-[12px] uppercase tracking-meta text-drift-muted">
-              mensagem
-            </div>
-            <pre className="mt-1 whitespace-pre-wrap break-all font-sans text-[12px] text-drift-text">
+            <pre className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-drift-surf2 p-3 font-mono text-[12px] leading-normal text-drift-body">
               {msg}
             </pre>
           </div>
-
-          {stack && (
-            <details className="rounded border border-drift-border bg-drift-bg/60 p-3">
-              <summary className="cursor-pointer font-sans text-[12px] uppercase tracking-meta text-drift-muted hover:text-drift-text">
-                stack trace (debug)
-              </summary>
-              <pre className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-sans text-[12px] leading-relaxed text-drift-muted">
-                {stack}
-              </pre>
-            </details>
-          )}
-
-          <div className="flex flex-col gap-2">
-            <button
-              onClick={this.handleReload}
-              className="flex w-full items-center justify-center gap-2 rounded border border-drift-accent px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-accent hover:bg-drift-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
-            >
-              <RefreshIcon size={14} /> Recarregar
+          <div className="flex flex-col gap-2.5 px-4 pb-[30px] pt-6">
+            <button type="button" className={`${BTN.ink} w-full`} onClick={this.handleReload}>
+              Recarregar
             </button>
-            <button
-              onClick={() => void this.openWipeWarn()}
-              className="flex w-full items-center justify-center gap-2 rounded border border-drift-danger/60 bg-drift-danger/5 px-4 py-2 font-sans text-[12px] uppercase tracking-meta text-drift-danger hover:bg-drift-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2"
-            >
-              <RefreshIcon size={14} /> Limpar cache e recarregar
+            <button type="button" className={`${BTN.line} w-full`} onClick={() => void this.copyDetails()}>
+              {detailsCopied ? 'Detalhes copiados' : 'Copiar detalhes'}
+            </button>
+            <button type="button" className={`${BTN.alert} w-full`} onClick={() => void this.openWipe()}>
+              Apagar tudo deste aparelho…
             </button>
           </div>
         </div>
 
-        {this.renderWipeModal()}
+        {wipeStep !== 'idle' && (
+          <WipeSheet
+            step={wipeStep}
+            exportedNsec={this.state.exportedNsec}
+            exportFailed={this.state.exportFailed}
+            keyCopied={this.state.keyCopied}
+            savedKey={this.state.savedKey}
+            onCopyKey={() => void this.copyKey()}
+            onToggleSaved={(v) => this.setState({ savedKey: v })}
+            onCancel={this.closeWipe}
+            onContinue={this.toStep2}
+            onWipe={() => void this.doWipe()}
+          />
+        )}
       </div>
     )
   }
+}
+
+function WipeSheet({
+  step,
+  exportedNsec,
+  exportFailed,
+  keyCopied,
+  savedKey,
+  onCopyKey,
+  onToggleSaved,
+  onCancel,
+  onContinue,
+  onWipe,
+}: {
+  step: Exclude<WipeStep, 'idle'>
+  exportedNsec: string | null
+  exportFailed: boolean
+  keyCopied: boolean
+  savedKey: boolean
+  onCopyKey: () => void
+  onToggleSaved: (v: boolean) => void
+  onCancel: () => void
+  onContinue: () => void
+  onWipe: () => void
+}) {
+  const sheetRef = useRef<HTMLDivElement | null>(null)
+  useFocusTrap(sheetRef)
+  const wiping = step === 'wiping'
+  const isStep1 = step === 'step1'
+
+  return (
+    // Fundo escuro sem ação de toque: só Cancelar (ou Esc) fecha.
+    <div className="fixed inset-0 z-[9999] flex items-end justify-center bg-[rgba(10,10,10,0.45)]">
+      <div
+        ref={sheetRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="drift-wipe-title"
+        aria-describedby="drift-wipe-desc"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !wiping) onCancel()
+        }}
+        className="w-full max-w-md rounded-t-[24px] bg-drift-surface px-[18px] pb-[22px] shadow-[0_-8px_30px_rgba(0,0,0,0.18)]"
+      >
+        <div aria-hidden className="mx-auto mb-1 mt-2 h-[5px] w-10 rounded-full bg-drift-line" />
+        <p className="pt-1.5 text-[13px] font-medium text-drift-warning">{isStep1 ? 'Passo 1 de 2' : 'Passo 2 de 2'}</p>
+        <h2 id="drift-wipe-title" className="tracking-head mt-1 font-display text-[22px] font-bold text-drift-text">
+          {isStep1 ? 'Antes, copie sua chave.' : 'Apagar tudo deste aparelho?'}
+        </h2>
+        <p id="drift-wipe-desc" className="mt-2 text-[14px] leading-normal text-drift-body">
+          {isStep1
+            ? 'Apagar tudo remove também a chave deste aparelho. Sem ela, você perde esta conta para sempre.'
+            : 'Posts salvos, ajustes e a sua chave somem deste aparelho. Não dá para desfazer.'}
+        </p>
+
+        {isStep1 ? (
+          <>
+            {exportFailed ? (
+              <p className="mt-3.5 rounded-xl border-[1.5px] border-drift-warning p-3 text-[13px] leading-normal text-drift-text">
+                Não conseguimos ler a chave deste aparelho. Se você não tem um backup, apagar agora perde a conta
+                permanentemente.
+              </p>
+            ) : (
+              <button
+                type="button"
+                className={`${BTN.line} mt-3.5 w-full`}
+                onClick={onCopyKey}
+                disabled={!exportedNsec}
+              >
+                <Icon name={keyCopied ? 'check' : 'copiar'} size={18} />
+                {keyCopied ? 'Chave copiada' : exportedNsec ? 'Copiar minha chave' : 'Lendo a chave…'}
+              </button>
+            )}
+
+            <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-[14px] font-medium text-drift-text">
+              <input
+                type="checkbox"
+                checked={savedKey}
+                onChange={(e) => onToggleSaved(e.target.checked)}
+                className="h-[22px] w-[22px] flex-none cursor-pointer rounded-md accent-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+              />
+              Guardei minha chave em outro lugar
+            </label>
+
+            <div className="mt-3 flex gap-2.5">
+              <button type="button" className={`${BTN.line} flex-1`} onClick={onCancel}>
+                Cancelar
+              </button>
+              <button type="button" className={`${BTN.alert} flex-1`} onClick={onContinue} disabled={!savedKey}>
+                Continuar
+              </button>
+            </div>
+            <p className="mt-3.5 text-[12px] leading-[1.45] text-drift-muted">
+              No passo 2: “Apagar tudo, inclusive a chave”.
+            </p>
+          </>
+        ) : (
+          <div className="mt-4 flex gap-2.5">
+            <button type="button" className={`${BTN.line} flex-1`} onClick={onCancel} disabled={wiping}>
+              Cancelar
+            </button>
+            <button type="button" className={`${BTN.alert} flex-1`} onClick={onWipe} disabled={wiping}>
+              {wiping ? 'Apagando…' : 'Apagar tudo, inclusive a chave'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
 }
