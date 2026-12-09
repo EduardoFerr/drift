@@ -1664,7 +1664,7 @@ function HomeEmpty({ tab, me }: { tab: FeedTab; me: string | null }) {
       title={tab === 'trending' ? 'Nada em alta agora.' : 'Ainda não chegou nenhum post.'}
       text={
         tab === 'trending'
-          ? 'Em alta mostra posts das últimas 24 h que mais receberam drift.'
+          ? 'Em alta mostra posts das últimas 24 h que mais receberam Drift.'
           : 'Escreva o primeiro: ele dá a volta pelos relays e volta para cá.'
       }
     >
