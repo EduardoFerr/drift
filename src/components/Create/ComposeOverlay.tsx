@@ -17,7 +17,9 @@
  *
  * 17g: limite de 250 por parte (o campo para de aceitar em 250/250); a
  * imagem que não subiu fica num cartão com "Tentar de novo" / "Tirar
- * imagem" e NÃO bloqueia o texto, que pode ir para a fila sem ela.
+ * imagem". Revisão do PR #13: enquanto ela estiver lá, "Publicar" fica
+ * bloqueado com aviso (a prévia não mostra a foto que não subiu); tirar a
+ * foto libera o texto, que pode ir para a fila sem ela.
  *
  * Rodada 2 (D2–D4, itens 14 e 15): anexar abre "Ajustar foto"
  * (CropScreen); a foto volta regravada no aparelho, sem EXIF/GPS, e a
@@ -156,6 +158,16 @@ function newDraft(text = ''): DraftSubpost {
 
 function revokeDraftUrl(d: DraftSubpost): void {
   if (d.localPreviewUrl) URL.revokeObjectURL(d.localPreviewUrl)
+}
+
+/** Foto anexada cujo envio falhou (rede ou preparo) e ainda está no rascunho. */
+function hasFailedImage(d: DraftSubpost): boolean {
+  return !!d.uploadError && !!d.imageFile && !d.uploading
+}
+
+/** Aviso que acompanha o "Publicar" bloqueado por foto que não subiu. */
+export function failedImageNotice(idx: number): string {
+  return `A foto da parte ${idx + 1} não subiu. Tente de novo ou tire a foto para publicar.`
 }
 
 function isDraftEmpty(d: DraftSubpost): boolean {
@@ -496,7 +508,11 @@ export function ComposeOverlay({
   const anyUploading = drafts.some((d) => d.uploading)
   const anyOverLimit = drafts.some((d) => d.text.length > MAX)
   const allEmpty = drafts.every(isDraftEmpty)
-  const blocked = publishing || anyUploading || allEmpty || anyOverLimit
+  // Foto anexada que não subiu: "Publicar" espera a pessoa decidir (tentar
+  // de novo ou tirar a foto). Sem isso a prévia e o post divergiam.
+  const failedImageIdx = drafts.findIndex(hasFailedImage)
+  const blocked = publishing || anyUploading || allEmpty || anyOverLimit || failedImageIdx >= 0
+  const blockedImageText = failedImageIdx >= 0 ? failedImageNotice(failedImageIdx) : null
 
   async function handlePublish() {
     if (blocked) return
@@ -745,6 +761,16 @@ export function ComposeOverlay({
         )}
       </div>
 
+      {blockedImageText && (
+        <p
+          role="alert"
+          data-publish-blocked-image="true"
+          className="mx-4 mb-2 shrink-0 font-sans text-[13px] font-semibold leading-[1.4] text-drift-warning"
+        >
+          {blockedImageText}
+        </p>
+      )}
+
       {/* Rodapé: imagem · Prévia · Publicar (único botão cheio). */}
       <div className="flex shrink-0 items-center gap-2.5 border-t border-drift-line px-3 pb-7 pt-2.5">
         <button
@@ -796,6 +822,7 @@ export function ComposeOverlay({
           fallbackName={chosenIdentity?.label?.trim() || null}
           publishLabel={publishLabel}
           publishDisabled={blocked}
+          blockedNotice={blockedImageText}
           onEdit={() => setShowPreview(false)}
           onPublish={() => void handlePublish()}
         />
@@ -1049,16 +1076,18 @@ function PartCard({
 
 // ─── Prévia ──────────────────────────────────────────────────────────
 
-/** Parte que aparece na prévia: com texto ou com foto local/enviada. */
+/**
+ * Parte que aparece na prévia: com texto ou com foto local/enviada. Foto
+ * com erro de envio (rede ou preparo) não aparece: ela não seria publicada.
+ */
 function previewSubposts(drafts: DraftSubpost[]): Subpost[] {
-  const filled = drafts.filter(
-    (d) => d.text.trim() || ((d.localPreviewUrl || d.imageUrl) && !d.processFailed),
-  )
+  const showsImage = (d: DraftSubpost) => !!(d.localPreviewUrl || d.imageUrl) && !d.processFailed && !d.uploadError
+  const filled = drafts.filter((d) => d.text.trim() || showsImage(d))
   if (filled.length === 0) {
     return [{ id: 'preview-empty', type: 'text', text: '(vazio)', imageUrl: null, order: 0, layout: 'text' }]
   }
   return filled.map((d, i) => {
-    const imageUrl = d.processFailed ? null : (d.localPreviewUrl ?? d.imageUrl)
+    const imageUrl = showsImage(d) ? (d.localPreviewUrl ?? d.imageUrl) : null
     const dim = d.imageSize ? `${d.imageSize.width}x${d.imageSize.height}` : d.blobMeta?.dim
     const meta: BlobMeta | undefined = imageUrl && dim ? { dim } : undefined
     const text = d.text.trim() || null
@@ -1089,6 +1118,7 @@ function ComposePreview({
   fallbackName,
   publishLabel,
   publishDisabled,
+  blockedNotice,
   onEdit,
   onPublish,
 }: {
@@ -1098,6 +1128,7 @@ function ComposePreview({
   fallbackName: string | null
   publishLabel: string
   publishDisabled: boolean
+  blockedNotice: string | null
   onEdit: () => void
   onPublish: () => void
 }) {
@@ -1156,6 +1187,15 @@ function ComposePreview({
           />
         </div>
       </div>
+      {blockedNotice && (
+        <p
+          role="alert"
+          data-publish-blocked-image="true"
+          className="mx-4 mt-3 shrink-0 font-sans text-[13px] font-semibold leading-[1.4] text-drift-warning"
+        >
+          {blockedNotice}
+        </p>
+      )}
       <div className="flex shrink-0 items-center justify-end gap-2.5 px-3 pb-7 pt-3">
         <Btn kind="line" onClick={onEdit}>
           Editar
