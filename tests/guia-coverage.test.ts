@@ -127,16 +127,16 @@ describe('GuideCard — cobertura de tópicos', () => {
     })
   })
 
-  describe('vocabulário UI (DRIFT/SINK, não SPREAD/BURY)', () => {
-    // Manifesto-conformance LOCK exige separação léxica em strings JSX:
-    // UI usa DRIFT/SINK/DERIVA; spec/código usa SPREAD/BURY.
-    it('usa "DRIFT" como verbo da ação ↑ (≥3 ocorrências)', () => {
-      const matches = GUIDE_SRC.match(/\bDRIFT\b/g) ?? []
+  describe('vocabulário UI (Drift/Sink, não SPREAD/BURY)', () => {
+    // v3.1 (rodada 2): os gestos se chamam "Drift" e "Sink", em caixa
+    // normal, como nos botões do card. Nada de caixa alta.
+    it('usa "Drift" como nome do gesto ↑ (≥3 ocorrências)', () => {
+      const matches = GUIDE_SRC.match(/\bDrift\b/g) ?? []
       expect(matches.length).toBeGreaterThanOrEqual(3)
     })
 
-    it('usa "SINK" como verbo da ação ↓ (≥2 ocorrências)', () => {
-      const matches = GUIDE_SRC.match(/\bSINK\b/g) ?? []
+    it('usa "Sink" como nome do gesto ↓ (≥2 ocorrências)', () => {
+      const matches = GUIDE_SRC.match(/\bSink\b/g) ?? []
       expect(matches.length).toBeGreaterThanOrEqual(2)
     })
 
