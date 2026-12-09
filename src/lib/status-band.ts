@@ -11,6 +11,12 @@ export interface StatusBandInput {
   online: boolean
   /** subscription ativa em pelo menos um transporte */
   syncActive: boolean
+  /**
+   * Sync inativo há mais de SYNC_GRACE_MS. Sem isso a faixa "Relays sem
+   * resposta" piscava no boot (sync ainda conectando) e empurrava o feed.
+   * Omitido = true.
+   */
+  syncGraceOver?: boolean
   /** posts na fila de reenvio (outbox) */
   queued: number
   /** recursos indisponíveis no boot (modo degradado) */
@@ -21,10 +27,13 @@ export interface StatusBandState {
   text: string
 }
 
+/** Tempo que o sync pode ficar inativo antes de a faixa avisar. */
+export const SYNC_GRACE_MS = 8000
+
 export function statusBandState(i: StatusBandInput): StatusBandState | null {
   const fila = i.queued > 0 ? ` · ${i.queued} na fila` : ''
   if (!i.online) return { text: `Sem conexão · posts salvos${fila}` }
-  if (!i.syncActive) return { text: `Relays sem resposta · tentando de novo${fila}` }
+  if (!i.syncActive && i.syncGraceOver !== false) return { text: `Relays sem resposta · tentando de novo${fila}` }
   if (i.queued > 0) return { text: `${i.queued} na fila · sai quando os relays responderem` }
   if (i.degraded > 0) return { text: 'Funcionando com limites neste aparelho' }
   return null

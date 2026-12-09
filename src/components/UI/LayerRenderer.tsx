@@ -27,7 +27,20 @@ export function LayerRenderer() {
   return (
     <AnimatePresence>
       {layers.map((layer) => (
-        <LazyBoundary key={layer.id} fallback={<DriftSkeleton variant="card" />}>
+        <LazyBoundary
+          key={layer.id}
+          fallback={
+            // Layers são overlays fixed; o esqueleto também, senão entra no
+            // fluxo acima de <main> e empurra o feed ao carregar (CLS).
+            <div
+              aria-hidden
+              data-testid="layer-skeleton"
+              className="fixed inset-0 z-40 mx-auto max-w-md bg-drift-bg p-4"
+            >
+              <DriftSkeleton variant="card" />
+            </div>
+          }
+        >
           <layer.component
             {...layer.props}
             onClose={() => popLayer({ id: layer.id })}

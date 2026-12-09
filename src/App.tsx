@@ -1697,7 +1697,7 @@ function HomeHeader({
   const slim = useViewModeStore((s) => s.slim)
   return (
     <m.header
-      className="shrink-0 px-5 pt-4"
+      className="relative z-20 shrink-0 px-5 pt-4"
       animate={{ y: slim ? '-110%' : '0%', opacity: slim ? 0 : 1 }}
       transition={{ type: 'spring', stiffness: 260, damping: 30, mass: 0.8 }}
       aria-hidden={slim || undefined}
@@ -1746,7 +1746,11 @@ function HomeHeader({
       <div className="border-b border-drift-border">
         <FeedTabs {...(onActiveTabTap ? { onActiveTabTap } : {})} />
       </div>
-      <StatusBand onOpenStatus={onOpenStatus} />
+      {/* Fora do fluxo (CLS): a faixa flutua logo abaixo das abas, sobre o
+          topo do card, e aparecer/sumir não empurra o feed. */}
+      <div className="pointer-events-none absolute inset-x-0 top-full px-4">
+        <StatusBand onOpenStatus={onOpenStatus} />
+      </div>
       {/* Removido 2026-05-28 (bug #2 excesso de hints no boot): o chip
           "○ = posts novos" era permanente no topo do feed (sem auto-
           dismiss, ocupando espaço). Os dots já têm aria-label nas abas
