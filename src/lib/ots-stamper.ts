@@ -31,7 +31,7 @@ import {
   parseOtsFile,
   serializeOtsFile,
 } from './ots'
-import { stampDigest, stripPending, upgradeOtsFile } from './ots-client'
+import { logOtsFailureOnce, stampDigest, stripPending, upgradeOtsFile } from './ots-client'
 
 const UPGRADE_EVERY_MS = 60 * 60 * 1000
 
@@ -157,7 +157,7 @@ export function startOtsStamper(getNpub: () => Promise<string | null>): void {
       const npub = await getNpub()
       if (npub) await ensureOwnAnchor(npub)
     } catch (err) {
-      console.warn('[ots] carimbo falhou (tenta de novo depois):', err)
+      logOtsFailureOnce('carimbo falhou', err)
     }
     const { scheduleOtsVerification } = await import('./ots-anchors')
     scheduleOtsVerification()

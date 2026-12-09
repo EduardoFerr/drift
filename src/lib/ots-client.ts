@@ -37,13 +37,24 @@ import {
   type OtsTimestamp,
 } from './ots'
 
-/** Agregadores públicos ("pool") — mesmos defaults do cliente oficial. */
+/**
+ * Agregadores públicos ("pool") usados para carimbar. Três, e `stampDigest`
+ * exige 2 respostas úteis.
+ *
+ * `ots.btc.catallaxy.com` saiu (rodada 2, item 11): não manda os cabeçalhos
+ * CORS, então o navegador bloqueava a resposta e imprimia um erro vermelho
+ * no console a cada carimbo, que nenhum `catch` silencia. Ele continua na
+ * whitelist abaixo para que provas antigas, que apontam para ele, ainda
+ * possam ser atualizadas.
+ */
 export const DEFAULT_CALENDARS: readonly string[] = [
   'https://a.pool.opentimestamps.org',
   'https://b.pool.opentimestamps.org',
   'https://a.pool.eternitywall.com',
-  'https://ots.btc.catallaxy.com',
 ]
+
+/** Calendários que já foram padrão e só ficam na whitelist (provas antigas). */
+export const LEGACY_CALENDARS: readonly string[] = ['https://ots.btc.catallaxy.com']
 
 /**
  * Hosts que `upgradeOtsFile` aceita contactar. Os pools respondem com
@@ -54,6 +65,7 @@ export const DEFAULT_CALENDARS: readonly string[] = [
  */
 export const DEFAULT_CALENDAR_WHITELIST: readonly string[] = [
   ...DEFAULT_CALENDARS.map((u) => new URL(u).hostname),
+  ...LEGACY_CALENDARS.map((u) => new URL(u).hostname),
   'alice.btc.calendar.opentimestamps.org',
   'bob.btc.calendar.opentimestamps.org',
   'finney.calendar.eternitywall.com',
@@ -70,6 +82,24 @@ const MAX_EXPLORER_RESPONSE = 64 * 1024
 const REQUEST_TIMEOUT_MS = 20_000
 
 type FetchFn = typeof fetch
+
+const loggedOtsFailures = new Set<string>()
+
+/**
+ * Falha de rede do OpenTimestamps é esperada (calendário fora, sem rede) e
+ * o ciclo tenta de novo depois: registra em `console.debug`, uma vez por
+ * sessão para cada `where` — nada de aviso amarelo repetido no console.
+ */
+export function logOtsFailureOnce(where: string, err: unknown): void {
+  if (loggedOtsFailures.has(where)) return
+  loggedOtsFailures.add(where)
+  console.debug(`[ots] ${where} (tenta de novo depois):`, err)
+}
+
+/** Só testes. */
+export function _resetOtsLogForTests(): void {
+  loggedOtsFailures.clear()
+}
 
 function timeoutSignal(): AbortSignal | undefined {
   return typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'

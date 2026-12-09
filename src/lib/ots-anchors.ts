@@ -31,7 +31,7 @@ import { db } from './db'
 import { orchestrator } from './transport/orchestrator'
 import { verifyEventAsync } from './verify'
 import { base64ToBytes, collectLeaves, hexToBytes, parseOtsFile } from './ots'
-import { fetchBitcoinBlockHeader, fetchBitcoinTipHeight, verifyOtsBitcoin } from './ots-client'
+import { fetchBitcoinBlockHeader, fetchBitcoinTipHeight, logOtsFailureOnce, verifyOtsBitcoin } from './ots-client'
 import type { SignedEvent } from '../types/nostr'
 
 const BATCH = 50
@@ -98,7 +98,7 @@ export function scheduleOtsVerification(): void {
   if (timer !== null) clearTimeout(timer)
   timer = setTimeout(() => {
     timer = null
-    void verifyPendingProofs().catch((err) => console.warn('[ots] verificação falhou:', err))
+    void verifyPendingProofs().catch((err) => logOtsFailureOnce('verificação falhou', err))
   }, DEBOUNCE_MS)
 }
 

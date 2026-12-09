@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   OtsParseError,
   applyOp,
@@ -29,6 +29,10 @@ import {
 } from '../src/lib/ots'
 import {
   DEFAULT_CALENDARS,
+  DEFAULT_CALENDAR_WHITELIST,
+  LEGACY_CALENDARS,
+  _resetOtsLogForTests,
+  logOtsFailureOnce,
   fetchBitcoinBlockHeader,
   stampDigest,
   stripPending,
@@ -365,7 +369,7 @@ describe('stampDigest', () => {
     expect(file.digest).toEqual(digest)
     const leaves = await collectLeaves(file)
     expect(leaves.map((l) => (l.attestation.type === 'pending' ? l.attestation.uri : '')).sort()).toEqual(
-      [0, 1, 2, 3].map((i) => `https://cal${i}.example`),
+      DEFAULT_CALENDARS.map((_, i) => `https://cal${i}.example`),
     )
     // serializável e estável
     const bytes = serializeOtsFile(file)
@@ -373,13 +377,13 @@ describe('stampDigest', () => {
   })
 
   it('aceita falhas parciais desde que ≥ minCalendars respondam', async () => {
-    // a.pool.opentimestamps.org e a.pool.eternitywall.com respondem; os outros 2 caem.
+    // a.pool.opentimestamps.org e a.pool.eternitywall.com respondem; b.pool cai.
     const { fetch } = fakeFetch((url) =>
       url.includes('a.pool.') ? bin(serializeTimestampBytes(pendingResponse(`https://${new URL(url).hostname}`, 1))) : new Response('', { status: 503 }),
     )
     const two = await stampDigest(digest, { fetch, nonce })
     expect((await collectLeaves(two)).length).toBe(2)
-    await expect(stampDigest(digest, { fetch, nonce, minCalendars: 3 })).rejects.toThrow(/only 2\/4 .*need 3/)
+    await expect(stampDigest(digest, { fetch, nonce, minCalendars: 3 })).rejects.toThrow(/only 2\/3 .*need 3/)
     const one = await stampDigest(digest, { fetch, nonce, minCalendars: 1, calendars: ['https://a.pool.opentimestamps.org'] })
     expect((await collectLeaves(one)).length).toBe(1)
   })
@@ -391,6 +395,54 @@ describe('stampDigest', () => {
       throw new Error('network down')
     })
     await expect(stampDigest(digest, { fetch, nonce })).rejects.toThrow(/need 2/)
+  })
+})
+
+describe('calendários padrão (rodada 2, item 11)', () => {
+  const digest = sha256(new TextEncoder().encode('evento nostr'))
+  const nonce = new Uint8Array(16).fill(0xaa)
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    _resetOtsLogForTests()
+  })
+
+  it('prova: 3 calendários, nenhum da catallaxy (sem CORS → erro vermelho no console)', () => {
+    expect(DEFAULT_CALENDARS).toHaveLength(3)
+    expect(DEFAULT_CALENDARS.join(' ')).not.toMatch(/catallaxy/)
+  })
+
+  it('provas antigas que apontam para a catallaxy ainda podem ser atualizadas (whitelist)', () => {
+    expect(LEGACY_CALENDARS).toEqual(['https://ots.btc.catallaxy.com'])
+    expect(DEFAULT_CALENDAR_WHITELIST).toContain('ots.btc.catallaxy.com')
+    expect(DEFAULT_CALENDAR_WHITELIST).toContain('btc.calendar.catallaxy.com')
+  })
+
+  it('contraprova: fetch lança TypeError num calendário → sai com 2 de 3, sem console.warn nem console.error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { fetch, calls } = fakeFetch((url) => {
+      if (url.startsWith('https://b.pool.opentimestamps.org')) throw new TypeError('Failed to fetch')
+      return bin(serializeTimestampBytes(pendingResponse(`https://${new URL(url).hostname}`, 1)))
+    })
+    const file = await stampDigest(digest, { fetch, nonce })
+    expect(calls).toHaveLength(3)
+    expect(calls.some((c) => c.url.includes('catallaxy'))).toBe(false)
+    expect((await collectLeaves(file)).length).toBe(2)
+    expect(warn).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('contraprova: falha repetida do ciclo vira console.debug uma vez por sessão, nunca warn', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    for (let i = 0; i < 5; i++) logOtsFailureOnce('carimbo falhou', new TypeError('Failed to fetch'))
+    logOtsFailureOnce('verificação falhou', new Error('x'))
+    expect(debug).toHaveBeenCalledTimes(2)
+    expect(warn).not.toHaveBeenCalled()
+    for (const f of ['src/lib/ots-stamper.ts', 'src/lib/ots-anchors.ts', 'src/lib/ots-client.ts']) {
+      expect(readFileSync(f, 'utf8'), f).not.toMatch(/console\.(warn|error)/)
+    }
   })
 })
 
