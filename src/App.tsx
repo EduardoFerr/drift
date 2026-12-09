@@ -9,7 +9,7 @@ import {
   warmUpGpsLocation,
   type GeolocationFailureReason,
 } from './lib/geolocation'
-import { parseDeepLinkSearch, cleanDeepLinkParams } from './lib/deep-link'
+import { parseDeepLinkSearch, cleanDeepLinkParams, hasDeepLinkParams } from './lib/deep-link'
 import { createPost, spreadPost, buryPost, PublishFailedError } from './lib/protocol'
 import { getMyAction, markFeedSeen, refreshFeed, setFeedTab, useFeedStore } from './lib/feed'
 import { useFollowsStore } from './lib/follows'
@@ -521,7 +521,9 @@ function App() {
     if (parsed.profilePub) {
       openPersonProfile(parsed.profilePub)
     }
-    if (parsed.action || parsed.postEventId || parsed.peerLink || parsed.profilePub) {
+    // Pela presença, não pelo valor: `?u=lixo` (ou `?p=` quebrado) não abre
+    // nada, mas também sai da URL.
+    if (hasDeepLinkParams(window.location.search)) {
       cleanDeepLinkParams()
     }
   }, [boot.step])

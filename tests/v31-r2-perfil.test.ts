@@ -39,7 +39,7 @@ vi.mock('../src/hooks/useUserWeight', () => ({
 }))
 vi.mock('../src/lib/profiles', () => ({ useUserMetadata: () => null }))
 
-import { parseDeepLinkSearch, cleanDeepLinkParams } from '../src/lib/deep-link'
+import { parseDeepLinkSearch, cleanDeepLinkParams, hasDeepLinkParams } from '../src/lib/deep-link'
 import { ProfileScreen } from '../src/components/Profile/ProfileModal'
 import type { DriftIdentity } from '../src/types/drift'
 
@@ -74,6 +74,27 @@ describe('item 4 · ?u= abre perfil', () => {
     window.history.replaceState({}, '', `/?u=${nip19.npubEncode(ANA)}&x=1`)
     cleanDeepLinkParams()
     expect(window.location.search).toBe('?x=1')
+  })
+
+  it('PROVA: ?u= inválido também sai da URL (não fica preso num refresh)', () => {
+    for (const bad of ['npub1naoexiste', '', nip19.noteEncode('1'.repeat(64))]) {
+      window.history.replaceState({}, '', `/?dev-seed=lite&u=${bad}`)
+      expect(parseDeepLinkSearch(window.location.search).profilePub).toBeNull()
+      expect(hasDeepLinkParams(window.location.search)).toBe(true)
+      if (hasDeepLinkParams(window.location.search)) cleanDeepLinkParams()
+      expect(window.location.search).toBe('?dev-seed=lite')
+    }
+  })
+
+  it('CONTRAPROVA: sem parâmetro de deep link, nada a limpar', () => {
+    expect(hasDeepLinkParams('')).toBe(false)
+    expect(hasDeepLinkParams('?dev-seed=lite&as=alice')).toBe(false)
+    expect(hasDeepLinkParams('?up=1&peerless=2')).toBe(false)
+  })
+
+  it('App limpa a URL pela presença do parâmetro, não pelo valor decodificado', () => {
+    const APP = readFileSync('src/App.tsx', 'utf8')
+    expect(APP).toMatch(/if \(hasDeepLinkParams\(window\.location\.search\)\)\s*\{?\s*cleanDeepLinkParams\(\)/)
   })
 
   it('App trata profilePub abrindo o perfil e limpando a URL', () => {

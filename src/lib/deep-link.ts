@@ -109,6 +109,19 @@ export function parseDeepLinkSearch(search: string): DeepLinkParse {
   return { action, postEventId, relayHints, peerLink, profilePub }
 }
 
+/** Parâmetros de deep link que saem da URL depois de lidos. */
+const DEEP_LINK_KEYS = ['action', 'p', 'peer', 'u'] as const
+
+/**
+ * true quando a query traz algum parâmetro de deep link, válido ou não.
+ * Quem limpa a URL decide por aqui, não pelo valor decodificado: um
+ * `?u=lixo` não abre nada, mas também não pode ficar na URL.
+ */
+export function hasDeepLinkParams(search: string): boolean {
+  const params = new URLSearchParams(search)
+  return DEEP_LINK_KEYS.some((k) => params.has(k))
+}
+
 /**
  * Limpa `action` + `p` da URL atual via `history.replaceState`. Útil
  * pra evitar re-trigger num refresh (manifest action ou deep link).
@@ -117,9 +130,6 @@ export function parseDeepLinkSearch(search: string): DeepLinkParse {
 export function cleanDeepLinkParams(): void {
   if (typeof window === 'undefined') return
   const url = new URL(window.location.href)
-  url.searchParams.delete('action')
-  url.searchParams.delete('p')
-  url.searchParams.delete('peer')
-  url.searchParams.delete('u')
+  for (const k of DEEP_LINK_KEYS) url.searchParams.delete(k)
   window.history.replaceState({}, '', url.toString())
 }
