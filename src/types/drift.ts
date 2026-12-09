@@ -613,13 +613,6 @@ export interface UserPrefs {
    */
   auto_pin_enabled: boolean
   /**
-   * @deprecated Rodada 2 (D5): a "gota" (refração líquida) saiu; segurar
-   * o post mostra um anel. Sem uso, nunca lida nem gravada pelo app; fica
-   * opcional só até o interruptor sair de Aparência (F5). Preferência
-   * antiga gravada no SQLite é ignorada por prefs.ts.
-   */
-  liquid_ripple?: boolean
-  /**
    * Atalhos de teclado do feed (D/S com Enter, ↑ ↓). Desligáveis
    * (WCAG 2.1.4). De-para v3.1 F113–F114. Local-only.
    */

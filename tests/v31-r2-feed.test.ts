@@ -218,7 +218,8 @@ describe('App.tsx · ligações de F3', () => {
   const APP = readFileSync('src/App.tsx', 'utf8')
 
   it('ouve drift:open-profile e empilha o ProfileScreen com a chave pedida', () => {
-    expect(APP).toMatch(/addEventListener\(\s*'drift:open-profile'/)
+    expect(APP).toMatch(/import \{ OPEN_PROFILE_EVENT \} from '\.\/lib\/open-profile'/)
+    expect(APP).toMatch(/addEventListener\(\s*OPEN_PROFILE_EVENT/)
     expect(APP).toMatch(/openPersonProfile/)
     expect(APP).toMatch(/pubkey:\s*pub/)
   })

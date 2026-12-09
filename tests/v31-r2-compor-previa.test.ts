@@ -151,7 +151,7 @@ describe('F2 · prévia — prova', () => {
     const src = readFileSync('src/components/Create/ComposeOverlay.tsx', 'utf8')
     expect(src).not.toMatch(/PreviewOverlay/)
     expect(src).not.toMatch(/SubpostLayout/)
-    expect(src).toMatch(/<PreviewPostViewer\s+preview/)
+    expect(src).toMatch(/<PostViewer\s+preview/)
   })
 })
 

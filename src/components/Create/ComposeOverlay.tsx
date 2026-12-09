@@ -28,7 +28,8 @@
  * cabeçalho é próprio porque o design põe "Cancelar" à esquerda.
  */
 
-import { useEffect, useRef, useState, type ComponentType, type ReactNode, type Ref } from 'react'
+import { FEED_CARD_FRAME_CLASS } from '../Post/feed-card-frame'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { m, useReducedMotion } from 'framer-motion'
 import {
   type Post,
@@ -42,7 +43,7 @@ import { UploadError } from '../../lib/upload'
 import type { BlobMeta } from '../../lib/nip94'
 import { CROP_LABEL, type CropFormat } from '../../lib/image-crop'
 import { CropScreen, type CropResult } from './CropScreen'
-import { PostViewer, type PostViewerProps } from '../Post/PostViewer'
+import { PostViewer } from '../Post/PostViewer'
 import { useUserMetadata } from '../../lib/profiles'
 import { Btn } from '../Settings/v31-ui'
 import { DRIFT_LIMITS } from '../../config/constants'
@@ -119,18 +120,6 @@ interface DraftSubpost {
   /** Quantas vezes tentamos subir a imagem atual. */
   uploadAttempts: number
 }
-
-/**
- * TODO integração: importar de ../Post/feed-card-frame (F1 publica
- * FEED_CARD_FRAME_CLASS). Até lá, cópia local mínima da moldura do card.
- */
-const FEED_CARD_FRAME_CLASS = 'relative mx-auto h-full w-full max-w-md overflow-hidden rounded-2xl'
-
-/**
- * TODO integração: a F1 acrescenta `preview?: boolean` em PostViewerProps;
- * depois disso, usar <PostViewer preview …/> direto e tirar este cast.
- */
-const PreviewPostViewer = PostViewer as unknown as ComponentType<PostViewerProps & { preview?: boolean }>
 
 /**
  * Extrai host de URL com fallback seguro. Satoshi audit 2026-05-19:
@@ -1088,7 +1077,7 @@ function ComposePreview({
       </p>
       <div className="relative mx-3 mt-3 min-h-0 flex-1">
         <div className={FEED_CARD_FRAME_CLASS} data-feed-card-frame="true">
-          <PreviewPostViewer
+          <PostViewer
             preview
             post={mockPost}
             isMine

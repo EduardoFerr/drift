@@ -1,13 +1,14 @@
 ﻿import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { OPEN_PROFILE_EVENT } from './lib/open-profile'
+import { FEED_CARD_FRAME_CLASS } from './components/Post/feed-card-frame'
 import { AnimatePresence, m, useReducedMotion } from 'framer-motion'
-import { OPTIMISTIC_TIMEOUT_MS, CLIENT_VERSION, FEED_SNAPSHOT_STALE_MS } from './config/constants'
+import { OPTIMISTIC_TIMEOUT_MS, FEED_SNAPSHOT_STALE_MS } from './config/constants'
 import {
   getCurrentLocation,
   getLastFailureReason,
   warmUpGpsLocation,
   type GeolocationFailureReason,
 } from './lib/geolocation'
-import { rebuildIdentityHistory, restartSync, useSyncStore } from './lib/sync'
 import { parseDeepLinkSearch, cleanDeepLinkParams } from './lib/deep-link'
 import { createPost, spreadPost, buryPost, PublishFailedError } from './lib/protocol'
 import { getMyAction, markFeedSeen, refreshFeed, setFeedTab, useFeedStore } from './lib/feed'
@@ -25,7 +26,6 @@ import { FeedTabs, type FeedTab } from './components/Feed/FeedTabs'
 import {
   startBoot,
   useBootStore,
-  type BootState,
 } from './lib/bootstrap'
 import { getPrefs, usePrefsStore } from './lib/prefs'
 import {
@@ -98,11 +98,8 @@ import { activeSection, goHome, openSection } from './lib/nav-sections'
 import { NavBar } from './components/UI/NavBar'
 import { HintChip } from './components/UI/HintChip'
 import { getHintRule } from './lib/guidance'
-import { FullPageCard } from './components/UI/FullPageCard'
 import { LayerRenderer } from './components/UI/LayerRenderer'
 import { LazyBoundary } from './components/UI/LazyBoundary'
-import { Collapse } from './components/UI/Collapse'
-import { useRegisterSW } from 'virtual:pwa-register/react'
 import { DriftSkeleton } from './components/UI/DriftSkeleton'
 
 // Round CWV-2 §3.2 — Lazy boundaries pra todos os modal/overlay roots
@@ -118,6 +115,7 @@ const LocationCard = lazy(() =>
 const NetworkModeCard = lazy(() =>
   import('./components/Settings/SettingsCards').then((m) => ({ default: m.NetworkModeCard })),
 )
+const DiagnosticScreen = lazy(() => import('./components/Settings/DiagnosticScreen').then((m) => ({ default: m.DiagnosticScreen })))
 const GuideCard = lazy(() =>
   import('./components/Settings/GuideCard').then((m) => ({ default: m.GuideCard })),
 )
@@ -136,7 +134,6 @@ const ComposeOverlay = lazy(() =>
   import('./components/Create/ComposeOverlay').then((m) => ({ default: m.ComposeOverlay })),
 )
 import {
-  ChevronDownIcon,
 } from './components/UI/Icons'
 // v3.1 leva 5: Mapa (SVG local, sem tiles), Atividade e Caminho do post.
 const MapScreen = lazy(() => import('./components/Map/MapScreen').then((m) => ({ default: m.MapScreen })))
@@ -161,288 +158,6 @@ import type {
   Subpost,
   ContentWarning,
 } from './types/drift'
-
-function StatusCardLayer({ onClose }: { onClose: () => void }) {
-  const boot = useBootStore()
-  return (
-    <FullPageCard onClose={onClose} title="status" ariaLabel="painel de diagnóstico">
-      <div className="px-4 py-5">
-        <DiagnosticPanel boot={boot} />
-      </div>
-    </FullPageCard>
-  )
-}
-
-function AboutCardLayer({ onClose }: { onClose: () => void }) {
-  // Accordion mutually exclusive (abrir um fecha outros).
-  // Versão sempre visível (não-collapsible) — info essencial no topo.
-  // 4 seções colapsáveis: manifesto, protocolo, atualizar versão, limpar cache.
-  // Default aberto: manifesto (índice 0).
-  const [openSection, setOpenSection] = useState<number | null>(0)
-  const toggle = (i: number) => setOpenSection((prev) => (prev === i ? null : i))
-
-  return (
-    <FullPageCard onClose={onClose} title="sobre" ariaLabel="sobre o cliente Drift">
-      <div className="space-y-3 px-4 py-5 font-sans">
-        {/* Versão sempre visível — info-card sem accordion */}
-        <div className="rounded-2xl border border-drift-border/40 bg-drift-surface/50 px-5 py-4">
-          <div className="text-[10px] uppercase tracking-tag text-drift-muted/50">
-            versão do cliente
-          </div>
-          <div className="mt-1 font-display text-[22px] font-extrabold text-drift-text">
-            {CLIENT_VERSION}
-          </div>
-          <div className="mt-2 text-[10px] text-drift-muted/40">
-            cliente oficial <code className="text-drift-text/80">drift-official</code>
-          </div>
-        </div>
-
-        {/* MANIFESTO */}
-        <AboutSectionHeader
-          title="manifesto"
-          expanded={openSection === 0}
-          onToggle={() => toggle(0)}
-        />
-        <Collapse open={openSection === 0}>
-          <div className="space-y-3">
-            <p className="px-1 font-sans text-[10px] text-drift-muted/60">
-              drift é descentralizado sobre nostr. 34 princípios públicos definem o que o cliente pode e não pode fazer.
-            </p>
-            <div className="space-y-2 pl-3">
-              <div className="space-y-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5">
-                <ManifestoLine n="§17" text="sem chave mestra — fundador não controla conteúdo" />
-                <ManifestoLine n="§24" text="algoritmo público, entradas suas — nenhuma regra secreta" />
-                <ManifestoLine n="§15" text="anti-censura por país — Tor + WebRTC" />
-                <ManifestoLine n="§16" text="disponibilidade distribuída — IPFS, sneakernet, BLE" />
-                <ManifestoLine n="§25" text="sem scanner automático — opt-in vence" />
-                <ManifestoLine n="§28" text="privacidade pelo mínimo — location off-default" />
-              </div>
-              <a
-                href="https://github.com/EduardoFerr/drift/blob/main/Docs/manifesto.md"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block w-full rounded-xl bg-drift-accent2 px-4 py-3 text-center font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85"
-              >
-                ler manifesto completo ↗
-              </a>
-            </div>
-          </div>
-        </Collapse>
-
-        {/* PROTOCOLO */}
-        <AboutSectionHeader
-          title="protocolo"
-          expanded={openSection === 1}
-          onToggle={() => toggle(1)}
-        />
-        <Collapse open={openSection === 1}>
-          <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
-            eventos imutáveis assinados (kinds 9078–9081). score determinístico. identidade portável via nsec1. PWA + tauri opcional.
-          </p>
-        </Collapse>
-
-        {/* ATUALIZAR VERSÃO */}
-        <AboutSectionHeader
-          title="atualizar versão"
-          expanded={openSection === 2}
-          onToggle={() => toggle(2)}
-        />
-        <Collapse open={openSection === 2}>
-          <div className="space-y-3">
-            <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
-              se você dispensou o aviso de nova versão, pode aplicar a atualização aqui. fixes de segurança e novas features ficam pendentes até reload do service worker (manifesto §17 — sem update silencioso).
-            </p>
-            <div className="pl-3">
-              <UpdateVersionButton />
-            </div>
-          </div>
-        </Collapse>
-
-        {/* LIMPAR CACHE */}
-        <AboutSectionHeader
-          title="limpar cache"
-          expanded={openSection === 3}
-          onToggle={() => toggle(3)}
-        />
-        <Collapse open={openSection === 3}>
-          <div className="space-y-3">
-            <p className="px-1 font-sans text-[10px] leading-relaxed text-drift-muted/60">
-              se algum painel ficou preso em 'erro ao carregar', limpa todos os caches do service worker e recarrega. mais agressivo que atualizar versão.
-            </p>
-            <div className="pl-3">
-              <ClearCacheButton />
-            </div>
-          </div>
-        </Collapse>
-      </div>
-    </FullPageCard>
-  )
-}
-
-/** Section header local pra AboutCardLayer — accordion mode. */
-function AboutSectionHeader({
-  title,
-  expanded,
-  onToggle,
-}: {
-  title: string
-  expanded: boolean
-  onToggle: () => void
-}) {
-  return (
-    <button
-      onClick={onToggle}
-      aria-expanded={expanded}
-      className="flex w-full items-center gap-3 rounded-2xl border border-drift-border/40 bg-drift-surface/50 px-5 py-3.5 text-left transition-colors"
-    >
-      <span className="flex-1 font-display text-[14px] font-bold uppercase tracking-tag text-drift-accent">
-        {title}
-      </span>
-      <span
-        className={`shrink-0 text-drift-muted/40 transition-transform duration-motion-emphasis ease-drift-inout ${expanded ? 'rotate-180' : ''}`}
-      >
-        <ChevronDownIcon size={16} />
-      </span>
-    </button>
-  )
-}
-
-/**
- * R33 — botão "atualizar versão" pra aplicar SW novo pendente.
- *
- * Reusa o mesmo fluxo do `UpdatePrompt` (`virtual:pwa-register/react`):
- * `updateServiceWorker(true)` faz skipWaiting do SW waiting + reload.
- * Útil quando user dispensou o banner "Mais tarde" e quer aplicar
- * depois. Manifesto §17 — sem update silencioso, consent explícito.
- *
- * Se NÃO há SW waiting, dispara `registration.update()` pra forçar
- * check do servidor. Se ainda não há, dá feedback "você está na
- * versão mais recente".
- */
-function UpdateVersionButton() {
-  // BUG FIX 2026-05-17 (user report): botão "atualizar" frequentemente
-  // "não fazia nada" visualmente — user precisava F5 manual sem feedback.
-  // Causa: confiávamos que `updateServiceWorker(true)` faz reload sozinho,
-  // mas em vários cenários (SW state estranho, Chromium buffer, PWA
-  // installed mode) o reload falha silenciosamente. Agora:
-  //   1. Feedback visual em CADA fase (checking/applying/reloading/latest)
-  //   2. Reload explícito como fallback se SW não disparar em 1.5s
-  //   3. Status persistido até reload (busy=true bloqueia segunda ação)
-  const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<
-    'idle' | 'checking' | 'applying' | 'reloading' | 'latest'
-  >('idle')
-  const {
-    needRefresh: [needRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onRegisterError() {
-      // SW não suportado neste contexto — botão fica disabled
-    },
-  })
-
-  async function handleClick() {
-    if (busy) return
-    setBusy(true)
-    try {
-      if (needRefresh) {
-        // SW novo já está waiting → aplicar imediatamente
-        setStatus('applying')
-        // Fire-and-forget — não espera (pode pendurar se SW não responder)
-        void updateServiceWorker(true)
-        // Curto delay pra SW processar SKIP_WAITING + activate
-        await new Promise((r) => setTimeout(r, 800))
-        // Fallback explícito: força reload mesmo se updateServiceWorker
-        // não tiver disparado (Chromium PWA installed mode bug recorrente).
-        // Status visível antes do reload em si.
-        setStatus('reloading')
-        await new Promise((r) => setTimeout(r, 200))
-        window.location.reload()
-        // Código abaixo não executa (reload em curso)
-        return
-      }
-      // Força check no servidor
-      setStatus('checking')
-      const reg = await navigator.serviceWorker?.getRegistration()
-      if (reg) await reg.update()
-      // Espera 2s pro hook detectar mudança (registra waiting SW)
-      await new Promise((r) => setTimeout(r, 2000))
-      // Se needRefresh continua false após update(), está na última versão
-      setStatus('latest')
-      setTimeout(() => setStatus('idle'), 3000)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const label =
-    status === 'applying'
-      ? 'aplicando…'
-      : status === 'reloading'
-      ? '⟳ recarregando…'
-      : status === 'checking'
-      ? 'verificando…'
-      : busy
-      ? 'aplicando…'
-      : needRefresh
-      ? '↻ aplicar nova versão'
-      : status === 'latest'
-      ? '✓ versão mais recente'
-      : '↻ verificar atualizações'
-
-  return (
-    <button
-      onClick={() => void handleClick()}
-      disabled={busy}
-      // aria-live anuncia mudanças de status pra screen readers
-      aria-live="polite"
-      className={`w-full rounded-xl px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
-        needRefresh || status === 'reloading'
-          ? 'bg-drift-accent2 text-drift-bg hover:bg-drift-accent2/85'
-          : status === 'checking' || status === 'applying'
-          ? 'bg-drift-accent2/30 text-drift-text'
-          : 'border border-drift-border/30 bg-drift-surface/30 text-drift-muted/70 hover:text-drift-text'
-      }`}
-    >
-      {label}
-    </button>
-  )
-}
-
-/**
- * Botão "limpar cache" — cache nuke agressivo (unregister SW + caches).
- * Reusa `clearServiceWorkerAndReload` exportado de LazyBoundary. Mais
- * destrutivo que `UpdateVersionButton`: força recovery do estado mas
- * perde tudo que estava em cache (chunks, blobs IPFS pinados não, esses
- * vivem em IndexedDB separado).
- */
-function ClearCacheButton() {
-  const [busy, setBusy] = useState(false)
-  async function handleClick() {
-    if (busy) return
-    setBusy(true)
-    const { clearServiceWorkerAndReload } = await import('./components/UI/LazyBoundary')
-    await clearServiceWorkerAndReload()
-  }
-  return (
-    <button
-      onClick={() => void handleClick()}
-      disabled={busy}
-      className="w-full rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
-    >
-      {busy ? 'limpando…' : '↻ limpar cache e recarregar'}
-    </button>
-  )
-}
-
-function ManifestoLine({ n, text }: { n: string; text: string }) {
-  return (
-    <div className="flex gap-3 font-sans text-[11px]">
-      <span className="shrink-0 text-drift-accent">{n}</span>
-      <span className="text-drift-muted/60">{text}</span>
-    </div>
-  )
-}
 
 // SlimModeHint removido 2026-05-29 (user: toast ruído). Gesto slim
 // (long-press 2s) é auto-explicativo; o aria-live do PostViewer já
@@ -537,8 +252,6 @@ function App() {
       component: SettingsHome,
       props: {
         identity: boot.identity,
-        onOpenAbout: () => pushLayer({ id: 'about', component: AboutCardLayer, parent: 'settings' }),
-        onOpenStatus: () => pushLayer({ id: 'status', component: StatusCardLayer, parent: 'settings' }),
         onOpenOutbox: openOutboxScreen,
         onOpenInstall: () =>
           pushLayer({ id: 'install', component: InstallSheet, props: { install: installPrompt }, parent: 'settings' }),
@@ -675,13 +388,12 @@ function App() {
   }
   const openPersonProfile = useCallback((pub: string) => openPersonProfileRef.current(pub), [])
   useEffect(() => {
-    // TODO integração: importar OPEN_PROFILE_EVENT de ./lib/open-profile
     const onOpen = (e: Event) => {
       const pub = (e as CustomEvent<{ pub?: string }>).detail?.pub
       if (pub) openPersonProfile(pub)
     }
-    window.addEventListener('drift:open-profile', onOpen)
-    return () => window.removeEventListener('drift:open-profile', onOpen)
+    window.addEventListener(OPEN_PROFILE_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_PROFILE_EVENT, onOpen)
   }, [openPersonProfile])
 
   // PWA shortcuts: manifest declara `/?action=compose` e `/?action=settings`
@@ -1419,7 +1131,7 @@ function App() {
         onOpenStatus={() => {
           // v3.1 leva 4: com itens na fila, o "Ver" da faixa abre a Fila.
           if (useOutboxStore.getState().items.length > 0) openOutboxScreen()
-          else pushLayer({ id: 'status', component: StatusCardLayer })
+          else pushLayer({ id: 'status', component: DiagnosticScreen, props: { identity: boot.identity } })
         }}
         onOpenIdentity={() => {
           if (!boot.identity) return
@@ -1463,8 +1175,6 @@ function App() {
       <LazyBoundary fallback={null}>
         <SuggestionSlot install={installPrompt} />
       </LazyBoundary>
-
-
 
       <LayerRenderer />
 
@@ -1586,7 +1296,7 @@ function App() {
                 `queue` (PostViewer.tsx:778-790). Shadow visual era
                 redundante. Pra restaurar pattern Tinder-like correto:
                 seguir DRIFT_CARD_SHADOW_BACK_CLASS em UI/DriftCard.tsx. */}
-            <div className="relative h-full w-full overflow-hidden rounded-[20px] bg-drift-surface">
+            <div className={FEED_CARD_FRAME_CLASS}>
               <AnimatePresence mode="wait" custom={exitDir}>
                 <PostViewer
                   key={currentPost.id}
@@ -1851,7 +1561,6 @@ function HomeHeader({
   )
 }
 
-
 // ─── HomeEmpty (V8) ──────────────────────────────────────────────────
 
 /**
@@ -2067,194 +1776,7 @@ function EndOfFeed({
 
 // ─── Diagnostic panel ───────────────────────────────────────────────
 
-function DiagnosticPanel({ boot }: { boot: BootState }) {
-  const sync = useSyncStore()
-  const [resyncing, setResyncing] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-  const npub = boot.identity?.npub ?? null
-  const historyRebuilding = npub ? sync.rebuildsInProgress.includes(npub) : false
-
-  async function handleResync() {
-    if (resyncing) return
-    setResyncing(true)
-    try {
-      await restartSync()
-    } finally {
-      setResyncing(false)
-    }
-  }
-
-  async function handleRefresh() {
-    if (refreshing) return
-    setRefreshing(true)
-    try {
-      await refreshFeed()
-    } finally {
-      setRefreshing(false)
-    }
-  }
-
-  // V9.10b (user pergunta 2026-05-09 sobre cliente 0.2-0.4): startSync
-  // só pede últimos 7 dias; este botão chama rebuildIdentityHistory que
-  // busca SEM cap temporal (authors=[npub]). Histórico do user own.
-  async function handleFetchHistory() {
-    if (!npub || historyRebuilding) return
-    try {
-      await rebuildIdentityHistory(npub)
-    } catch (err) {
-      console.error('[diag] rebuildIdentityHistory failed:', err)
-    }
-  }
-
-  // V14.1 — restruturado pra match do padrão visual de outros submenus
-  // (BlobsCard, FiltersCard): paragrafo descritivo + bloco bordered de
-  // pares label/value com contraste WCAG AA, botões consistent.
-  // Antes: tudo `text-drift-muted` (#4a4a46) sobre `bg-drift-surface`
-  // (#15151a) — contraste 2:1, ilegível.
-  const storageLabel =
-    boot.storage === 'opfs'
-      ? 'OPFS'
-      : boot.storage === 'kvvfs'
-      ? 'localStorage'
-      : boot.storage === 'memory'
-      ? 'memória (não persiste)'
-      : '?'
-  const relaysOk = boot.relays?.filter((r) => r.ok).length ?? '?'
-  const relaysTotal = boot.relays?.length ?? '?'
-  return (
-    <div className="space-y-3">
-      <p className="px-1 font-sans text-[10px] text-drift-muted/60">
-        estado em tempo real. use os botões se UI parecer stale.
-      </p>
-
-      <div className="space-y-2.5 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 font-sans text-[12px]">
-        <Row label="storage" value={storageLabel} />
-        <Row
-          label="sync"
-          value={`${sync.active ? '● ativo' : '○ inativo'} · cursor ${sync.cursor}`}
-          valueClass={sync.active ? 'text-drift-spread' : 'text-drift-muted'}
-        />
-        <Row label="eventos recebidos" value={String(sync.eventsReceived)} />
-        <Row label="relays ok" value={`${relaysOk}/${relaysTotal}`} />
-        {sync.rebuildsInProgress.length > 0 && (
-          <Row
-            label="rebuild em andamento"
-            value={String(sync.rebuildsInProgress.length)}
-            valueClass="text-drift-warning"
-          />
-        )}
-      </div>
-
-      <div className="flex gap-2">
-        <button
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-          title="re-query SQLite e atualiza o feed local"
-        >
-          {refreshing ? '…' : '↻ feed'}
-        </button>
-        <button
-          onClick={handleResync}
-          disabled={resyncing}
-          className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-          title="re-subscrever em todos os relays do zero"
-        >
-          {resyncing ? '…' : '↻ re-subscribe'}
-        </button>
-      </div>
-
-      <button
-        onClick={handleFetchHistory}
-        disabled={historyRebuilding || !npub}
-        className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-        title="busca TODOS os eventos do meu nsec nos relays (sem janela de 7d)"
-      >
-        {historyRebuilding ? 'buscando histórico…' : '↻ buscar histórico completo'}
-      </button>
-
-      {sync.recent.length > 0 && (
-        <details className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3">
-          <summary className="cursor-pointer font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 hover:text-drift-text">
-            últimos eventos ({sync.recent.length})
-          </summary>
-          <div className="mt-3 max-h-48 overflow-y-auto font-sans text-[10px]">
-            {sync.recent.map((e, i) => (
-              <div key={`${e.id}-${i}`} className="flex gap-2 py-0.5">
-                <span className="text-drift-muted/40">
-                  {new Date(e.receivedAt).toLocaleTimeString()}
-                </span>
-                <span className={kindColor(e.kind)}>{kindLabel(e.kind)}</span>
-                <span className="text-drift-muted/60">{e.id.slice(0, 8)}</span>
-                {e.ref && (
-                  <span className="truncate text-drift-muted/40">
-                    → {e.ref.slice(0, 12)}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
-
-      <div className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3">
-        <div className="mb-1.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
-          minha npub
-        </div>
-        <pre className="whitespace-pre-wrap break-all font-sans text-[10px] text-drift-text/80">
-          {boot.identity?.npubBech32}
-        </pre>
-      </div>
-    </div>
-  )
-}
-
-/**
- * Linha label/value reusável dentro de cards de status (DiagnosticPanel,
- * BlobsCard, etc.). Padrão visual: label em DM Mono uppercase tracking
- * wide muted, valor à direita em cor de destaque.
- */
-function Row({
-  label,
-  value,
-  valueClass = 'text-drift-text',
-}: {
-  label: string
-  value: string
-  valueClass?: string
-}) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-[10px] uppercase tracking-meta text-drift-muted">
-        {label}
-      </span>
-      <span className={valueClass}>{value}</span>
-    </div>
-  )
-}
-
-function kindLabel(kind: number): string {
-  switch (kind) {
-    case 9078: return 'POST'
-    case 9079: return 'SPRD'
-    case 9080: return 'BURY'
-    case 9081: return 'RPRT'
-    default: return `K${kind}`
-  }
-}
-
-function kindColor(kind: number): string {
-  switch (kind) {
-    case 9078: return 'text-drift-accent'
-    case 9079: return 'text-drift-spread'
-    case 9080: return 'text-drift-bury'
-    case 9081: return 'text-yellow-400'
-    default: return 'text-drift-muted'
-  }
-}
-
 // ─── Helpers de UI ──────────────────────────────────────────────────
-
 
 // `timeAgo` removido em V_pre0 — vive em components/Feed/PostCard.tsx.
 // Outros consumidores (PostViewer, LocalListsSettings) têm cópias

@@ -156,14 +156,14 @@ describe('App.tsx — handlePublish usa input.gpsScope', () => {
 
 describe('LocationCard re-framing — "padrão pra novos posts"', () => {
   it('SettingExplainer label re-framado pra "padrão pra novos posts"', () => {
-    expect(SETTINGS).toMatch(/label="padrão pra novos posts"/)
+    expect(SETTINGS).toMatch(/title="Local padrão"/)
   })
 
   it('copy menciona override per-post no compose', () => {
-    expect(SETTINGS).toMatch(/per-post/i)
+    expect(SETTINGS).toMatch(/Você ainda decide em cada post/)
   })
 
   it('defaultExplained menciona "Off" como ponto de partida', () => {
-    expect(SETTINGS).toMatch(/defaultExplained="Off\./)
+    expect(SETTINGS).toMatch(/Desligado é o padrão/)
   })
 })

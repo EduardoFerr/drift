@@ -110,9 +110,11 @@ describe('autor tocável — prova', () => {
     expect(container.textContent).toContain('CL')
   })
 
-  it('moldura do feed: mesma string de App.tsx', () => {
+  it('moldura do feed: App.tsx usa a mesma constante', () => {
     const app = readFileSync('src/App.tsx', 'utf8')
-    expect(app).toContain(`className="${FEED_CARD_FRAME_CLASS}"`)
+    expect(app).toMatch(/import \{ FEED_CARD_FRAME_CLASS \} from '\.\/components\/Post\/feed-card-frame'/)
+    expect(app).toContain('className={FEED_CARD_FRAME_CLASS}')
+    expect(FEED_CARD_FRAME_CLASS).toBe('relative h-full w-full overflow-hidden rounded-[20px] bg-drift-surface')
   })
 })
 
