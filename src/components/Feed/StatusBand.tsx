@@ -2,7 +2,7 @@
  * Faixa ocre de status (de-para v3.1). Some quando está tudo certo.
  * Regra em lib/status-band.ts; aqui só os sinais e o desenho.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { statusBandState, SYNC_GRACE_MS } from '../../lib/status-band'
 import { useSyncStore } from '../../lib/sync'
@@ -43,8 +43,24 @@ function useSyncGraceOver(syncActive: boolean): boolean {
  * A faixa flutua sobre o topo do card (sem empurrar o feed — CLS, PR #8).
  * Quem tem controle no topo do card (o "⋯" do PostViewer) lê isto e
  * desce enquanto a faixa aparece, para não ficar coberto.
+ *
+ * `bottom`: borda de baixo da faixa em posição de LAYOUT (soma de
+ * offsetTop, ignora transform — o header desliza no modo slim). A moldura
+ * do feed (FeedCardFrame) usa isto para calcular quanto do card a faixa
+ * cobre.
  */
-export const useStatusBandShown = create<{ shown: boolean }>(() => ({ shown: false }))
+export const useStatusBandShown = create<{ shown: boolean; bottom: number }>(() => ({ shown: false, bottom: 0 }))
+
+/** Topo do elemento em posição de layout (sem transforms). */
+export function layoutTop(el: HTMLElement): number {
+  let y = 0
+  let e: HTMLElement | null = el
+  while (e) {
+    y += e.offsetTop
+    e = e.offsetParent as HTMLElement | null
+  }
+  return y
+}
 
 export function StatusBand({ onOpenStatus }: { onOpenStatus: () => void }) {
   const online = useOnline()
@@ -54,13 +70,29 @@ export function StatusBand({ onOpenStatus }: { onOpenStatus: () => void }) {
   const syncGraceOver = useSyncGraceOver(syncActive)
   const state = statusBandState({ online, syncActive, syncGraceOver, queued, degraded })
   const shown = state !== null
+  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     useStatusBandShown.setState({ shown })
     return () => useStatusBandShown.setState({ shown: false })
   }, [shown])
+  // A altura muda com o texto (2 linhas em 320 px); mede antes de pintar.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => useStatusBandShown.setState({ bottom: layoutTop(el) + el.offsetHeight })
+    update()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    ro?.observe(el)
+    window.addEventListener('resize', update)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [shown])
   if (!state) return null
   return (
     <div
+      ref={ref}
       role="status"
       aria-live="polite"
       data-testid="status-band"

@@ -31,6 +31,7 @@ import { DriftSymbol } from '../Brand/Brand'
 import { Btn, Callout, Card, FOCUS, Group, Initials, Row, Segmented, fmtDec, fmtInt } from '../Settings/v31-ui'
 import { HeaderIconButton, V31Page } from '../Settings/v31-page'
 import { initialsOf, profileName, shortNpub } from './profile-utils'
+import { plural } from '../../lib/post-path'
 import {
   loadAuthorPosts,
   loadOtherStats,
@@ -129,11 +130,12 @@ function npubOf(hex: string): string {
   }
 }
 
-function Stat({ n, label }: { n: number | null; label: string }) {
+/** Número + rótulo; `one` quando n = 1 ("1 post"), `many` no resto. */
+function Stat({ n, one, many }: { n: number | null; one: string; many: string }) {
   return (
     <div className="min-w-0 flex-1">
       <div className="font-mono text-[22px] font-semibold text-drift-text">{n === null ? '…' : fmtInt(n)}</div>
-      <div className="mt-0.5 text-[13px] leading-[1.3] text-drift-muted">{label}</div>
+      <div className="mt-0.5 text-[13px] leading-[1.3] text-drift-muted">{plural(n ?? 0, one, many)}</div>
     </div>
   )
 }
@@ -303,9 +305,9 @@ function OwnProfile({
           className={`mx-4 mt-4 flex w-[calc(100%-2rem)] gap-2.5 border-y border-drift-line py-3.5 text-left ${FOCUS}`}
           data-testid="profile-reach"
         >
-          <Stat n={stats?.posts ?? null} label="posts" />
-          <Stat n={stats?.spreaders ?? null} label="espalharam seus posts" />
-          <Stat n={stats?.cities ?? null} label="cidades" />
+          <Stat n={stats?.posts ?? null} one="post" many="posts" />
+          <Stat n={stats?.spreaders ?? null} one="pessoa espalhou seus posts" many="espalharam seus posts" />
+          <Stat n={stats?.cities ?? null} one="cidade" many="cidades" />
         </button>
 
         <Card className="mx-3 mt-3 px-3.5 py-3">
@@ -578,9 +580,9 @@ function OtherProfile({
         </div>
 
         <div className="mx-4 mt-4 flex gap-2.5 border-y border-drift-line py-3.5" data-testid="profile-reach">
-          <Stat n={stats?.posts ?? null} label="posts" />
-          <Stat n={stats?.reached ?? null} label="posts chegaram a você" />
-          <Stat n={stats?.spreadMine ?? null} label="seus posts que espalhou" />
+          <Stat n={stats?.posts ?? null} one="post" many="posts" />
+          <Stat n={stats?.reached ?? null} one="post chegou a você" many="posts chegaram a você" />
+          <Stat n={stats?.spreadMine ?? null} one="post seu que espalhou" many="seus posts que espalhou" />
         </div>
 
         <div className="mx-4 mt-3">
@@ -655,8 +657,8 @@ function PostList({
               <span className="mt-2.5 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-drift-surf2 pl-2 pr-3 text-[13px] font-medium text-drift-text">
                 <DriftSymbol size={16} />
                 <span>
-                  <b className="font-mono font-semibold">{fmtInt(t.spreads)}</b> espalharam ·{' '}
-                  <b className="font-mono font-semibold">{fmtInt(t.cities)}</b> {t.cities === 1 ? 'cidade' : 'cidades'}
+                  <b className="font-mono font-semibold">{fmtInt(t.spreads)}</b> {plural(t.spreads, 'espalhou', 'espalharam')} ·{' '}
+                  <b className="font-mono font-semibold">{fmtInt(t.cities)}</b> {plural(t.cities, 'cidade', 'cidades')}
                 </span>
               </span>
             </button>

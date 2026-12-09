@@ -93,23 +93,10 @@ describe('RadioGroupButton primitive — active state tem ≥1 indicador WCAG-fo
 describe('SettingsCards — callers do RadioGroupButton preservam contraste', () => {
   const callers = extractCallers(SETTINGS)
 
-  it('detecta exatamente 2 callers (Location + NetworkMode)', () => {
-    // Quando adicionar 3º caller, atualizar este test + audit cross-component.
-    expect(callers.map((c) => c.typeArg).sort()).toEqual([
-      'LocationGranularity',
-      'NetworkMode',
-    ])
-  })
-
-  it('LocationCard — não passa className que neutraliza accent', () => {
-    const loc = callers.find((c) => c.typeArg === 'LocationGranularity')
-    expect(loc).toBeDefined()
-    // Caller pode passar className extra, mas NUNCA pra mexer no accent.
-    // Strings proibidas em qualquer prop literal do caller:
-    expect(loc!.block).not.toMatch(/bg-drift-accent\/(5|10)\b/)
-    expect(loc!.block).not.toMatch(/border-drift-accent\/(5|10|50)\b/)
-    // ariaLabel obrigatório (screen reader)
-    expect(loc!.block).toMatch(/ariaLabel=/)
+  it('detecta exatamente 1 caller (NetworkMode)', () => {
+    // Rodada 2 · F5: LocationCard ("Local padrão") passou para o
+    // Segmented v3.1. Quando adicionar outro caller, atualizar este test.
+    expect(callers.map((c) => c.typeArg).sort()).toEqual(['NetworkMode'])
   })
 
   it('NetworkModeCard — não passa className que neutraliza accent', () => {

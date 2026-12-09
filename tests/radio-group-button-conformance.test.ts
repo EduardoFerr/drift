@@ -65,9 +65,11 @@ describe('RadioGroupButton — a11y shape', () => {
 })
 
 describe('Callsite migration — SettingsCards usa RadioGroupButton', () => {
-  it('LocationCard usa RadioGroupButton (não reimplementa role=radiogroup ad-hoc)', () => {
-    // O card Location deve referenciar o primitive
-    expect(SETTINGS).toMatch(/<RadioGroupButton<LocationGranularity>/)
+  it('LocationCard usa o Segmented v3.1 (Rodada 2 · F5), não reimplementa radiogroup', () => {
+    // v3.1: "Local padrão" usa o Segmented de v31-ui (Desligado · País ·
+    // Cidade · Exato), o mesmo da Rede e do Perfil.
+    expect(SETTINGS).toMatch(/<Segmented<LocationGranularity>/)
+    expect(SETTINGS).not.toMatch(/<RadioGroupButton<LocationGranularity>/)
   })
 
   it('NetworkModeCard usa RadioGroupButton', () => {

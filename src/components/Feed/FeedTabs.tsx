@@ -14,7 +14,6 @@
  * agora wired no tap-active-tab.
  */
 
-import { type ReactNode } from 'react'
 // `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
 import { markFeedSeen, refreshFeed, setFeedTab, useFeedStore } from '../../lib/feed'
 
@@ -81,9 +80,8 @@ export function FeedTabs({ onActiveTabTap }: FeedTabsProps = {}) {
                   unseenByTab[t.id] > 0 && `${unseenByTab[t.id]} ${unseenByTab[t.id] === 1 ? 'novo' : 'novos'}`,
                 ].filter(Boolean).join(' · ') || undefined
           }
-        >
-          {t.label}
-        </FeedTabBtn>
+          label={t.label}
+        />
       ))}
     </div>
   )
@@ -93,14 +91,14 @@ function FeedTabBtn({
   active,
   unseen = 0,
   onClick,
-  children,
+  label,
   title,
 }: {
   active: boolean
   /** Count de posts novos na tab (qualquer tab — ativa ou não). */
   unseen?: number
   onClick: () => void
-  children: ReactNode
+  label: string
   title?: string
 }) {
   return (
@@ -110,21 +108,21 @@ function FeedTabBtn({
       title={title}
       role="tab"
       aria-selected={active}
+      // Nome explícito "Global, 2 novos": com o sr-only absoluto o Chromium
+      // montava "Global , 2 novos" (espaço antes da vírgula).
+      aria-label={unseen > 0 && !active ? `${label}, ${unseen} ${unseen === 1 ? 'novo' : 'novos'}` : undefined}
       className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drift-text ${
         active ? 'text-drift-text' : 'text-drift-muted hover:text-drift-text'
       }`}
     >
-      {children}
+      {label}
       {/* aba ativa: sublinhado de 2 px na cor do texto */}
       {active && (
         <span aria-hidden="true" className="absolute inset-x-0 bottom-1.5 h-[2px] bg-drift-text" />
       )}
       {/* ponto de não vistos: nunca na aba ativa */}
       {unseen > 0 && !active && (
-        <>
-          <span aria-hidden="true" className="absolute -right-[7px] top-3 h-1.5 w-1.5 rounded-full bg-drift-text" />
-          <span className="sr-only">{`, ${unseen} ${unseen === 1 ? 'novo' : 'novos'}`}</span>
-        </>
+        <span aria-hidden="true" className="absolute -right-[7px] top-3 h-1.5 w-1.5 rounded-full bg-drift-text" />
       )}
     </button>
   )

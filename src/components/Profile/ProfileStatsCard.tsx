@@ -11,6 +11,7 @@ import { FullPageCard } from '../UI/FullPageCard'
 import { useUserWeight } from '../../hooks/useUserWeight'
 import { Card, fmtDec, fmtInt } from '../Settings/v31-ui'
 import { WEEKS, loadStats16e, type Stats16e } from './profile-data'
+import { plural } from '../../lib/post-path'
 import type { DriftIdentity } from '../../types/drift'
 
 export interface ProfileStatsCardProps {
@@ -44,9 +45,9 @@ export function ProfileStatsCard({ identity, onClose }: ProfileStatsCardProps) {
     <FullPageCard onClose={onClose} title="Estatísticas" ariaLabel="Estatísticas do perfil">
       <div className="pb-8 font-sans">
         <div className="mx-4 flex gap-2.5 border-b border-drift-line pb-3.5">
-          <StatBig n={stats?.posts ?? null} label="posts" />
-          <StatBig n={stats?.spreaders ?? null} label="pessoas espalharam" />
-          <StatBig n={stats?.cities ?? null} label="cidades, só de quem mostra" />
+          <StatBig n={stats?.posts ?? null} one="post" many="posts" />
+          <StatBig n={stats?.spreaders ?? null} one="pessoa espalhou" many="pessoas espalharam" />
+          <StatBig n={stats?.cities ?? null} one="cidade, só de quem mostra" many="cidades, só de quem mostra" />
         </div>
 
         <Card className="mx-3 mt-3.5 p-3.5">
@@ -108,11 +109,12 @@ export function ProfileStatsCard({ identity, onClose }: ProfileStatsCardProps) {
   )
 }
 
-function StatBig({ n, label }: { n: number | null; label: string }) {
+/** Número + rótulo; `one` quando n = 1 ("1 post"), `many` no resto. */
+function StatBig({ n, one, many }: { n: number | null; one: string; many: string }) {
   return (
     <div className="min-w-0 flex-1">
       <div className="font-mono text-[22px] font-semibold text-drift-text">{n === null ? '…' : fmtInt(n)}</div>
-      <div className="mt-0.5 text-[12px] leading-[1.3] text-drift-muted">{label}</div>
+      <div className="mt-0.5 text-[12px] leading-[1.3] text-drift-muted">{plural(n ?? 0, one, many)}</div>
     </div>
   )
 }

@@ -8,6 +8,7 @@
 
 import { useMemo } from 'react'
 import { fitProjection, timeFraction, type MapMode, type MapModel } from '../../lib/map-view'
+import { placeMapLabels, unlabeledNote, type LabelPoint, type PlacedLabel } from '../../lib/map-labels'
 
 export const MAP_W = 336
 export const MAP_H = 360
@@ -39,18 +40,20 @@ export function CityMap({
   )
   const maxCount = Math.max(1, ...model.points.map((p) => p.count))
   const frac = (at: number) => timeFraction(at, model.startAt, model.endAt)
-  const labels = placeLabels(model, mode, proj, maxCount)
+  const labels = useMemo(() => placeLabels(model, mode, proj, maxCount), [model, mode, proj, maxCount])
+  const missing = model.points.length - labels.size
+  const fullLabel = missing > 0 ? `${label} ${unlabeledNote(missing)}` : label
 
   return (
     <svg
       viewBox={`0 0 ${MAP_W} ${MAP_H}`}
       width="100%"
       role="img"
-      aria-label={label}
+      aria-label={fullLabel}
       className="block h-auto max-h-[52vh] w-full"
       data-testid="city-map"
     >
-      <title>{label}</title>
+      <title>{fullLabel}</title>
       <g aria-hidden="true">
         {proj.gridLng.map((v) => (
           <line key={`x${v}`} x1={proj.x(v)} y1={0} x2={proj.x(v)} y2={MAP_H} stroke={LINE} strokeWidth={1} />
@@ -98,7 +101,7 @@ export function CityMap({
               {lab && (
                 <text
                   x={lab.x}
-                  y={y + 4}
+                  y={lab.y}
                   textAnchor={lab.anchor}
                   fill={INK}
                   stroke={BG}
@@ -123,7 +126,7 @@ export function CityMap({
                 <circle cx={x} cy={y} r={11} fill={BG} stroke={RED} strokeWidth={2} />
                 <circle cx={x} cy={y} r={7} fill={RED} />
                 {lab && (
-                  <text x={lab.x} y={y + 4} textAnchor={lab.anchor} fill={RED_TEXT} stroke={BG} strokeWidth={4} paintOrder="stroke" className="font-sans text-[12px] font-bold">
+                  <text x={lab.x} y={lab.y} textAnchor={lab.anchor} fill={RED_TEXT} stroke={BG} strokeWidth={4} paintOrder="stroke" className="font-sans text-[12px] font-bold">
                     {p.place.label}
                   </text>
                 )}
@@ -135,45 +138,33 @@ export function CityMap({
   )
 }
 
-/** Raio do ponto (mesma conta do desenho). */
-function coreRadius(mode: MapMode, count: number, maxCount: number, isOrigin?: boolean): number {
-  if (isOrigin) return 11
+/** Raio do MAIOR círculo desenhado do ponto (halo incluso) — mesma conta do desenho. */
+function outerRadius(mode: MapMode, count: number, maxCount: number, isOrigin?: boolean): number {
+  if (isOrigin) return 11 + 1 // anel de 11 + metade do traço de 2
   if (mode === 'post') return 3.5 + Math.min(4, count)
-  return 2 + (1 + 8 * Math.sqrt(count / maxCount)) * 0.5
+  return 3 + (1 + 8 * Math.sqrt(count / maxCount)) * 1.6
 }
 
 /**
- * Posição dos nomes sem sobreposição: origem primeiro, depois os maiores;
- * tenta à direita, depois à esquerda; se não couber sem encostar em outro
- * nome ou sair da caixa, o lugar fica sem nome no mapa (a lista tem todos).
+ * Nomes sem sobreposição (src/lib/map-labels.ts): origem primeiro, depois
+ * os maiores; tenta à direita, à esquerda, acima e abaixo; os halos dos
+ * pontos são obstáculos. Quem não couber fica sem nome no mapa (a lista
+ * tem todos, e o aria-label diz quantos).
  */
 function placeLabels(
   model: MapModel,
   mode: MapMode,
   proj: { x: (lng: number) => number; y: (lat: number) => number },
   maxCount: number,
-): Map<string, { x: number; anchor: 'start' | 'end' }> {
-  const out = new Map<string, { x: number; anchor: 'start' | 'end' }>()
-  const boxes: Array<[number, number, number, number]> = []
-  const limit = mode === 'post' ? 14 : 8
-  const order = [...model.points].sort((a, b) => (a.isOrigin ? -1 : b.isOrigin ? 1 : b.count - a.count))
-  for (const p of order) {
-    if (out.size >= limit) break
-    const x = proj.x(p.place.lng), y = proj.y(p.place.lat)
-    const r = coreRadius(mode, p.count, maxCount, p.isOrigin)
-    const w = p.place.label.length * 6.6 + 4
-    const tries: Array<{ x0: number; lx: number; anchor: 'start' | 'end' }> = [
-      { x0: x + r + 5, lx: x + r + 5, anchor: 'start' },
-      { x0: x - r - 5 - w, lx: x - r - 5, anchor: 'end' },
-    ]
-    for (const t of tries) {
-      const box: [number, number, number, number] = [t.x0, y - 9, t.x0 + w, y + 7]
-      if (box[0] < 2 || box[2] > MAP_W - 2) continue
-      if (boxes.some((b) => b[0] < box[2] && box[0] < b[2] && b[1] < box[3] && box[1] < b[3])) continue
-      boxes.push(box)
-      out.set(p.place.key, { x: t.lx, anchor: t.anchor })
-      break
-    }
-  }
-  return out
+): Map<string, PlacedLabel> {
+  const points: LabelPoint[] = model.points.map((p) => ({
+    key: p.place.key,
+    label: p.place.label,
+    x: proj.x(p.place.lng),
+    y: proj.y(p.place.lat),
+    r: outerRadius(mode, p.count, maxCount, p.isOrigin),
+    isOrigin: p.isOrigin,
+    weight: p.count,
+  }))
+  return placeMapLabels(points, { width: MAP_W, height: MAP_H })
 }

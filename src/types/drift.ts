@@ -613,24 +613,6 @@ export interface UserPrefs {
    */
   auto_pin_enabled: boolean
   /**
-   * Refração líquida real no toque (long-press do card). Quando ON, a
-   * superfície do post sofre deslocamento físico de pixels via SVG
-   * `feDisplacementMap`: cristas de onda atuam como lente convexa,
-   * vales comprimem, a energia dissipa em ~750ms a partir do epicentro
-   * do dedo. Enhancement progressivo sobre o ripple `.material-ripple`
-   * base.
-   *
-   * Default ON: o efeito é scoped (só o card tocado), RAF roda só
-   * durante ~750ms e é cancelado na dissipação (idle = zero JS, §1).
-   * É desligado AUTOMATICAMENTE (sem tocar nesta flag) quando
-   * `prefers-reduced-motion: reduce` (WCAG 2.3.3) — o hook cai no
-   * ripple plano. User pode forçar OFF aqui pra economizar bateria
-   * em device fraco.
-   *
-   * Owner: `hooks/useLiquidRipple.tsx`. Manifesto §28: local-only.
-   */
-  liquid_ripple: boolean
-  /**
    * Atalhos de teclado do feed (D/S com Enter, ↑ ↓). Desligáveis
    * (WCAG 2.1.4). De-para v3.1 F113–F114. Local-only.
    */
@@ -691,7 +673,6 @@ export const DEFAULT_USER_PREFS: UserPrefs = {
   menu_detail_show_algorithm: false,
   menu_detail_show_action_labels: true,
   auto_pin_enabled: false,
-  liquid_ripple: true,
   keyboard_shortcuts: true,
   compact_mode: false,
 }

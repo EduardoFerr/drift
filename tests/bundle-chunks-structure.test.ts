@@ -16,9 +16,9 @@
  *         (senão o browser baixa eager e o ganho é zero)
  *       * eager chunks DEVEM aparecer em modulepreload (vendor split
  *         só justifica cache stability se preload está lá)
- *       * chunks-chave (vendor-identity, helia-deps, maplibre-gl,
- *         spreadMapLayers, nostr-extras) DEVEM existir — se sumiram,
- *         alguém mergeou de volta sem atualizar este teste
+ *       * chunks-chave (vendor-identity, helia-deps, nostr-extras,
+ *         MapScreen) DEVEM existir — se sumiram, alguém mergeou de
+ *         volta sem atualizar este teste
  *       * Não devem surgir vendor-* novos não-listados (catches accidental
  *         split por novo regex em manualChunks)
  *
@@ -58,22 +58,24 @@ const EAGER_PRELOAD_EXPECTED: ReadonlyArray<string> = [
  * derrotando o split). Estes são os chunks que `vite.config.ts`
  * `modulePreload.resolveDependencies` filtra explicitamente.
  *
- * spreadMapLayers + SpreadMap + ThreadView são lazy via dynamic import
- * em src/ (não filtrados em config porque Vite não os pulla pro preload
- * graph), mas defendemos mesmo assim — se alguém fizer eager import
- * acidental, o preload aparece.
+ * MapScreen + ThreadView são lazy via React.lazy em src/App.tsx (não
+ * filtrados em config porque Vite não os pulla pro preload graph), mas
+ * defendemos mesmo assim — se alguém fizer eager import acidental, o
+ * preload aparece.
+ *
+ * 2026-12-09: maplibre-gl, spreadMapLayers, SpreadMap e tesselator
+ * saíram da lista — o mapa da v3.1 é SVG local (MapScreen), sem
+ * maplibre/deck.gl no package.json. Manter nomes que nunca mais
+ * existirão deixava o guard passando no vazio.
  */
 const LAZY_NOT_PRELOADED: ReadonlyArray<string> = [
   'vendor-identity',
   'helia-deps',
-  'maplibre-gl',
   'rebroadcast',
-  'spreadMapLayers',
-  'SpreadMap',
+  'MapScreen',
   'ThreadView',
   'IdentityPanel',
   'IdentitySwitcher',
-  'tesselator',
 ]
 
 /**
@@ -91,8 +93,7 @@ const REQUIRED_CHUNKS: ReadonlyArray<{ prefix: string; reason: string }> = [
   { prefix: 'vendor-identity', reason: 'V9.21 split — qrcode + bip39/bip32 lazy' },
   { prefix: 'nostr-extras', reason: 'V9.34c split — nip44/nip98 + ciphers lazy' },
   { prefix: 'helia-deps', reason: 'Track B (NIP-94 pin) super-lazy' },
-  { prefix: 'maplibre-gl', reason: 'Mapa overlay super-lazy' },
-  { prefix: 'spreadMapLayers', reason: 'Deck.gl ArcLayer (Ted v3 cut from entry)' },
+  { prefix: 'MapScreen', reason: 'Mapa v3.1 (SVG local) lazy via React.lazy em App.tsx' },
 ]
 
 /**
@@ -112,11 +113,13 @@ interface Inspection {
   indexHtml: string
   assetFiles: string[]
   preloadedAssets: Set<string>
+  /** Conteúdo do entry chunk (script type=module do index.html). */
+  entrySource: string
 }
 
 function inspect(): Inspection {
   if (!existsSync(DIST) || !existsSync(DIST_INDEX) || !existsSync(DIST_ASSETS)) {
-    return { hasDist: false, indexHtml: '', assetFiles: [], preloadedAssets: new Set() }
+    return { hasDist: false, indexHtml: '', assetFiles: [], preloadedAssets: new Set(), entrySource: '' }
   }
   const indexHtml = readFileSync(DIST_INDEX, 'utf8')
   const assetFiles = readdirSync(DIST_ASSETS).filter((f) => f.endsWith('.js'))
@@ -129,7 +132,12 @@ function inspect(): Inspection {
     preloadedAssets.add(m[1])
   }
 
-  return { hasDist: true, indexHtml, assetFiles, preloadedAssets }
+  const entryMatch = indexHtml.match(
+    /<script\s+type="module"[^>]*\bsrc="\/assets\/(index-[A-Za-z0-9_-]+\.js)"/,
+  )
+  const entrySource = entryMatch ? readFileSync(join(DIST_ASSETS, entryMatch[1]), 'utf8') : ''
+
+  return { hasDist: true, indexHtml, assetFiles, preloadedAssets, entrySource }
 }
 
 const inspection = inspect()
@@ -203,12 +211,12 @@ describe('Bundle chunks structure — composition guard', () => {
      * chunk alcançável no graph estático, inclusive descoberto via
      * dynamic import — derruba LCP em 2s+ (Helia/libp2p 313 KB eager).
      *
-     * spreadMapLayers + SpreadMap + ThreadView são lazy via React.lazy
-     * em src/; estão aqui pra defender que ninguém fez import direto
-     * acidental que os promova ao preload graph.
+     * MapScreen + ThreadView são lazy via React.lazy em src/; estão
+     * aqui pra defender que ninguém fez import direto acidental que os
+     * promova ao preload graph.
      */
     it.skipIf(!inspection.hasDist)(
-      'lazy chunks are NOT in modulepreload (vendor-identity, helia-deps, maplibre-gl, spreadMapLayers, rebroadcast, ThreadView, IdentityPanel, SpreadMap, tesselator)',
+      'lazy chunks are NOT in modulepreload (vendor-identity, helia-deps, rebroadcast, MapScreen, ThreadView, IdentityPanel, IdentitySwitcher)',
       () => {
         for (const prefix of LAZY_NOT_PRELOADED) {
           const preloaded = isPrefixPreloaded(inspection.preloadedAssets, prefix)
@@ -231,7 +239,7 @@ describe('Bundle chunks structure — composition guard', () => {
      * sem atualizar a lista — em qualquer caso, force consciência.
      */
     it.skipIf(!inspection.hasDist)(
-      'core lazy + eager chunks exist (vendor-identity, helia-deps, maplibre-gl, spreadMapLayers, nostr-extras, vendor-*)',
+      'core lazy + eager chunks exist (vendor-identity, helia-deps, nostr-extras, MapScreen, vendor-*)',
       () => {
         const missing: string[] = []
         for (const { prefix, reason } of REQUIRED_CHUNKS) {
@@ -248,21 +256,31 @@ describe('Bundle chunks structure — composition guard', () => {
     )
 
     /**
-     * spreadMapLayers especificamente: cortado do entry pelo Ted v3
-     * (deck.gl ArcLayer só carrega quando SpreadMap monta). Se voltar
-     * pro entry, é regressão direta de ~30 KB no critical path.
+     * MapScreen especificamente: o Mapa da v3.1 (SVG local) é seção
+     * secundária e carrega via React.lazy. Três condições juntas provam
+     * que continua lazy: (1) existe como chunk próprio, (2) não está em
+     * modulepreload, (3) o entry só o alcança por `import("./MapScreen-…")`
+     * dinâmico — nunca por `from "./MapScreen-…"` estático. Se o mapa
+     * voltar ao entry, o chunk some (1) ou vira import estático (3).
      */
     it.skipIf(!inspection.hasDist)(
-      'spreadMapLayers chunk exists and is lazy (deck.gl cut from entry — Ted v3)',
+      'MapScreen chunk exists and is lazy (dynamic import only, no modulepreload)',
       () => {
-        const match = findChunk(inspection.assetFiles, 'spreadMapLayers')
-        expect(match, 'spreadMapLayers-*.js deve existir em dist/assets/').not.toBeNull()
-        const preloaded = isPrefixPreloaded(inspection.preloadedAssets, 'spreadMapLayers')
+        const match = findChunk(inspection.assetFiles, 'MapScreen')
+        expect(match, 'MapScreen-*.js deve existir em dist/assets/').not.toBeNull()
+        const preloaded = isPrefixPreloaded(inspection.preloadedAssets, 'MapScreen')
         expect(
           preloaded,
-          'spreadMapLayers NÃO pode estar em modulepreload — deck.gl ArcLayer é lazy por design ' +
-            '(Ted v3 cut from entry). Se preload reapareceu, algum import eager o puxou.',
+          'MapScreen NÃO pode estar em modulepreload — o Mapa é lazy por design. ' +
+            'Se preload reapareceu, algum import eager o puxou.',
         ).toBe(false)
+        const name = match!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        expect(inspection.entrySource, 'entry deve importar MapScreen dinamicamente').toMatch(
+          new RegExp(`import\\(\\s*["']\\./${name}["']\\s*\\)`),
+        )
+        expect(inspection.entrySource, 'entry NÃO pode importar MapScreen estaticamente').not.toMatch(
+          new RegExp(`from\\s*["']\\./${name}["']`),
+        )
       },
     )
   })

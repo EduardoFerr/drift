@@ -1,4 +1,4 @@
-﻿/**
+/**
  * SettingsCards — V9.2d. Cada seção da ContentSettings vira sua
  * própria overlay focada (FullPageCard). User feedback: "cada nova
  * opção nas configurações deveria abrir o seu card exclusivo".
@@ -25,8 +25,6 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-// `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
-import { m } from 'framer-motion'
 import { setPref, usePrefsStore } from '../../lib/prefs'
 import { dialog } from '../../lib/dialog'
 import { db } from '../../lib/db'
@@ -45,6 +43,7 @@ import { RefreshIcon } from '../UI/Icons'
 import { SettingExplainer } from '../UI/SettingExplainer'
 import { AccordionGroup } from '../UI/AccordionGroup'
 import { RadioGroupButton } from '../UI/RadioGroupButton'
+import { Btn, Callout, FOCUS, Group, Note, Segmented, ToggleRow } from './v31-ui'
 // Collapse + SectionHeader removidos (refactor 2026-05-18): após todos
 // os cards adotarem SettingExplainer, accordion não é mais usado.
 
@@ -100,15 +99,15 @@ function Toggle({
 }
 
 const GRANULARITY_OPTIONS: { value: LocationGranularity; label: string; hint: string }[] = [
-  { value: 'off', label: 'off', hint: 'sem location (recomendado)' },
-  { value: 'country', label: 'país', hint: '~111km (1° de precisão)' },
-  { value: 'city', label: 'cidade', hint: '~11km (área metropolitana)' },
-  { value: 'precise', label: 'GPS', hint: '~1m (identifica quarteirão — cuidado)' },
+  { value: 'off', label: 'Desligado', hint: 'Desligado: o post sai sem local.' },
+  { value: 'country', label: 'País', hint: 'País: cerca de 111 km.' },
+  { value: 'city', label: 'Cidade', hint: 'Cidade: cerca de 11 km.' },
+  { value: 'precise', label: 'Exato', hint: 'Exato: cerca de 1 m, mostra o quarteirão. O aparelho só pergunta quando você publica.' },
 ]
 
 const MAP_VIEW_OPTIONS: { value: MapView; label: string; hint: string }[] = [
-  { value: 'fit-bounds', label: 'fechado', hint: 'foca na região (origem + drifters)' },
-  { value: 'open', label: 'aberto', hint: 'globo inteiro, zoom baixo' },
+  { value: 'fit-bounds', label: 'Na região', hint: 'Começa perto da origem e de quem espalhou.' },
+  { value: 'open', label: 'Mundo inteiro', hint: 'Começa com o mundo inteiro, de longe.' },
 ]
 
 const NETWORK_MODE_OPTIONS: {
@@ -211,126 +210,70 @@ export function FiltersCard({ onClose }: CardProps) {
 }
 
 // ─── LocationCard ────────────────────────────────────────────────
+//
+// v3.1 (Rodada 2 · F5): "Local padrão". É só o ponto de partida da tela
+// de criar post; cada post ainda escolhe o seu no botão de local. Nada é
+// pedido ao aparelho aqui: o local exato só é lido ao publicar.
 
 export function LocationCard({ onClose }: CardProps) {
   const prefs = usePrefsStore()
-  const current = GRANULARITY_OPTIONS.find(
-    (o) => o.value === prefs.location_granularity,
-  )
+  const current =
+    GRANULARITY_OPTIONS.find((o) => o.value === prefs.location_granularity) ?? GRANULARITY_OPTIONS[0]!
   return (
-    <FullPageCard onClose={onClose} title="localização" ariaLabel="padrão de localização pra novos posts">
-      <div className="space-y-3 px-4 py-5">
-        {/* Refactor 2026-05-23 (manifesto §28 — privacy mínima por inércia
-            eliminada): este card antes era "vaza sempre que ligado".
-            Agora é só o DEFAULT pré-selecionado quando user abre o
-            ComposeOverlay; o botão no header do compose permite override
-            per-post sem mexer aqui. Pref name mantido (location_granularity)
-            pra compat de SQLite; semântica re-framada na UI. */}
-        <SettingExplainer
-          label="padrão pra novos posts"
-          description="Este valor é PRÉ-SELECIONADO toda vez que você abre o compose. Não vaza automaticamente — você ainda decide por post no botão de localização ao lado do CANCELAR."
-          impact="Mexer aqui só muda o ponto de partida. Você sempre pode trocar per-post no compose (ou deixar off uma vez sem alterar este default). Quanto mais preciso o default, mais fácil esquecer e vazar acidentalmente."
-          defaultExplained="Off. Compose abre sempre com GPS desligado; user precisa optar consciente por post."
-          reversible
-          reference="manifesto §28 — privacidade pelo mínimo"
-        >
-          <RadioGroupButton<LocationGranularity>
-            ariaLabel="granularidade"
-            columns={4}
-            value={prefs.location_granularity}
+    <FullPageCard onClose={onClose} title="Local padrão" ariaLabel="Local padrão">
+      <div className="pb-8 font-sans">
+        <Callout className="mx-4 mt-1">
+          É o local que já vem escolhido quando você cria um post. Você ainda decide em cada post, no botão de
+          local da tela de criar.
+        </Callout>
+        <div className="mx-3 mt-4">
+          <Segmented<LocationGranularity>
+            ariaLabel="Local padrão"
+            items={GRANULARITY_OPTIONS}
+            value={current.value}
             onChange={(v) => void setPref('location_granularity', v)}
-            options={GRANULARITY_OPTIONS}
           />
-          {/* Lily audit 2026-05-21 fix — layout fix: minHeight no
-              container do summary pra evitar reflow visível quando
-              user troca granularity. Antes: div crescia/encolhia
-              abruptamente (hint text varia 50→160 chars). Agora:
-              sempre renderiza com minHeight estável; texto muda
-              suavemente. Adicional: nota explicativa pra "precise"
-              esclarecendo que GPS só dispara ao publicar/driftar
-              (não trava a UI ativando). */}
-          <div
-            className="mt-3 min-h-[88px] rounded-xl border border-drift-border/40 bg-drift-surface/40 px-4 py-3 font-sans text-[11px] leading-relaxed text-drift-body"
-            aria-live="polite"
-          >
-            {current ? (
-              <>
-                <span className="font-bold text-drift-text">{current.label}</span>
-                {' — '}
-                {current.hint}
-                {current.value === 'precise' && (
-                  <span className="mt-2 block text-drift-muted">
-                    💡 GPS só é solicitado quando você confirma no compose
-                    (não aqui). Este card NÃO ativa nada sozinho — só
-                    define o que vem pré-selecionado no botão do compose.
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="text-drift-muted">
-                escolha uma granularidade acima
-              </span>
-            )}
-          </div>
-        </SettingExplainer>
+        </div>
+        <p
+          className="mx-4 mt-3 min-h-[40px] text-[13px] leading-[1.45] text-drift-body"
+          aria-live="polite"
+          data-testid="location-hint"
+        >
+          {current.hint}
+        </p>
+        <Note>
+          Desligado é o padrão. Quanto mais preciso o padrão, mais fácil esquecer e mostrar mais do que queria.
+        </Note>
       </div>
     </FullPageCard>
   )
 }
 
 // ─── MapViewCard ─────────────────────────────────────────────────
+//
+// v3.1: "Mapa" — enquadramento ao abrir o mapa de um post.
 
 export function MapViewCard({ onClose }: CardProps) {
   const prefs = usePrefsStore()
-  // Segmented control com pill animada (motion.div layoutId) — pattern
-  // Lily recomendou em 2026-05-17 audit. Antes: text-color-only change
-  // não comunicava estado ativo. Agora: pill chartreuse desliza entre
-  // opções, mesmo padrão FeedTabs indicator.
-  const activeIndex = MAP_VIEW_OPTIONS.findIndex((o) => o.value === prefs.map_view)
+  const current = MAP_VIEW_OPTIONS.find((o) => o.value === prefs.map_view) ?? MAP_VIEW_OPTIONS[0]!
   return (
-    <FullPageCard onClose={onClose} title="mapa de DRIFT" ariaLabel="enquadramento do mapa">
-      <div className="space-y-3 px-4 py-5">
-        <SettingExplainer
-          label="enquadramento padrão do mapa"
-          description="Quando você abre o mapa de um post pra ver de onde ele veio, ele pode começar focado na região onde aconteceu, ou mostrando o globo inteiro."
-          impact="'Fechado' mostra a região com atividade primeiro — mais útil pra entender o contexto local. 'Aberto' mostra o globo inteiro — mais útil pra ver distribuição global. Você pode dar zoom in/out depois nos dois casos."
-          defaultExplained="Fechado. Maioria dos posts tem atividade local; abrir já fechado economiza o zoom-in inicial."
-          reversible
-        >
-          <div
-            className="relative inline-flex w-full rounded-2xl border border-drift-border/40 bg-drift-surface/50 p-1"
-            role="radiogroup"
-            aria-label="enquadramento"
-          >
-            {/* Pill animada — desliza entre opções */}
-            <m.span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-1 left-1 rounded-xl bg-drift-accent2/20 border border-drift-accent2/40"
-              style={{ width: `calc(${100 / MAP_VIEW_OPTIONS.length}% - 4px)` }}
-              animate={{ x: `${activeIndex * 100}%` }}
-              transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.6 }}
-            />
-            {MAP_VIEW_OPTIONS.map((opt) => {
-              const active = prefs.map_view === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => void setPref('map_view', opt.value)}
-                  className={`relative z-10 flex-1 rounded-xl px-3 py-3 font-sans text-[12px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
-                    active
-                      ? 'text-drift-accent2'
-                      : 'text-drift-muted hover:text-drift-text'
-                  }`}
-                  title={opt.hint}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-        </SettingExplainer>
+    <FullPageCard onClose={onClose} title="Mapa" ariaLabel="Mapa">
+      <div className="pb-8 font-sans">
+        <Callout className="mx-4 mt-1">
+          Quando você abre o mapa de um post, ele pode começar na região por onde o post passou ou no mundo
+          inteiro. Dá para aproximar e afastar depois.
+        </Callout>
+        <div className="mx-3 mt-4">
+          <Segmented<MapView>
+            ariaLabel="Enquadramento ao abrir o mapa"
+            items={MAP_VIEW_OPTIONS}
+            value={current.value}
+            onChange={(v) => void setPref('map_view', v)}
+          />
+        </div>
+        <p className="mx-4 mt-3 min-h-[40px] text-[13px] leading-[1.45] text-drift-body" aria-live="polite">
+          {current.hint}
+        </p>
       </div>
     </FullPageCard>
   )
@@ -1080,26 +1023,25 @@ export function PeersCard({ onClose }: CardProps) {
 }
 
 // ─── DiagnosticCard ──────────────────────────────────────────────
+//
+// v3.1 (Rodada 2 · F5): "Reconstruir banco local" (linha de Ajustes ›
+// Sistema). Duas ações manuais: buscar todos os meus posts (sem limite
+// de data) e reconstruir o banco deste aparelho. A chave e as
+// preferências ficam.
 
 export function DiagnosticCard({ onClose }: CardProps) {
-  // useAccordion removido (refactor 2026-05-18): SettingExplainer cards
-  // já têm hierarquia visual própria + always-visible meta. Accordion
-  // era pra reduzir clutter; primitive resolve com layout claro.
   const [rebuilding, setRebuilding] = useState(false)
   const npub = useBootStore((s) => s.identity?.npub) ?? null
   const rebuildsInProgress = useSyncStore((s) => s.rebuildsInProgress)
   const historyRebuilding = npub ? rebuildsInProgress.includes(npub) : false
 
-  // V9.10 (user report 2026-05-09 "cliente novo não está recebendo
-  // mensagens do antigo 0.2-0.4"): startSync usa janela de 7d
-  // (INITIAL_WINDOW_SECONDS) — eventos antigos do mesmo nsec ficam fora
-  // do filter. Trigger explícito de rebuildIdentityHistory puxa TUDO
-  // do npub atual (filter authors=[npub], sem since), atravessando
-  // qualquer cap temporal. Útil pra migração entre devices/versões.
+  // V9.10: startSync só olha os últimos 7 dias. Aqui buscamos TUDO da
+  // identidade atual (authors=[npub], sem since), útil ao trocar de
+  // aparelho ou de versão.
   async function handleFetchHistory() {
     if (!npub) {
-      await dialog.alert('identidade não disponível — boot incompleto', {
-        title: 'erro',
+      await dialog.alert('A identidade ainda está carregando. Tente de novo em instantes.', {
+        title: 'Ainda não deu',
       })
       return
     }
@@ -1107,24 +1049,23 @@ export function DiagnosticCard({ onClose }: CardProps) {
     try {
       await rebuildIdentityHistory(npub)
       await dialog.alert(
-        'busca concluída. Eventos antigos do seu nsec foram materializados localmente. Pode ser necessário scrollar/recarregar pra ver no feed.',
-        { title: 'histórico reconstruído' },
+        'Os posts antigos que os relays ainda guardam foram baixados para este aparelho. Pode ser preciso recarregar o feed para ver.',
+        { title: 'Busca concluída' },
       )
     } catch (err) {
-      await dialog.alert(
-        `Falha: ${err instanceof Error ? err.message : String(err)}`,
-        { title: 'erro' },
-      )
+      await dialog.alert(`Não deu: ${err instanceof Error ? err.message : String(err)}`, {
+        title: 'Busca falhou',
+      })
     }
   }
 
   async function handleRebuild() {
     const ok = await dialog.confirm(
-      'Identidade (nsec) e preferências serão preservadas. Posts, spreads, buries e reports locais serão apagados — tudo re-sincroniza dos relays automaticamente.\n\nÚtil quando o banco entrou em estado inconsistente após upgrade.',
+      'A chave e as preferências ficam. Posts, drifts, sinks e denúncias guardados neste aparelho são apagados e baixados de novo dos relays.\n\nO app recarrega em seguida.',
       {
-        title: 'reconstruir banco local',
+        title: 'Reconstruir banco local?',
         dangerous: true,
-        okLabel: 'reconstruir',
+        okLabel: 'Reconstruir',
       },
     )
     if (!ok) return
@@ -1134,72 +1075,55 @@ export function DiagnosticCard({ onClose }: CardProps) {
       location.reload()
     } catch (err) {
       setRebuilding(false)
-      await dialog.alert(
-        `Falha ao reconstruir: ${err instanceof Error ? err.message : String(err)}`,
-        { title: 'erro' },
-      )
+      await dialog.alert(`Não deu: ${err instanceof Error ? err.message : String(err)}`, {
+        title: 'Reconstrução falhou',
+      })
     }
   }
 
   return (
     <FullPageCard
       onClose={onClose}
-      title="diagnóstico"
-      ariaLabel="diagnóstico — redefinir cache"
+      title="Reconstruir banco local"
+      ariaLabel="Reconstruir banco local"
       escDismissible={!rebuilding}
     >
-      <div className="space-y-3 px-4 py-5">
-        <AccordionGroup defaultOpen="first">
-        <SettingExplainer
-          accordionId="diag-fetch-history"
-          label="buscar histórico antigo"
-          description="O app só sincroniza posts dos últimos 7 dias por default ao iniciar. Se você usa o mesmo nsec há mais tempo, posts antigos podem estar fora dessa janela. Este botão força uma busca completa."
-          impact="O app consulta todos os relays atuais buscando QUALQUER post seu (kind 9078) sem limite de data. Pode demorar minutos em rede lenta. Posts encontrados materializam no SQLite local."
-          defaultExplained="Não roda automático — só quando você pede. A janela inicial de 7 dias cobre 90% dos casos sem custo de banda."
-          reversible
-          level="advanced"
-          reference="manifesto §3 — identidade portável"
-        >
-          <button
-            onClick={handleFetchHistory}
-            disabled={historyRebuilding || !npub}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-          >
-            {historyRebuilding ? (
-              'reconstruindo…'
-            ) : (
-              <>
-                <RefreshIcon size={14} /> buscar histórico
-              </>
-            )}
-          </button>
-        </SettingExplainer>
+      <div className="pb-8 font-sans">
+        <Group title="Meus posts antigos" className="!mt-1">
+          <div className="space-y-3 px-4 py-3.5">
+            <p className="text-[13px] leading-[1.45] text-drift-body">
+              Ao abrir, o app baixa só os últimos 7 dias. Se você usa esta identidade há mais tempo, busque o resto
+              aqui. Em rede lenta pode levar alguns minutos.
+            </p>
+            <Btn
+              kind="line"
+              className="w-full disabled:opacity-50"
+              onClick={() => void handleFetchHistory()}
+              disabled={historyRebuilding || !npub}
+            >
+              <RefreshIcon size={16} />
+              {historyRebuilding ? 'Buscando…' : 'Buscar todos os meus posts'}
+            </Btn>
+          </div>
+        </Group>
 
-        <SettingExplainer
-          accordionId="diag-rebuild"
-          label="redefinir cache local"
-          description="Apaga todos os posts, drifts (kind 9079), sinks (kind 9080) e reports do banco local. Identidade (nsec) e preferências ficam intactas. O app re-sincroniza tudo dos relays na próxima vez que abrir."
-          impact="Útil quando o app fica em estado estranho após atualização ou banco corrompeu. Você não perde nada permanentemente — os relays guardam os eventos imutáveis. Pode levar alguns segundos pra re-sincronizar."
-          defaultExplained="Action manual — só roda quando você pede. Cache normal não precisa de redefinição."
-          warning="Mudança no banco local. Identidade preservada, mas o app vai recarregar e re-sincronizar do zero."
-          reversible
-          level="advanced"
-        >
-          <button
-            onClick={handleRebuild}
-            disabled={rebuilding}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-warning/40 bg-drift-warning/10 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/20 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/40"
-          >
-            {rebuilding ? (
-              'reconstruindo…'
-            ) : (
-              <>
-                <RefreshIcon size={14} /> redefinir cache local
-              </>
-            )}
-          </button>
-        </SettingExplainer>
-        </AccordionGroup>
+        <Group title="Banco deste aparelho">
+          <div className="space-y-3 px-4 py-3.5">
+            <p className="text-[13px] leading-[1.45] text-drift-body">
+              Para quando algo travou depois de uma atualização. Apaga o que está guardado neste aparelho e baixa
+              de novo dos relays. A chave e as preferências ficam.
+            </p>
+            <Btn
+              kind="alert"
+              className="w-full disabled:opacity-50"
+              onClick={() => void handleRebuild()}
+              disabled={rebuilding}
+            >
+              {rebuilding ? 'Reconstruindo…' : 'Reconstruir banco local'}
+            </Btn>
+          </div>
+        </Group>
+        <Note>Nada se perde: os relays guardam os posts. Só leva alguns segundos para baixar de novo.</Note>
       </div>
     </FullPageCard>
   )
@@ -1385,28 +1309,14 @@ export function PermissionsCard({ onClose }: CardProps) {
   )
 }
 
-// ─── SovereigntyCard ────────────────────────────────────────────
+// ─── SovereigntyCard ─────────────────────────────────────────────
 //
-// Sovereignty / power-user: UI pra 3 endpoints customizáveis shipped em
-// [f8db723] (Marshall NEEDS-FIX A/B/C 2026-05-17). Antes só editáveis
-// via SQLite direto. Card próprio (não dentro de NetworkMode/MapView)
-// porque mistura semânticas heterogêneas (upload + tiles + moderação)
-// que dividem único princípio: "rotear seu cliente pra infra própria".
-//
-// Manifesto §17 (sem chave mestra): user pode trocar nostr.build →
-// Blossom self-hosted (não dá nostr.build poder sobre conteúdo);
-// trocar CARTO tiles → OSM próprio (não dá CARTO seu IP); ajustar
-// threshold dinâmico (não confia no default do cliente). Cada campo
-// independente — empty/0 cai no default seguro.
-//
-// UX:
-//   - Inputs livres com hint do default
-//   - Validação client-side mínima (https://, {x}{y}{z}, integer ≥1);
-//     setPref filtra mais (em prefs.ts) — defense in depth
-//   - "limpar" botão por campo restaura default
-//   - aviso §28 no header: "fica neste dispositivo. nada sai daqui."
+// v3.1 (Rodada 2 · F5): "Servidores próprios". Endereço do servidor de
+// imagens, limite fixo de denúncias e o registro de data no Bitcoin
+// (OpenTimestamps). Campos com rótulo visível, Salvar/Limpar em Btn.
 
 interface SovereigntyFieldProps {
+  id: string
   label: string
   hint: string
   placeholder: string
@@ -1416,6 +1326,7 @@ interface SovereigntyFieldProps {
 }
 
 function SovereigntyField({
+  id,
   label,
   hint,
   placeholder,
@@ -1429,43 +1340,48 @@ function SovereigntyField({
   }, [value])
   const dirty = local !== value
   return (
-    <div className="space-y-1.5">
-      <label className="block font-sans text-[11px] uppercase tracking-meta text-drift-muted">
+    <div className="space-y-2 px-4 py-3.5">
+      <label htmlFor={id} className="block text-[13px] font-semibold text-drift-muted">
         {label}
       </label>
-      <p className="font-sans text-[10px] text-drift-muted/40 leading-relaxed">
+      <input
+        id={id}
+        type="text"
+        inputMode={inputMode}
+        value={local}
+        onChange={(e) => setLocal(e.target.value)}
+        placeholder={placeholder}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        aria-describedby={`${id}-hint`}
+        className={`min-h-12 w-full rounded-xl bg-drift-surface px-3.5 text-[15px] text-drift-text ring-[1.5px] ring-inset ring-drift-line placeholder:text-drift-muted ${FOCUS}`}
+      />
+      <p id={`${id}-hint`} className="text-[12px] leading-snug text-drift-muted">
         {hint}
       </p>
-      <div className="flex gap-1.5">
-        <input
-          type="text"
-          inputMode={inputMode}
-          value={local}
-          onChange={(e) => setLocal(e.target.value)}
-          placeholder={placeholder}
-          className="flex-1 min-w-0 rounded-lg border border-drift-border/40 bg-drift-surface/30 px-3 py-2 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-          aria-label={label}
-        />
-        <button
-          type="button"
+      <div className="flex gap-2">
+        <Btn
+          kind="ink"
+          className="flex-1"
           onClick={() => onCommit(local.trim())}
           disabled={!dirty}
-          className="shrink-0 rounded-lg border border-drift-accent/40 bg-drift-accent/10 px-3 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-accent transition-colors hover:bg-drift-accent/20 disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent/40"
+          ariaLabel={`Salvar ${label.toLowerCase()}`}
         >
-          salvar
-        </button>
-        <button
-          type="button"
+          Salvar
+        </Btn>
+        <Btn
+          kind="line"
+          className="flex-1 disabled:opacity-50"
           onClick={() => {
             setLocal('')
             onCommit('')
           }}
           disabled={value === ''}
-          className="shrink-0 rounded-lg border border-drift-border/40 bg-drift-surface/30 px-3 py-2 font-sans text-[11px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-          aria-label={`restaurar default de ${label}`}
+          ariaLabel={`Limpar ${label.toLowerCase()}`}
         >
-          limpar
-        </button>
+          Limpar
+        </Btn>
       </div>
     </div>
   )
@@ -1483,47 +1399,30 @@ export function SovereigntyCard({ onClose }: CardProps) {
   }
 
   return (
-    <FullPageCard
-      onClose={onClose}
-      title="soberania"
-      ariaLabel="endpoints customizáveis"
-    >
-      <div className="space-y-3 px-4 py-5">
-        <AccordionGroup defaultOpen="first">
-        <SettingExplainer
-          accordionId="sov-upload"
-          label="onde upload de imagens vai parar"
-          description="Quando você anexa foto a um post, o arquivo é enviado pra um servidor externo (não é Nostr — Nostr só guarda o link). Aqui você escolhe qual servidor recebe."
-          impact="O default (nostr.build) é gratuito mas conhece seu IP e o conteúdo. Trocar pra Blossom self-hosted, hospedagem própria ou IPFS gateway tira esse conhecimento da nostr.build. URL completa (https://) ou vazio pra usar o default."
-          defaultExplained="nostr.build — gratuito, sem cadastro, aceita usuários anônimos. Bom enough pra MVP, troque se quer mais isolamento."
-          reversible
-          level="advanced"
-          reference="manifesto §17 — sem chave mestra"
-        >
+    <FullPageCard onClose={onClose} title="Servidores próprios" ariaLabel="Servidores próprios">
+      <div className="pb-8 font-sans">
+        <Callout className="mx-4 mt-1">
+          Troque os serviços que o app usa por padrão pelos seus. Vazio volta ao padrão.
+        </Callout>
+
+        <Group title="Envio de imagens">
           <SovereigntyField
-            label="endpoint de upload"
-            hint="URL completa do servidor que aceita upload"
+            id="sov-upload"
+            label="Endereço do servidor"
+            hint="Recebe as fotos dos seus posts. O padrão (nostr.build) é grátis, mas vê seu IP e a foto. Use o endereço completo, com https://."
             placeholder="https://blossom.exemplo.com/upload"
             value={prefs.upload_endpoint ?? ''}
             inputMode="url"
             onCommit={commitUpload}
           />
-        </SettingExplainer>
+        </Group>
 
-        <SettingExplainer
-          accordionId="sov-threshold"
-          label="quantos reports pra esconder um post"
-          description="Quando muitos usuários reportam o mesmo post, o app esconde ele do feed local (não apaga — só esconde). Esse número é dinâmico por padrão (ajusta com volume da rede). Você pode forçar um valor fixo."
-          impact="Threshold baixo (ex: 3) = mais posts somem do feed cedo (sensível a abusos coordenados). Threshold alto (ex: 50) = posts ficam por mais tempo (resiste a campanha de reports). Empty/0 = volta pro algoritmo dinâmico."
-          defaultExplained="Dinâmico — 0,1% dos usuários ativos nos últimos 30 dias, mínimo 5 pontos (3 pra ilegal). Funciona bem na maioria dos casos."
-          reversible
-          level="advanced"
-          reference="manifesto §26 — moderação comunitária"
-        >
+        <Group title="Denúncias">
           <SovereigntyField
-            label="threshold fixo"
-            hint="integer ≥ 1 OU vazio pra dinâmico"
-            placeholder="(dinâmico)"
+            id="sov-threshold"
+            label="Limite de denúncias"
+            hint="Quantas denúncias escondem um post neste aparelho. Vazio: o app ajusta sozinho pelo tamanho da rede (mínimo 5)."
+            placeholder="Automático"
             value={
               prefs.report_threshold_override && prefs.report_threshold_override > 0
                 ? String(prefs.report_threshold_override)
@@ -1532,26 +1431,20 @@ export function SovereigntyCard({ onClose }: CardProps) {
             inputMode="numeric"
             onCommit={commitThreshold}
           />
-        </SettingExplainer>
+        </Group>
 
-        <SettingExplainer
-          accordionId="sov-ots"
-          label="âncora de antiguidade no Bitcoin"
-          description="O app carimba seu primeiro evento no Bitcoin via OpenTimestamps (grátis, sem carteira). É isso que prova há quanto tempo sua identidade existe — a data do evento em si qualquer um poderia falsificar."
-          impact="Ligado: o app envia um hash do seu post mais antigo a calendários OpenTimestamps públicos (eles veem seu IP e esse hash; depois que a prova é publicada, dá pra ligar o hash à sua conta) e, horas depois, publica a prova. Desligado: o app não carimba. Se você ainda não tem âncora, sua antiguidade fica 0 e seu DRIFT e suas denúncias pesam só o que pessoas com peso te deram. Uma âncora já publicada continua valendo. Pra conferir âncoras de outras pessoas o app consulta mempool.space e blockstream.info (exceto em modo Tor/onion, onde nada disso roda)."
-          defaultExplained="Ligado — sem tempo provado, qualquer um criaria mil contas 'antigas' de graça."
-          reversible
-          level="advanced"
-          reference="manifesto §22 (score determinístico) + §33 (anti-spam pela mecânica social)"
-        >
-          <Toggle
-            label="carimbar no Bitcoin"
-            hint="OpenTimestamps · NIP-03"
-            value={prefs.ots_stamping_enabled}
+        <Group title="Data da identidade">
+          <ToggleRow
+            label="Registrar a data no Bitcoin"
+            sub="Prova há quanto tempo sua identidade existe. Sem isso, sua antiguidade fica zero."
+            checked={prefs.ots_stamping_enabled}
             onChange={(v) => void setPref('ots_stamping_enabled', v)}
           />
-        </SettingExplainer>
-        </AccordionGroup>
+        </Group>
+        <Note>
+          Ligado, o app manda um resumo do seu post mais antigo a serviços públicos de registro de data, que veem
+          seu IP. Um registro já publicado continua valendo se você desligar.
+        </Note>
       </div>
     </FullPageCard>
   )
@@ -1559,91 +1452,45 @@ export function SovereigntyCard({ onClose }: CardProps) {
 
 // ─── MenuDetailCard ────────────────────────────────────────────────
 //
-// Phase 6 (2026-05-19 user pivot): substitui binário 'show_advanced_
-// settings' por 4 flags granulares. User decide POR CATEGORIA que tipo
-// de detalhe vê em todas as settings explainers do app.
+// Phase 6: 4 flags granulares (menu_detail_show_*). v3.1 (Rodada 2 · F5):
+// "Detalhes nas telas", uma chave por flag. Muda só o que aparece na
+// tela, não como o app funciona.
 
 export function MenuDetailCard({ onClose }: CardProps) {
   const prefs = usePrefsStore()
   return (
-    <FullPageCard
-      onClose={onClose}
-      title="menu detalhado"
-      ariaLabel="quanto detalhe mostrar nas configurações"
-    >
-      <div className="space-y-3 px-4 py-5">
-        <p className="font-sans text-[12px] leading-relaxed text-drift-body">
-          Cada setting do Drift pode mostrar mais ou menos contexto.
-          Aqui você decide POR CATEGORIA que tipos de detalhe quer ver
-          em todas as outras configurações. Mexer aqui não muda
-          comportamento — só o que aparece na tela.
-        </p>
-
-        <AccordionGroup defaultOpen="first">
-          <SettingExplainer
-            accordionId="menu-detail-details"
-            label="detalhes (impacto / default / reversível)"
-            description="Cada setting pode mostrar 3 linhas extras: o IMPACTO observável quando você muda, o DEFAULT (e por que é o que é) e se a mudança é REVERSÍVEL."
-            impact="Quando on, settings explicam mais. Quando off, você vê só descrição + controle (visual mais limpo, útil pra quem já conhece o app)."
-            defaultExplained="On por default — info essencial pra entender o que cada setting faz antes de mudar."
-            reversible
-          >
-            <Toggle
-              label="mostrar detalhes"
-              hint="impacto + default + reversível em cada setting"
-              value={prefs.menu_detail_show_details}
-              onChange={(v) => setPref('menu_detail_show_details', v)}
-            />
-          </SettingExplainer>
-
-          <SettingExplainer
-            accordionId="menu-detail-manifesto"
-            label="referências do manifesto"
-            description="Algumas settings linkam pro manifesto do Drift (§17, §28, etc.) — explicação política/normativa do POR QUÊ aquela funcionalidade existe."
-            impact="Quando on, link 'Referência: manifesto §X' aparece no rodapé das settings que têm. Quando off, settings ficam livres de jargão normativo."
-            defaultExplained="Off por default — jargão pra quem quer fundo histórico/político. Curiosos podem ligar."
-            reversible
-          >
-            <Toggle
-              label="mostrar referências"
-              hint="links pro manifesto quando uma setting tem um"
-              value={prefs.menu_detail_show_manifesto}
-              onChange={(v) => setPref('menu_detail_show_manifesto', v)}
-            />
-          </SettingExplainer>
-
-          <SettingExplainer
-            accordionId="menu-detail-how-it-works"
-            label="como funciona"
-            description="Sections de 'como funciona' em settings complexas (ex: Sua Lente). Explica o sistema por trás, não só o controle visível."
-            impact="Quando on, accordion 'como funciona' fica EXPANDIDO por default. Quando off, fica colapsado — user expande manualmente se quiser."
-            defaultExplained="Off por default — maioria dos users não precisa do internals; expandem quando curiosos."
-            reversible
-          >
-            <Toggle
-              label="expandir 'como funciona'"
-              hint="abre as seções de explicação por default"
-              value={prefs.menu_detail_show_how_it_works}
-              onChange={(v) => setPref('menu_detail_show_how_it_works', v)}
-            />
-          </SettingExplainer>
-
-          <SettingExplainer
-            accordionId="menu-detail-algorithm"
-            label="detalhes de algoritmo"
-            description="Parágrafos que mencionam algoritmos por nome (Personalized PageRank, thresholds dinâmicos, decay temporal, etc.) — info técnica pra entender o cálculo."
-            impact="Quando on, settings com explicação algorítmica mostram o nome + parâmetros. Quando off, dizem só o efeito ('prioriza quem você segue' em vez de 'PageRank com α=0.85')."
-            defaultExplained="Off por default — só entusiastas/devs precisam dos nomes. Quem quer entender O QUE muda já tem 'detalhes' (impacto)."
-            reversible
-          >
-            <Toggle
-              label="mostrar nomes de algoritmos"
-              hint="PageRank, thresholds, decays — info técnica"
-              value={prefs.menu_detail_show_algorithm}
-              onChange={(v) => setPref('menu_detail_show_algorithm', v)}
-            />
-          </SettingExplainer>
-        </AccordionGroup>
+    <FullPageCard onClose={onClose} title="Detalhes nas telas" ariaLabel="Detalhes nas telas">
+      <div className="pb-8 font-sans">
+        <Callout className="mx-4 mt-1">
+          Quanto de explicação cada ajuste mostra. Mexer aqui muda só o que aparece na tela, não como o app
+          funciona.
+        </Callout>
+        <Group>
+          <ToggleRow
+            label="O que muda em cada ajuste"
+            sub="O efeito, o padrão e se dá para desfazer."
+            checked={prefs.menu_detail_show_details}
+            onChange={(v) => void setPref('menu_detail_show_details', v)}
+          />
+          <ToggleRow
+            label="Referências ao manifesto"
+            sub="De qual parte do manifesto vem cada ajuste."
+            checked={prefs.menu_detail_show_manifesto}
+            onChange={(v) => void setPref('menu_detail_show_manifesto', v)}
+          />
+          <ToggleRow
+            label="Abrir “Como funciona”"
+            sub="As explicações já começam abertas."
+            checked={prefs.menu_detail_show_how_it_works}
+            onChange={(v) => void setPref('menu_detail_show_how_it_works', v)}
+          />
+          <ToggleRow
+            label="Nomes dos cálculos"
+            sub="Mostra o nome técnico do cálculo junto do efeito."
+            checked={prefs.menu_detail_show_algorithm}
+            onChange={(v) => void setPref('menu_detail_show_algorithm', v)}
+          />
+        </Group>
       </div>
     </FullPageCard>
   )

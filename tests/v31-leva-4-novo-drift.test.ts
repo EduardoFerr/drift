@@ -5,8 +5,8 @@
  * Prova: abrir/publicar (onPublish recebe as partes; o post volta pelo eco
  * no caller); 250/250 e o campo para de aceitar; descrição da imagem vai no
  * `alt`; partes em cartões e contador "N de M · seu peso"; avisos em
- * português; escolher "Cidade" pede permissão; imagem que não subiu não
- * segura o texto.
+ * português; escolher "Cidade" pede permissão; imagem que não subiu
+ * bloqueia "Publicar" até tirar (revisão do PR 13), e aí o texto vai sem ela.
  * Contraprova: vazio → Publicar desabilitado; Esc não publica; sem espaço
  * pelo peso "Adicionar parte" some e mostra o motivo; "Desligado" nunca
  * pede permissão; outra identidade + local pede confirmação.
@@ -27,6 +27,25 @@ vi.mock('../src/lib/blobs', () => ({
   uploadBlob: (...a: unknown[]) => H.upload(...a),
   BlobError: class BlobError extends Error {},
 }))
+// Rodada 2: anexar abre "Ajustar foto" (testada em v31-r2-compor-*); aqui
+// um dublê que devolve a foto já regravada ao tocar "Usar".
+vi.mock('../src/components/Create/CropScreen', async () => {
+  const { createElement: h } = await import('react')
+  return {
+    CropScreen: (p: { onDone: (r: unknown) => void; onCancel: () => void }) =>
+      h('div', { 'data-crop-screen': 'true' }, [
+        h(
+          'button',
+          {
+            key: 'u',
+            type: 'button',
+            onClick: () => p.onDone({ blob: new Blob(['x'], { type: 'image/jpeg' }), width: 4, height: 5, format: 'retrato' }),
+          },
+          'Usar',
+        ),
+      ]),
+  }
+})
 vi.mock('../src/lib/dialog', () => ({
   dialog: { confirm: (...a: unknown[]) => H.confirm(...a), alert: vi.fn(), prompt: vi.fn() },
 }))
@@ -63,6 +82,8 @@ function firstField() {
 }
 
 beforeEach(() => {
+  URL.createObjectURL = vi.fn(() => 'blob:local-1')
+  URL.revokeObjectURL = vi.fn()
   H.upload.mockReset()
   H.confirm.mockReset()
   usePrefsStore.setState({ location_granularity: 'off', upload_endpoint: undefined } as never)
@@ -144,6 +165,9 @@ describe('leva 4 · F65–F69 limite, partes, imagem, avisos — prova', () => {
     await act(async () => {
       fireEvent.change(input, { target: { files: [new File(['x'], 'f.jpg', { type: 'image/jpeg' })] } })
     })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Usar' }))
+    })
     const alt = await screen.findByLabelText('descrição da imagem da parte 1')
     fireEvent.change(alt, { target: { value: 'Barraca de caju' } })
     await act(async () => {
@@ -153,7 +177,7 @@ describe('leva 4 · F65–F69 limite, partes, imagem, avisos — prova', () => {
     expect(arg.imetas[0]!.alt).toBe('Barraca de caju')
   })
 
-  it('17g: a imagem que não subiu não segura o texto (vai sem ela)', async () => {
+  it('17g (revisão do PR 13): a imagem que não subiu bloqueia até tirar; aí o texto vai sem ela', async () => {
     H.upload.mockRejectedValue(new Error('sem conexão'))
     const { onPublish } = setup()
     fireEvent.change(firstField(), { target: { value: 'Inscrições abertas.' } })
@@ -161,8 +185,13 @@ describe('leva 4 · F65–F69 limite, partes, imagem, avisos — prova', () => {
     await act(async () => {
       fireEvent.change(input, { target: { files: [new File(['x'], 'f.jpg', { type: 'image/jpeg' })] } })
     })
-    expect(await screen.findByText('A imagem não subiu')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Usar' }))
+    })
+    expect(await screen.findByText('A foto não subiu')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+    expect(publishBtn().disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Tirar foto' }))
     expect(publishBtn().disabled).toBe(false)
     await act(async () => {
       fireEvent.click(publishBtn())

@@ -15,9 +15,9 @@
  *    "size 245678",
  *    "dim 1920x1080"]
  *
- * Cada elemento (após "imeta") é `"<key> <value>"` separado por espaço
- * único. Valores não podem conter espaço — limitação NIP-94. Usar
- * codificação hex/base64/URL onde necessário.
+ * Cada elemento (após "imeta") é `"<key> <value>"`: a chave termina no
+ * PRIMEIRO espaço e o resto é o valor (NIP-92), então o valor pode ter
+ * espaço — `alt minha foto` é válido. Só quebra de linha é proibida.
  *
  * **Drift extensions sobre NIP-94** (RFC §3.5):
  *   - `cid <bafy...>`: CID IPFS Helia, codec=raw + sha2-256 (RFC §3.5.1).
@@ -69,11 +69,12 @@ export interface BlobMeta {
  *   4. `m <mime>` `size <n>` `dim <WxH>` `alt <...>` `blurhash <...>`
  *   5. `cid <...>` — Drift extension, último (clientes não-Drift ignoram)
  *
- * Valores com espaço **lançam** — wire format NIP-94 não suporta. Caller
- * pode normalizar antes (ex.: alt longo → quebra em alt + summary).
+ * Valor pode ter espaço (NIP-92 separa chave e valor só no primeiro
+ * espaço). Rodada 2: antes um `alt` com espaço lançava aqui e `createPost`
+ * pulava a tag inteira — o post saía sem `dim`, `x` e `alt`.
  *
  * @throws Error se nenhum `url` nem `cid` está presente (tag inútil).
- * @throws Error se algum valor contém espaço.
+ * @throws Error se algum valor contém quebra de linha.
  */
 export function buildImetaTag(meta: BlobMeta): string[] {
   if (!meta.url && !meta.cid) {
@@ -96,10 +97,8 @@ export function buildImetaTag(meta: BlobMeta): string[] {
 }
 
 function kv(key: string, value: string): string {
-  if (value.includes(' ')) {
-    throw new Error(
-      `imeta value pra "${key}" não pode conter espaço (NIP-94 wire format): "${value}"`,
-    )
+  if (/[\r\n]/.test(value)) {
+    throw new Error(`imeta value pra "${key}" não pode conter quebra de linha: "${value}"`)
   }
   return `${key} ${value}`
 }
@@ -123,8 +122,8 @@ export function parseImetaTag(tag: string[]): BlobMeta | null {
     const entry = tag[i]
     if (typeof entry !== 'string') continue
 
-    // Split no PRIMEIRO espaço; valor não pode ter espaço, mas
-    // string.split(' ', 2) joga o resto fora — usa indexOf.
+    // Split no PRIMEIRO espaço (NIP-92): o valor pode ter espaço (alt),
+    // e string.split(' ', 2) jogaria o resto fora — usa indexOf.
     const sp = entry.indexOf(' ')
     if (sp <= 0) continue
 

@@ -1,6 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { LazyMotion } from 'framer-motion'
+import { LazyMotion, MotionConfig } from 'framer-motion'
 import App from './App.tsx'
 import { AppErrorBoundary } from './components/UI/AppErrorBoundary'
 import './index.css'
@@ -117,11 +117,17 @@ if (import.meta.env.DEV) {
 // estão mais em uso após migrar SwipeHandler, ReplySheet (pointer
 // events + RAF) e FeedTabs (animate x). `strict` faz `motion.*` direto
 // lançar erro em dev — força adoção do `m.*` (evita regressão).
+//
+// MotionConfig reducedMotion="user": com "reduzir movimento" ligado no
+// sistema, o framer-motion pula animações de transform/layout (diálogos,
+// folhas, abas) e mantém só opacidade e cor.
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AppErrorBoundary>
       <LazyMotion features={loadMotionFeatures} strict>
-        <App />
+        <MotionConfig reducedMotion="user">
+          <App />
+        </MotionConfig>
       </LazyMotion>
     </AppErrorBoundary>
   </React.StrictMode>,

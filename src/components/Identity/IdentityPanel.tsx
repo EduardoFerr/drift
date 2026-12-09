@@ -22,7 +22,8 @@ import {
   isPasskeySupported,
 } from '../../lib/passkey'
 import type { DriftIdentity } from '../../types/drift'
-import { CopyIcon, CheckIcon, DownloadIcon, WarningIcon, PlusIcon, XIcon } from '../UI/Icons'
+import { CopyIcon, CheckIcon, DownloadIcon, WarningIcon } from '../UI/Icons'
+import { Btn, Callout, FOCUS, Segmented } from '../Settings/v31-ui'
 import {
   formatLastExposed,
   isOverRateLimit,
@@ -71,19 +72,18 @@ export function IdentityPanel({ identity, onClose, initialTab = 'backup' }: Prop
   const [tab, setTab] = useState<IdentityPanelTab>(initialTab)
 
   return (
-    <FullPageCard onClose={onClose} title="sua identidade" ariaLabel="sua identidade">
-      <div className="space-y-3 px-4 py-5">
-        <div className="flex gap-1.5 rounded-2xl border border-drift-border/40 bg-drift-surface/50 p-1.5">
-          <IdTabBtn active={tab === 'backup'} onClick={() => setTab('backup')}>
-            backup
-          </IdTabBtn>
-          <IdTabBtn active={tab === 'import'} onClick={() => setTab('import')}>
-            importar
-          </IdTabBtn>
-          <IdTabBtn active={tab === 'passkey'} onClick={() => setTab('passkey')}>
-            passkey
-          </IdTabBtn>
-        </div>
+    <FullPageCard onClose={onClose} title="Sua identidade" ariaLabel="Sua identidade">
+      <div className="space-y-4 px-4 pb-8 pt-1 font-sans">
+        <Segmented<IdentityPanelTab>
+          ariaLabel="Sua identidade"
+          items={[
+            { value: 'backup', label: 'Backup' },
+            { value: 'import', label: 'Importar' },
+            { value: 'passkey', label: 'Passkey' },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
 
         <div className="min-w-0">
           {tab === 'backup' && <BackupTab identity={identity} />}
@@ -95,28 +95,21 @@ export function IdentityPanel({ identity, onClose, initialTab = 'backup' }: Prop
   )
 }
 
-function IdTabBtn({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`flex-1 rounded-xl px-3 py-2 font-sans text-[11px] uppercase tracking-meta transition-colors ${
-        active
-          ? 'bg-drift-accent2 text-drift-bg'
-          : 'text-drift-muted/70 hover:text-drift-text'
-      }`}
-    >
+/** Rótulo de campo v3.1 (13 px, cinza, caixa normal). */
+function FieldLabel({ children, htmlFor, id }: { children: React.ReactNode; htmlFor?: string; id?: string }) {
+  const cls = 'block text-[13px] font-semibold text-drift-muted'
+  return htmlFor ? (
+    <label htmlFor={htmlFor} className={cls}>
       {children}
-    </button>
+    </label>
+  ) : (
+    <span id={id} className={cls}>
+      {children}
+    </span>
   )
 }
+
+const BOX = 'min-w-0 break-all rounded-xl bg-drift-surface px-3.5 py-3 font-mono text-[13px] ring-1 ring-inset ring-drift-line'
 
 // ─── Backup ──────────────────────────────────────────────────────────
 
@@ -278,83 +271,74 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
   const overLimit = isOverRateLimit()
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Audit chip de exposição — auditoria de comportamento próprio
-          (Satoshi guard 2026-05-17). Aparece só se já houve ≥1 exposição.
-          Color escala: muted (>1h atrás) → warning (rate limit hit). */}
+          (Satoshi guard 2026-05-17). Aparece só se já houve ≥1 exposição. */}
       {lastExposedLabel && (
         <div
           role="status"
           aria-live="polite"
-          className={`flex items-center gap-2 rounded-xl border px-3 py-2 font-sans text-[10px] uppercase tracking-meta ${
-            overLimit
-              ? 'border-drift-warning/40 bg-drift-warning/5 text-drift-warning'
-              : 'border-drift-border/30 bg-drift-surface/30 text-drift-muted/70'
+          className={`flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-[13px] ring-1 ring-inset ${
+            overLimit ? 'text-drift-warning ring-drift-warning' : 'text-drift-muted ring-drift-line'
           }`}
         >
           <span className="shrink-0" aria-hidden="true">
-            {overLimit ? <WarningIcon size={12} /> : <CheckIcon size={12} />}
+            {overLimit ? <WarningIcon size={14} /> : <CheckIcon size={14} />}
           </span>
           <span>
-            última exposição: {lastExposedLabel}
+            Última exposição: {lastExposedLabel}
             {overLimit && (
               <>
                 {' · '}
-                <strong className="text-drift-warning">
-                  3+ nos últimos 10 min
-                </strong>
+                <strong className="font-semibold">3+ nos últimos 10 min</strong>
               </>
             )}
           </span>
         </div>
       )}
 
-      <div>
-        <div className="mb-1.5 flex items-center justify-between px-1">
-          <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
-            npub público
-          </span>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <FieldLabel id="npub-label">Chave pública</FieldLabel>
           <button
+            type="button"
             onClick={() => void handleCopyNpub()}
-            aria-label="copiar npub"
-            title={npubCopied ? 'copiado' : 'copiar npub'}
-            className="inline-flex h-11 min-w-[44px] items-center justify-center gap-1 rounded font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-accent2 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            aria-label="Copiar a chave pública"
+            className={`inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold text-drift-text ${FOCUS}`}
           >
             {npubCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-            <span aria-live="polite">{npubCopied ? 'copiado' : 'copiar'}</span>
+            <span aria-live="polite">{npubCopied ? 'Copiada' : 'Copiar'}</span>
           </button>
         </div>
-        <div className="min-w-0 break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text">
+        <div className={`${BOX} text-drift-text`}>
           {identity.npubBech32}
         </div>
+        <p className="text-[12px] text-drift-muted">Pode mostrar para quem quiser. É como os outros encontram você.</p>
       </div>
 
-      <div>
-        <div className="mb-1.5 flex items-center justify-between px-1">
-          <span className="font-sans text-[10px] uppercase tracking-meta text-drift-danger/80">
-            nsec privado
-          </span>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <FieldLabel id="nsec-label">Chave secreta</FieldLabel>
           <button
+            type="button"
             onClick={() => void handleToggleReveal()}
-            title={
-              reveal
-                ? 'ocultar automaticamente em 60s'
-                : 'revelar — auto-oculta em 60s · pode pedir passkey'
-            }
-            className="font-sans text-[10px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            aria-label={reveal ? 'Ocultar a chave secreta' : 'Mostrar a chave secreta'}
+            className={`inline-flex h-11 min-w-[44px] items-center justify-center rounded-lg px-2 text-[13px] font-semibold text-drift-text ${FOCUS}`}
           >
-            {reveal ? 'ocultar' : 'revelar'}
+            {reveal ? 'Ocultar' : 'Mostrar'}
           </button>
         </div>
 
         {/* Reveal/oculta com transição suave (Collapse — grid-rows + opacity,
-            respeita prefers-reduced-motion). Placeholder de dots e o painel
-            real coexistem em dois Collapse mutuamente exclusivos: um colapsa
-            enquanto o outro expande, sem pop. */}
+            respeita prefers-reduced-motion). Placeholder e o painel real
+            coexistem em dois Collapse mutuamente exclusivos. */}
         <Collapse open={!reveal}>
-          <div className="min-w-0 break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] leading-relaxed text-drift-muted/40">
-            ••••••••••••••••••••••••••••••••••••••••••••••••••••••••
+          <div className={`${BOX} text-drift-muted`}>
+            ••••••••••••••••••••••••••••••••••••••••
           </div>
+          <p className="mt-1.5 text-[12px] text-drift-muted">
+            Some sozinha depois de 60 s. Pode pedir a passkey.
+          </p>
         </Collapse>
 
         <Collapse open={reveal}>
@@ -362,107 +346,82 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
             {/* §8: o nsec só entra no DOM quando reveal === true. O Collapse
                 mantém o wrapper montado (altura 0) pra animar, mas o segredo
                 em si some do DOM ao ocultar — não fica em nó aria-hidden. */}
-            <div className="min-w-0 break-all rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-3 font-sans text-[12px] text-drift-danger">
+            <div className={`${BOX} text-drift-danger`}>
               {reveal ? identity.nsecBech32 : ''}
             </div>
 
             {/* QR code — caminho primário (sem clipboard exposure).
                 Manifesto §8 — preferir QR/download a copy. */}
-            <div className="rounded-xl border border-drift-accent2/25 bg-drift-surface/30 p-5">
+            <div className="rounded-2xl bg-drift-surface p-5 ring-1 ring-inset ring-drift-line">
               {qrUrl ? (
                 <div className="flex flex-col items-center gap-3">
-                  <img
-                    src={qrUrl}
-                    alt="QR code do nsec"
-                    className="rounded-lg"
-                    width={240}
-                    height={240}
-                  />
-                  <p className="text-center font-sans text-[10px] uppercase tracking-meta text-drift-accent2/70">
-                    escaneie pra importar em outro device
+                  <img src={qrUrl} alt="Código QR da chave secreta" className="rounded-lg" width={240} height={240} />
+                  <p className="text-center text-[13px] text-drift-muted">
+                    Leia com outro aparelho para importar lá.
                   </p>
                 </div>
               ) : (
-                <div className="grid h-[240px] place-items-center font-sans text-[11px] text-drift-muted/40">
-                  gerando QR…
-                </div>
+                <div className="grid h-[240px] place-items-center text-[13px] text-drift-muted">Gerando o código…</div>
               )}
             </div>
 
             {/* Download primary CTA — arquivo local, sem clipboard. */}
-            <button
-              onClick={handleDownload}
-              aria-label="baixar arquivo de backup"
-              title="Baixa um arquivo .json com nsec + npub + metadados. Guarde em local seguro."
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-accent2/40 bg-drift-accent2/10 px-3 py-3.5 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-            >
-              {downloaded ? <CheckIcon size={14} /> : <DownloadIcon size={14} />}
-              <span aria-live="polite">
-                {downloaded ? 'baixado' : 'baixar arquivo (recomendado)'}
-              </span>
-            </button>
+            <Btn kind="ink" className="w-full" onClick={() => void handleDownload()} ariaLabel="Baixar arquivo de backup (recomendado)">
+              {downloaded ? <CheckIcon size={16} /> : <DownloadIcon size={16} />}
+              <span aria-live="polite">{downloaded ? 'Baixado' : 'Baixar arquivo (recomendado)'}</span>
+            </Btn>
 
             {/* Warning Barney §8: clipboard pode vazar via Win+V/iCloud.
                 Visível ANTES do botão copy. */}
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-drift-warning/30 bg-drift-warning/5 px-3 py-2.5 font-sans text-[11px] leading-relaxed text-drift-warning"
+              className="flex items-start gap-2 rounded-[14px] px-3.5 py-3 text-[13px] leading-[1.45] text-drift-warning ring-1 ring-inset ring-drift-warning"
             >
               <span className="mt-0.5 shrink-0" aria-hidden="true">
                 <WarningIcon size={14} />
               </span>
               <span>
-                Copy expõe o nsec ao clipboard do sistema (histórico do
-                Windows com Win+V, área de transferência universal do iCloud,
-                gerenciadores de senhas e extensões do navegador podem ler).
-                <strong className="text-drift-warning"> Prefira QR ou arquivo</strong>.
+                Copiar põe a chave na área de transferência do sistema. O histórico do Windows (Win+V), a área de
+                transferência do iCloud, gerenciadores de senha e extensões do navegador podem ler.{' '}
+                <strong className="font-semibold">Prefira o código QR ou o arquivo.</strong>
               </span>
             </div>
 
             {/* Copy secondary — só pra quem entende o tradeoff. Com
                 countdown visível e auto-clear em 30s. */}
-            <button
-              onClick={handleCopy}
-              aria-label="copiar nsec apesar do risco"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/20 px-3 py-3 font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-warning/30 hover:text-drift-warning focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-            >
-              {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+            <Btn kind="line" className="w-full" onClick={() => void handleCopy()} ariaLabel="Copiar a chave secreta mesmo assim">
+              {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
               <span aria-live="polite">
                 {copied && clipboardTtlMs !== null
-                  ? `copiado · limpa em ${Math.ceil(clipboardTtlMs / 1000)}s`
+                  ? `Copiada · limpa em ${Math.ceil(clipboardTtlMs / 1000)} s`
                   : copied
-                  ? 'limpo do clipboard'
-                  : 'copiar mesmo assim'}
+                  ? 'Limpa da área de transferência'
+                  : 'Copiar mesmo assim'}
               </span>
-            </button>
+            </Btn>
           </div>
         </Collapse>
       </div>
 
       <Collapse open={reveal}>
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5 font-sans text-[12px] leading-relaxed text-drift-text transition-colors hover:border-drift-accent2/25 focus-within:ring-2 focus-within:ring-drift-accent2/40">
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-[14px] bg-drift-surface px-3.5 py-3 text-[13px] leading-[1.45] text-drift-body ring-1 ring-inset ring-drift-line focus-within:ring-2 focus-within:ring-drift-text">
           <input
             type="checkbox"
             checked={confirmed}
             onChange={(e) => setConfirmed(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-drift-accent2"
+            className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-drift-text"
           />
           <span>
-            Confirmo que <strong className="text-drift-text">guardei o nsec
-            em local seguro</strong> (papel, gerenciador de senhas, arquivo
-            offline). Entendo que perder isso = perder a identidade
-            permanentemente.
+            Guardei a chave secreta em lugar seguro (papel, gerenciador de senhas, arquivo fora da internet).
+            Entendo que perder a chave é perder a identidade.
           </span>
         </label>
       </Collapse>
 
-      <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[11px] leading-relaxed text-drift-warning">
-        Esta é a sua identidade na rede Drift. Quem tiver acesso a ela
-        controla a sua conta — pode publicar como você, drift e
-        sink como você. Guarde offline (papel, gerenciador de
-        senhas, fotografia em local seguro). Anthropic, Drift e Nostr
-        não conseguem recuperá-la se você perder.
-      </div>
+      <Callout>
+        Quem tem a chave secreta controla a sua conta: publica, dá Drift e dá Sink como você. Guarde fora da
+        internet. Ninguém consegue recuperá-la se você perder: nem o Drift, nem os relays.
+      </Callout>
     </div>
   )
 }
@@ -487,11 +446,11 @@ function ImportTab({ onClose }: { onClose: () => void }) {
       const text = await file.text()
       const backup = parseBackup(text)
       setNsec(backup.nsec)
-      setLoadedFrom(`${file.name} · npub ${backup.npub.slice(0, 14)}…`)
+      setLoadedFrom(`${file.name} · ${backup.npub.slice(0, 14)}…`)
     } catch (err) {
       const msg =
         err instanceof BackupParseError
-          ? `arquivo inválido (${err.cause}): ${err.message}`
+          ? `Arquivo inválido: ${err.message}`
           : err instanceof Error
           ? err.message
           : String(err)
@@ -503,15 +462,15 @@ function ImportTab({ onClose }: { onClose: () => void }) {
     setError(null)
     const trimmed = nsec.trim()
     if (!trimmed) {
-      setError('Cole uma chave nsec1 ou carregue um arquivo de backup.')
+      setError('Cole uma chave que começa com nsec1 ou carregue um arquivo de backup.')
       return
     }
     const ok = await dialog.confirm(
-      'Importar uma nova identidade APAGA a identidade atual deste dispositivo. Você fez backup da chave atual?',
+      'Importar troca a identidade deste aparelho: a atual sai daqui. Você fez o backup da chave atual?',
       {
-        title: 'importar nsec',
+        title: 'Importar chave?',
         dangerous: true,
-        okLabel: 'continuar',
+        okLabel: 'Importar',
       },
     )
     if (!ok) return
@@ -534,7 +493,7 @@ function ImportTab({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Track C.3 — file picker pra carregar backup .json. */}
       <div>
         <input
@@ -542,6 +501,8 @@ function ImportTab({ onClose }: { onClose: () => void }) {
           type="file"
           accept="application/json,.json"
           className="hidden"
+          aria-label="Arquivo de backup"
+          tabIndex={-1}
           onChange={(e) => {
             const file = e.target.files?.[0]
             if (file) void handleFileLoad(file)
@@ -549,79 +510,58 @@ function ImportTab({ onClose }: { onClose: () => void }) {
             e.target.value = ''
           }}
         />
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          disabled={busy}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-        >
-          <DownloadIcon size={14} />
-          carregar arquivo de backup (.json)
-        </button>
+        <Btn kind="line" className="w-full" onClick={() => fileInputRef.current?.click()} disabled={busy}>
+          <DownloadIcon size={16} />
+          Carregar arquivo de backup
+        </Btn>
         {loadedFrom && (
-          <div className="mt-2 truncate px-1 font-sans text-[11px] text-drift-accent2/80" title={loadedFrom}>
-            ✓ carregado: {loadedFrom}
-          </div>
+          <p className="mt-2 truncate text-[13px] text-drift-body" title={loadedFrom}>
+            Carregado: {loadedFrom}
+          </p>
         )}
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="h-px flex-1 bg-drift-border/40" />
-        <span className="font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
-          ou cole manual
-        </span>
-        <div className="h-px flex-1 bg-drift-border/40" />
+      <div className="flex items-center gap-3" aria-hidden="true">
+        <div className="h-px flex-1 bg-drift-line" />
+        <span className="text-[12px] text-drift-muted">ou cole a chave</span>
+        <div className="h-px flex-1 bg-drift-line" />
       </div>
 
-      <div>
-        <div className="mb-1.5 px-1 font-sans text-[10px] uppercase tracking-meta text-drift-muted/50">
-          chave nsec
-        </div>
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor="import-nsec">Chave secreta</FieldLabel>
         <textarea
+          id="import-nsec"
           value={nsec}
           onChange={(e) => setNsec(e.target.value)}
-          placeholder="nsec1..."
+          placeholder="nsec1…"
           rows={3}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
-          className="w-full break-all rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3 font-sans text-[12px] text-drift-text placeholder:text-drift-muted/70 focus:border-drift-accent2/40 focus:outline-none focus:ring-1 focus:ring-drift-accent2/20"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'import-error' : undefined}
+          className={`w-full resize-none break-all rounded-xl bg-drift-surface px-3.5 py-3 font-mono text-[14px] text-drift-text ring-[1.5px] ring-inset ring-drift-line placeholder:text-drift-muted ${FOCUS}`}
         />
       </div>
 
       {error && (
-        <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
+        <p id="import-error" role="alert" className="text-[13px] text-drift-danger">
           {error}
-        </div>
+        </p>
       )}
 
-      <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[11px] leading-relaxed text-drift-warning">
-        Importar substitui a identidade atual. Posts publicados com a
-        chave atual deixam de ser exibidos como "seus". Se você ainda
-        não fez backup, volta na aba "backup" antes.
-      </div>
+      <Callout>
+        Importar troca a identidade deste aparelho. Os posts da chave atual deixam de aparecer como seus. Se
+        ainda não fez o backup dela, volte na aba Backup antes.
+      </Callout>
 
       <div className="flex gap-2">
-        <button
-          onClick={onClose}
-          disabled={busy}
-          className="flex-1 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-        >
-          cancelar
-        </button>
-        <button
-          onClick={handleImport}
-          disabled={busy || !nsec.trim()}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-3 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-        >
-          {busy ? (
-            'importando…'
-          ) : (
-            <>
-              <PlusIcon size={14} />
-              importar
-            </>
-          )}
-        </button>
+        <Btn kind="line" className="flex-1" onClick={onClose} disabled={busy}>
+          Cancelar
+        </Btn>
+        <Btn kind="ink" className="flex-1" onClick={() => void handleImport()} disabled={busy || !nsec.trim()}>
+          {busy ? 'Importando…' : 'Importar'}
+        </Btn>
       </div>
     </div>
   )
@@ -662,10 +602,10 @@ function PasskeyTab({ npub }: { npub: string }) {
   async function handleDisable() {
     if (working) return
     const ok = await dialog.confirm(
-      'O cliente vai parar de pedir autenticação no boot. A identidade em si NÃO é afetada — só o gate local. ⚠ Se você não tem backup do nsec, perder este device = perder a conta (B-UX-6 / manifesto §3).',
+      'O app para de pedir a passkey ao abrir. A identidade não muda. Se você não tem o backup da chave secreta, perder este aparelho é perder a conta.',
       {
-        title: 'desabilitar passkey',
-        okLabel: 'desabilitar',
+        title: 'Desligar passkey?',
+        okLabel: 'Desligar',
         dangerous: true,
       },
     )
@@ -684,70 +624,41 @@ function PasskeyTab({ npub }: { npub: string }) {
 
   if (!supported) {
     return (
-      <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[11px] leading-relaxed text-drift-warning">
-        ⚠ WebAuthn não suportado neste browser. Passkey requer browser
-        moderno (Chrome 67+, Safari 14+, Firefox 60+) em contexto seguro
-        (HTTPS ou localhost).
-      </div>
+      <Callout>
+        Este navegador não oferece passkey. Ela precisa de um navegador recente e de uma página segura (https).
+      </Callout>
     )
   }
 
   return (
-    <div className="space-y-3">
-      <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
-        Passkey opt-in (WebAuthn) — adiciona um gate de autenticação local
-        ao boot do app. Usa biometria (Touch ID, Face ID, Windows Hello)
-        ou security key (YubiKey, etc.).
-      </p>
-      <p className="px-1 font-sans text-[11px] leading-relaxed text-drift-muted/50">
-        ⚠ Passkey NÃO é a sua identidade — sua identidade é o nsec. Passkey
-        só é gate local pra abrir o app aqui. Se você perder o device + nunca
-        fez backup do nsec1, identidade some. Manifesto §3.
-      </p>
+    <div className="space-y-4">
+      <Callout>
+        A passkey pede sua digital, rosto ou chave física para abrir o app neste aparelho. Ela não é a sua
+        identidade: a identidade é a chave secreta. Sem o backup dela, perder o aparelho é perder a conta.
+      </Callout>
 
       {error && (
-        <div className="rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-4 py-2.5 font-sans text-[11px] text-drift-danger">
+        <p role="alert" className="text-[13px] text-drift-danger">
           {error}
-        </div>
+        </p>
       )}
 
       {enabled === null ? (
-        <div className="px-1 font-sans text-[11px] text-drift-muted/50">verificando…</div>
+        <p className="text-[13px] text-drift-muted">Verificando…</p>
       ) : enabled ? (
         <div className="space-y-3">
-          <div className="rounded-xl border border-drift-spread/20 bg-drift-spread/5 px-4 py-3 font-sans text-[11px] text-drift-spread">
-            ✓ Passkey ativo. Boot do app pede autenticação.
-          </div>
-          <button
-            onClick={handleDisable}
-            disabled={working}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-warning transition-colors hover:bg-drift-warning/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-warning/30"
-          >
-            {working ? (
-              'desabilitando…'
-            ) : (
-              <>
-                <XIcon size={14} />
-                desabilitar passkey
-              </>
-            )}
-          </button>
+          <p className="flex items-center gap-2 text-[14px] font-medium text-drift-text">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-drift-ok" />
+            Passkey ligada. O app pede a passkey ao abrir.
+          </p>
+          <Btn kind="alert" className="w-full disabled:opacity-50" onClick={() => void handleDisable()} disabled={working}>
+            {working ? 'Desligando…' : 'Desligar passkey'}
+          </Btn>
         </div>
       ) : (
-        <button
-          onClick={handleEnable}
-          disabled={working}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
-        >
-          {working ? (
-            'registrando…'
-          ) : (
-            <>
-              <PlusIcon size={14} />
-              habilitar passkey
-            </>
-          )}
-        </button>
+        <Btn kind="ink" className="w-full" onClick={() => void handleEnable()} disabled={working}>
+          {working ? 'Registrando…' : 'Ligar passkey'}
+        </Btn>
       )}
     </div>
   )

@@ -9,10 +9,12 @@
  * pelos relays e voltar"): se 0 relays aceitaram, o usuário é AVISADO e o
  * post não se perde. Achado QA-F1: `createPost` lança `PublishFailedError`
  * quando ok=0 e o evento assinado vai para a fila de reenvio (issue #5),
- * com indicador "↻ N pendente" no topo.
+ * com indicador da fila no topo (v3.1: ícone da fila na faixa de status,
+ * que abre a tela "Fila de reenvio").
  */
 
 import { test, expect } from '@playwright/test'
+import { outboxIndicator, outboxList } from './v31-ui'
 
 test('publicar com 0 relays alcançáveis avisa e põe o post na fila (não some em silêncio)', async ({ browser }) => {
   const context = await browser.newContext()
@@ -50,7 +52,7 @@ test('publicar com 0 relays alcançáveis avisa e põe o post na fila (não some
     expect(inDb.posts, 'post não deveria fingir que está publicado').toBe(0)
     expect(inDb.queued, 'post deveria estar na fila').toBe(1)
     await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
-    await expect(page.getByRole('button', { name: /1 post pendente de reenvio/ })).toBeVisible()
+    await expect(outboxIndicator(page, 1)).toBeVisible()
 
     // A fila sobrevive ao reload (SQLite) e o indicador volta no boot.
     await page.reload()
@@ -59,19 +61,19 @@ test('publicar com 0 relays alcançáveis avisa e põe o post na fila (não some
       .getByRole('button', { name: 'Pular', exact: true })
       .click({ timeout: 5_000 })
       .catch(() => {})
-    await expect(page.getByRole('button', { name: /1 post pendente de reenvio/ })).toBeVisible({ timeout: 30_000 })
+    await expect(outboxIndicator(page, 1)).toBeVisible({ timeout: 30_000 })
     await page.screenshot({ path: test.info().outputPath('indicador-pendente.png') })
 
-    // A lista mostra o post; "descartar" tira da fila e o indicador some.
-    await page.getByRole('button', { name: /1 post pendente de reenvio/ }).click()
-    const lista = page.getByRole('list', { name: 'posts pendentes' })
+    // A lista mostra o post; "Descartar" tira da fila e o indicador some.
+    await outboxIndicator(page, 1).click()
+    const lista = outboxList(page)
     await expect(lista).toContainText(text)
     await page.screenshot({ path: test.info().outputPath('fila-de-reenvio.png') })
-    await lista.getByRole('button', { name: 'descartar' }).click()
-    await page.getByRole('dialog').filter({ hasText: 'descartar post pendente' }).getByRole('button', { name: 'descartar' }).click()
-    await expect(page.getByText('nenhum post pendente')).toBeVisible()
+    await lista.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await page.getByRole('dialog').filter({ hasText: 'Descartar da fila?' }).getByRole('button', { name: 'Descartar', exact: true }).click()
+    await expect(page.getByText('A fila está vazia.')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: /pendente de reenvio/ })).toHaveCount(0)
+    await expect(outboxIndicator(page)).toHaveCount(0)
   } finally {
     await context.close()
   }

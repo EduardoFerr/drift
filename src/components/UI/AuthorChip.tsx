@@ -14,6 +14,11 @@
  *     etc. — fallback silencioso pro identicon). `referrerPolicy="no-referrer"`
  *     + `loading="lazy"` obrigatórios (LOCK_VIA_TEST avatar-url-safety).
  *
+ * Rodada 2 (item 4 / defeito 12): nome, foto e iniciais vêm AO VIVO do
+ * kind 0 (`useUserMetadata`); `alias`/`picture` do post são só reserva
+ * enquanto o metadata não chega. Tocar no chip abre o perfil
+ * (`openProfile`). Na prévia do compositor vira <span> inerte.
+ *
  * Visual: sutil — avatar 24px, alias font-sans uppercase tracking-meta
  * text-drift-muted. Não compete com title/body do card. Tamanho `sm`
  * pra inset/overlay (cards no feed), `xs` pra comments list-variant
@@ -21,6 +26,10 @@
  */
 
 import type { ReactNode } from 'react'
+import { useUserMetadata } from '../../lib/profiles'
+import { initialsOf } from '../Profile/profile-utils'
+import { openProfile } from '../../lib/open-profile'
+import { useCardMode } from '../Post/card-mode'
 
 export interface AuthorChipProps {
   /** Hex pubkey 64 chars OU npub bech32 — usado pro fallback identicon. */
@@ -70,19 +79,24 @@ export function AuthorChip({
   overlay = false,
   when,
 }: AuthorChipProps): ReactNode {
-  const display = alias?.trim() || aliasFallback(authorPub)
+  const meta = useUserMetadata(authorPub || null)
+  const { preview } = useCardMode()
+  const liveName = meta?.displayName?.trim() || meta?.name?.trim() || ''
+  const display = liveName || alias?.trim() || aliasFallback(authorPub)
+  // Foto do kind 0 só vence a de reserva se o endereço for seguro; um
+  // endereço recusado não pode apagar a foto que o post já trazia.
+  const metaPicture = meta?.picture?.trim()
+  const livePicture = metaPicture && isSafeAvatarUrl(metaPicture) ? metaPicture : picture
+  const initials = initialsOf(meta ?? (alias?.trim() ? { displayName: alias.trim(), name: null } : null), authorPub)
   // v3.1: avatar 30 px, nome em Inter 600 15 px (sem caixa alta);
   // 'xs' (listas compactas) segue pequeno.
   const px = size === 'xs' ? 20 : 30
   const nameCls = size === 'xs' ? 'text-[12px] font-medium' : 'text-[15px] font-semibold'
   const aliasShadow = overlay ? 'text-on-image-meta' : ''
 
-  return (
-    <span
-      className={`inline-flex min-w-0 items-center gap-[9px] ${className}`}
-      title={`autor: ${display}`}
-    >
-      <Avatar pub={authorPub} picture={picture} px={px} alt={display} />
+  const inner = (
+    <>
+      <Avatar pub={authorPub} picture={livePicture} px={px} alt="" initials={initials} />
       <span className={`min-w-0 truncate ${nameCls} ${overlay ? 'text-white' : 'text-drift-text'} ${aliasShadow}`}>
         {display}
       </span>
@@ -91,7 +105,35 @@ export function AuthorChip({
           {when}
         </span>
       )}
-    </span>
+    </>
+  )
+
+  if (preview) {
+    return (
+      <span className={`inline-flex min-w-0 items-center gap-[9px] ${className}`} title={`autor: ${display}`}>
+        {inner}
+      </span>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      data-no-longpress="true"
+      data-testid="author-chip"
+      aria-label={`Abrir perfil de ${display}`}
+      // O card é área de gesto (SwipeHandler + segurar): sem isto o toque
+      // vira arrasto e o clique nunca chega (mesmo cuidado da ReachPill).
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        openProfile(authorPub)
+      }}
+      className={`pointer-events-auto inline-flex min-h-11 min-w-0 max-w-full items-center gap-[9px] rounded-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${className}`}
+      style={{ touchAction: 'manipulation' }}
+    >
+      {inner}
+    </button>
   )
 }
 
@@ -100,11 +142,13 @@ function Avatar({
   picture,
   px,
   alt,
+  initials,
 }: {
   pub: string
-  picture?: string
+  picture?: string | undefined
   px: number
   alt: string
+  initials: string
 }) {
   const style = { width: px, height: px }
   if (picture && isSafeAvatarUrl(picture)) {
@@ -139,7 +183,6 @@ function Avatar({
   // Defesa em camada — ComposeOverlay também passa pub hex válido agora.
   const parsedHue = parseInt(pub.slice(0, 8), 16)
   const hue = Number.isFinite(parsedHue) ? parsedHue % 360 : 180
-  const initials = pub.slice(0, 2).toUpperCase()
   return (
     <span
       style={{ ...style, background: `hsl(${hue}, 50%, 60%)` }}

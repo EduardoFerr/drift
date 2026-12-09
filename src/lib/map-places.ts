@@ -251,6 +251,21 @@ export function assignDisplayPlaces<T>(
   })
 }
 
+/**
+ * Quantos lugares distintos EXIBIDOS (com k-anonimato) há num conjunto de
+ * pontos de pessoas. A mesma conta de `assignDisplayPlaces`: é o total de
+ * "cidades" do Perfil, coerente com o card e o Caminho de cada post.
+ */
+export function countDisplayPlaces(
+  points: ReadonlyArray<{ pub: string; loc: Pick<GeoPoint, 'lat' | 'lng'> | null | undefined }>,
+  k: number = K_ANON,
+): number {
+  const display = assignDisplayPlaces(points, (p) => p.loc, (p) => p.pub, k)
+  const keys = new Set<string>()
+  for (const d of display) if (d) keys.add(d.key)
+  return keys.size
+}
+
 /** Texto curto de quando o lugar subiu para a região (lista 17e). */
 export function rolledUpNote(p: Place): string | null {
   if (p.level !== 'region') return null

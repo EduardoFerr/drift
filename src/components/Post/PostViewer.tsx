@@ -32,7 +32,9 @@ import { buildPostMenu, firstName, reachMenuLine, DELETE_POST_CONSEQUENCE } from
 import { loadPostReach } from '../../lib/post-reach'
 import { useUserMetadata } from '../../lib/profiles'
 import { pushLayer } from '../../lib/layer-stack'
-import { useLiquidRipple } from '../../hooks/useLiquidRipple'
+import { createHold, HOLD_CANCEL_FADE_MS, type Hold } from '../../lib/hold-gesture'
+import { HoldRing, type HoldRingPhase } from './HoldRing'
+import { CardModeContext } from './card-mode'
 import { useStatusBandShown } from '../Feed/StatusBand'
 // `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion'
@@ -119,6 +121,12 @@ export interface PostViewerProps {
   /** Arrastar ↓ (ou seta ↑): post anterior. */
   onPrevPost?: () => void
   onClose: () => void
+  /**
+   * Rodada 2 · D4: prévia do compositor. Mesmo card do feed, mas Drift,
+   * Sink, Conversa, menu, segurar, autor e alcance ficam inertes (nada
+   * publica nem navega). O carrossel de partes continua funcionando.
+   */
+  preview?: boolean
 }
 
 export function PostViewer({
@@ -133,13 +141,14 @@ export function PostViewer({
   onNextPost,
   onPrevPost,
   onClose,
+  preview = false,
 }: PostViewerProps) {
   const prefs = usePrefsStore()
   // Re-renderiza quando o autor é bloqueado/silenciado (applyContentFilters
   // lê a store de moderação local sem se inscrever nela).
   useModLocalStore((s) => s.blocked.has(post.authorPub) || s.muted.has(post.authorPub))
   const hint: RenderHint = applyContentFilters(post, prefs)
-  // Ondas do segurar: respeita prefers-reduced-motion (WCAG 2.3.3).
+  // Anel do segurar: respeita prefers-reduced-motion (WCAG 2.3.3).
   const reducedMotion = useReducedMotion() ?? false
 
   // Flag local: leitor pode revelar mesmo se prefs mandam blur/hide.
@@ -173,99 +182,76 @@ export function PostViewer({
   const [reportVias, setReportVias] = useState<readonly string[]>([])
   // Aba Contágio: folha "chegou por" (gesto "não trazer mais por X")
   const [viaSheet, setViaSheet] = useState<readonly string[] | null>(null)
-  // V_2026-05-17 (user pedido): long-press 5s mudou semantics.
-  //   - Antes: abria o modal de moderação (block/mute/report)
-  //   - Agora: alterna modo padrão ⇄ modo slim (chrome hidden, card
-  //     ocupa toda a tela)
-  // V_2026-05-21 (user pedido): 5s → 3s + ripple animation CSS a partir
-  // do toque, substituindo o progress bar linear + label.
-  // Moderação (bloquear, silenciar, denunciar) está no menu do post.
-  // Estado local: `pressing` + `pressOrigin` (ponto do toque pra
-  // posicionar o ripple radial).
-  const [pressing, setPressing] = useState(false)
-  const [pressOrigin, setPressOrigin] = useState<{ x: number; y: number } | null>(null)
   const [orderOpen, setOrderOpen] = useState(false)
   // v3.1 · 02c "Por que está aqui"
   const [whyOpen, setWhyOpen] = useState(false)
   // v3.1 · 02a "Copiar link" vira "Link copiado" por 2 s
   const [linkCopied, setLinkCopied] = useState(false)
-  // V_2026-05-29 (user pedido): refração líquida real no toque. O
-  // long-press já é o gesto mais significativo do card; reaproveitamos
-  // o epicentro pra nascer a onda no dedo. Gate por setting
-  // `liquid_ripple` (default ON) + bypass automático de reduced-motion
-  // dentro do hook (não toca a flag). O `.ripple-wave` (3 ondas
-  // concêntricas overlay) permanece como camada de feedback temporal
-  // do long-press; a refração é a camada física por baixo (DOM dobra).
-  const liquid = useLiquidRipple({ disabled: !prefs.liquid_ripple })
-  const pressTimerRef = useRef<number | null>(null)
-  const pressStartRef = useRef<{ x: number; y: number } | null>(null)
-  // De-para v3.1 F29–F30: segurar 500 ms abre o menu do post (tela 02a).
-  // O gesto de 2 s que alternava o "modo slim" saiu; o modo virou
-  // "Modo compacto" em Ajustes › Aparência. Mexer > 10 px cancela.
-  const LONG_PRESS_MS = 500
-  const LONG_PRESS_SLOP_PX = 10
-  function cancelLongPress() {
-    if (pressTimerRef.current !== null) {
-      window.clearTimeout(pressTimerRef.current)
-      pressTimerRef.current = null
-    }
-    pressStartRef.current = null
-    setPressing(false)
-    setPressOrigin(null)
+  // Rodada 2 · D5: segurar 500 ms abre o menu do post (tela 02a). Um anel
+  // de 64 px enche em volta do dedo e o card vai a 98 %. Mexer > 10 px ou
+  // soltar antes cancela: o anel some em 120 ms. Sai a "gota" (filtro SVG
+  // sobre o card a cada quadro). Máquina pura em lib/hold-gesture.ts.
+  const [hold, setHold] = useState<{ x: number; y: number; phase: HoldRingPhase } | null>(null)
+  const holdFadeRef = useRef<number | null>(null)
+  const holdRef = useRef<Hold | null>(null)
+  if (holdRef.current === null) {
+    holdRef.current = createHold<number>({
+      setTimer: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimer: (id) => window.clearTimeout(id),
+      onComplete: () => {
+        setHold(null)
+        navigator.vibrate?.(20)
+        setShowActionsMenu(true)
+      },
+      onCancel: () => {
+        setHold((h) => (h ? { ...h, phase: 'cancel' } : null))
+        if (holdFadeRef.current !== null) window.clearTimeout(holdFadeRef.current)
+        holdFadeRef.current = window.setTimeout(() => {
+          holdFadeRef.current = null
+          setHold((h) => (h && h.phase === 'cancel' ? null : h))
+        }, HOLD_CANCEL_FADE_MS)
+      },
+    })
+  }
+  function cancelHold(e: React.PointerEvent) {
+    // Só o ponteiro que começou o gesto o interrompe.
+    holdRef.current?.cancel(e.pointerId)
+  }
+  function handleCardPointerUp(e: React.PointerEvent) {
+    holdRef.current?.up(e.pointerId)
   }
   function handleCardPointerDown(e: React.PointerEvent) {
-    // V10.6 (2026-05-15): opt-out explícito via `data-no-longpress` —
-    // dots/⋮/buttons explícitos não devem virar long-press. Imagem
-    // lightbox passa pelo gesto (vira slim toggle no novo modelo).
-    // Links genéricos (`a`) seguem bailing.
-    //
-    // V_2026-05-17: removido `if (isMine) return` — slim toggle se
-    // aplica também em posts próprios (não há razão semântica pra
-    // restringir; era restrição de moderação antiga).
-    const target = e.target as Element | null
-    if (
-      target &&
-      target.closest &&
-      (target.closest('a') || target.closest('[data-no-longpress]'))
-    )
-      return
-    pressStartRef.current = { x: e.clientX, y: e.clientY }
-    // V_2026-05-21 (user pedido): captura coord relativo ao card pra
-    // posicionar ripple radial no ponto exato do toque. currentTarget
-    // é o elemento que ouve o evento (o card wrapper) — bounding rect
-    // permite normalizar clientX/Y → offset local.
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    setPressOrigin({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    })
-    // Dispara a refração líquida no epicentro do toque (coord
-    // normalizada 0..1 do card). No-op sob reduced-motion / setting OFF
-    // — tratado dentro do hook. A onda dissipa em ~750ms e remove o
-    // filtro (idle zero-JS, §1).
-    if (rect.width > 0 && rect.height > 0) {
-      liquid.fire({
-        x: (e.clientX - rect.left) / rect.width,
-        y: (e.clientY - rect.top) / rect.height,
-      })
+    if (preview) return
+    // Segundo dedo com o gesto em curso: cancela (o anel some), não reinicia.
+    const current = holdRef.current
+    if (current?.active) {
+      current.down(e.clientX, e.clientY, e.pointerId)
+      if (!current.active) return
     }
-    setPressing(true)
-    pressTimerRef.current = window.setTimeout(() => {
-      pressTimerRef.current = null
-      setPressing(false)
-      setPressOrigin(null)
-      pressStartRef.current = null
-      navigator.vibrate?.(20)
-      setShowActionsMenu(true)
-    }, LONG_PRESS_MS)
+    // Botões de toque direto (⋯, trilho, autor, alcance, ver mais) e links
+    // optam fora com `data-no-longpress`.
+    const target = e.target as Element | null
+    if (target && target.closest && (target.closest('a') || target.closest('[data-no-longpress]'))) return
+    if (e.button !== undefined && e.button !== 0) return
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    if (holdFadeRef.current !== null) {
+      window.clearTimeout(holdFadeRef.current)
+      holdFadeRef.current = null
+    }
+    setHold({ x: e.clientX - rect.left, y: e.clientY - rect.top, phase: 'filling' })
+    holdRef.current?.down(e.clientX, e.clientY, e.pointerId)
   }
   function handleCardPointerMove(e: React.PointerEvent) {
-    if (!pressStartRef.current) return
-    const dx = e.clientX - pressStartRef.current.x
-    const dy = e.clientY - pressStartRef.current.y
-    if (Math.hypot(dx, dy) > LONG_PRESS_SLOP_PX) cancelLongPress()
+    holdRef.current?.move(e.clientX, e.clientY, e.pointerId)
   }
-  useEffect(() => () => cancelLongPress(), [])
+  useEffect(
+    () => () => {
+      holdRef.current?.cancel()
+      if (holdFadeRef.current !== null) window.clearTimeout(holdFadeRef.current)
+    },
+    [],
+  )
+  const holding = hold?.phase === 'filling'
   const [reporting, setReporting] = useState(false)
   const [pinned, setPinned] = useState<boolean | null>(null) // null = loading
   // v3.1 · 02a/02d: menu do post (folha). Abre pelo "⋯" ou segurando 500 ms.
@@ -645,7 +631,12 @@ export function PostViewer({
   // junto com a `embedded` prop em si (sempre era true).
   const Wrapper = EmbeddedWrapper
 
+  // Prévia (D4): mesmo DOM do feed; as ações só não fazem nada.
+  const noop = () => {}
+  const inert = preview ? { 'aria-disabled': true as const, tabIndex: -1 } : {}
+
   return (
+    <CardModeContext.Provider value={preview ? PREVIEW_MODE : FEED_MODE}>
     <Wrapper custom={custom}>
       {/* Header bulky pré-V8 (modal mode com pin/follow/mute/block/report)
           removido em [PostViewer cleanup 2026-05-20] — branch !embedded
@@ -658,51 +649,18 @@ export function PostViewer({
         className="relative flex-1"
         onPointerDown={handleCardPointerDown}
         onPointerMove={handleCardPointerMove}
-        onPointerUp={cancelLongPress}
-        onPointerCancel={cancelLongPress}
-        onPointerLeave={cancelLongPress}
+        onPointerUp={handleCardPointerUp}
+        onPointerCancel={cancelHold}
+        onPointerLeave={cancelHold}
       >
-        {/* V_2026-05-21 (user pedido): long-press feedback agora é
-            **ripple radial CSS** a partir do ponto exato do toque,
-            substituindo progress bar linear + label. 3 ondas concêntricas
-            com delays 0/1/2s — usuário SENTE o tempo passar via expansão
-            visível, sem leitura de texto. 5s → 3s reduzido (user pedido
-            redução tactil).
-
-            Matemática: cada onda expande de 0 → max(card width, height)
-            em LONG_PRESS_MS, com fade-out simultâneo. Position fixa em
-            pressOrigin (coord relativo ao card). Multiple waves com
-            delays staggered dão sensação de respiração.
-
-            Pure CSS (sem framer-motion overhead) — keyframes inline via
-            style prop pra animation-duration parametrizada dinamicamente. */}
-        {pressing && pressOrigin && !reducedMotion && (
-          <div
-            className="pointer-events-none absolute inset-0 z-[15] overflow-hidden"
-            aria-hidden="true"
-          >
-            {[0, 1, 2].map((i) => (
-              <span
-                key={i}
-                className="ripple-wave"
-                style={{
-                  left: pressOrigin.x,
-                  top: pressOrigin.y,
-                  animationDuration: `${LONG_PRESS_MS}ms`,
-                  animationDelay: `${i * 0.1}s`,
-                }}
-              />
-            ))}
-          </div>
-        )}
-        {/* Screen reader announcement — fora do visual layer pra zero
-            interferência com a animação. user com SR ouve "alternando
-            modo slim" quando pressing começa; visual user vê só ondas. */}
-        {pressing && (
-          <span className="sr-only" aria-live="polite">
-            segure para abrir o menu do post
-          </span>
-        )}
+        {/* Rodada 2 · D5: anel em volta do dedo (só transform, opacity e
+            stroke-dashoffset). */}
+        {hold && <HoldRing x={hold.x} y={hold.y} phase={hold.phase} reduced={reducedMotion} />}
+        {/* Região viva sempre montada: só o texto muda (montar junto com o
+            texto faz leitores de tela perderem o aviso). */}
+        <span className="sr-only" aria-live="polite">
+          {holding ? 'segure para abrir o menu do post' : ''}
+        </span>
         {/* V11 — botões do header (⋮ ações + 💬 comments + 🗺 mapa).
             Absolute top-right do card area, z-30 pra ficar acima do
             SwipeHandler. onClick stopPropagation pra evitar conflito
@@ -715,8 +673,10 @@ export function PostViewer({
               type="button"
               onClick={(e) => {
                 e.stopPropagation()
+                if (preview) return
                 setShowActionsMenu((v) => !v)
               }}
+              {...inert}
               className={`absolute right-2.5 ${bandShown ? 'top-[56px]' : 'top-2.5'} z-30 flex h-11 w-11 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${
                 overImage ? 'bg-black/40 text-white backdrop-blur-md' : 'text-drift-muted hover:text-drift-text'
               }`}
@@ -752,7 +712,8 @@ export function PostViewer({
                 disabled={pendingAction !== null}
                 overImage={overImage}
                 tone="red"
-                onClick={onSpread}
+                inert={preview}
+                onClick={preview ? noop : onSpread}
               >
                 <Icon name="drift" size={26} />
               </RailButton>
@@ -762,7 +723,8 @@ export function PostViewer({
                 pressed={myAction === 'bury'}
                 disabled={pendingAction !== null}
                 overImage={overImage}
-                onClick={onBury}
+                inert={preview}
+                onClick={preview ? noop : onBury}
               >
                 <Icon name="sink" size={24} />
               </RailButton>
@@ -771,7 +733,8 @@ export function PostViewer({
                 ariaLabel={`Conversa${commentCount > 0 ? ` (${commentCount} comentários)` : ''}`}
                 overImage={overImage}
                 badge={commentCount > 0 ? commentCount : undefined}
-                onClick={() => setShowThread(true)}
+                inert={preview}
+                onClick={preview ? noop : () => setShowThread(true)}
               >
                 <Icon name="conversa" size={22} />
               </RailButton>
@@ -799,6 +762,7 @@ export function PostViewer({
         <SwipeHandler
           // De-para v3.1 F25–F26: arrastar ↑ ↓ só navega entre posts.
           // Drift e Sink saem só pelos botões com rótulo (abaixo).
+          // Prévia (D4): o compositor não passa onNextPost/onPrevPost.
           onUp={onNextPost}
           onDown={onPrevPost}
           onPrev={total > 1 ? prev : undefined}
@@ -820,14 +784,15 @@ export function PostViewer({
           }
           disableHorizontal={total <= 1}
         >
-          {/* V_2026-05-29: alvo da refração líquida. Os CHILDREN deste
-              container (SubpostCarousel) sofrem o deslocamento físico de
-              pixels via feDisplacementMap quando `liquid.fire()` roda.
-              `liquid-ripple-host` garante isolation + bypass CSS sob
-              reduced-motion (defesa em profundidade). */}
+          {/* Rodada 2 · D5: enquanto segura, o card vai a 98 % (só
+              transform). Com "menos movimento", não encolhe. */}
           <div
-            ref={liquid.targetRef as React.RefObject<HTMLDivElement>}
-            className="liquid-ripple-host relative h-full w-full bg-drift-surface"
+            data-testid="post-card-body"
+            className="relative h-full w-full bg-drift-surface"
+            style={{
+              transform: holding && !reducedMotion ? 'scale(0.98)' : undefined,
+              transition: reducedMotion ? undefined : `transform ${holding ? 500 : 120}ms linear`,
+            }}
           >
             <div
               className={`h-full w-full transition-[filter] duration-200 ${
@@ -872,7 +837,7 @@ export function PostViewer({
 
       {/* v3.1 · 02a/02d — menu do post (folha). */}
       <AnimatePresence>
-        {showActionsMenu && renderMenu()}
+        {showActionsMenu && !preview && renderMenu()}
       </AnimatePresence>
 
       {/* v3.1 · 02c — Por que está aqui */}
@@ -923,7 +888,7 @@ export function PostViewer({
           Lazy mount: só renderiza quando showThread=true. Cleanup ao
           fechar libera subscribe (refcount em comments.ts). */}
       <AnimatePresence>
-        {showThread && (
+        {showThread && !preview && (
           <LazyBoundary fallback={<DriftSkeleton variant="card" />}>
             <ThreadView
               postId={post.id}
@@ -936,8 +901,12 @@ export function PostViewer({
       </AnimatePresence>
 
     </Wrapper>
+    </CardModeContext.Provider>
   )
 }
+
+const PREVIEW_MODE = { preview: true }
+const FEED_MODE = { preview: false }
 
 
 // ─── Wrapper (embedded mode) ─────────────────────────────────────────
@@ -1031,6 +1000,7 @@ function RailButton({
   overImage,
   tone,
   badge,
+  inert,
   onClick,
   children,
 }: {
@@ -1041,6 +1011,8 @@ function RailButton({
   overImage: boolean
   tone?: 'red'
   badge?: number
+  /** Prévia (D4): mesmo visual, sem foco nem efeito. */
+  inert?: boolean
   onClick: () => void
   children: React.ReactNode
 }) {
@@ -1062,6 +1034,7 @@ function RailButton({
       disabled={disabled}
       aria-pressed={pressed}
       aria-label={ariaLabel}
+      {...(inert ? { 'aria-disabled': true, tabIndex: -1 } : {})}
       className="group relative flex flex-col items-center gap-1 rounded-2xl focus:outline-none disabled:opacity-60"
       style={{ touchAction: 'manipulation' }}
     >

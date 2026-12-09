@@ -37,13 +37,25 @@ import {
   type OtsTimestamp,
 } from './ots'
 
-/** Agregadores públicos ("pool") — mesmos defaults do cliente oficial. */
+/**
+ * Agregadores públicos ("pool") usados para carimbar. Três, e `stampDigest`
+ * exige 2 respostas úteis.
+ *
+ * `ots.btc.catallaxy.com` saiu (rodada 2, item 11): não manda os cabeçalhos
+ * CORS, então o navegador bloqueava a resposta e imprimia um erro vermelho
+ * no console a cada carimbo, que nenhum `catch` silencia. Ele continua na
+ * whitelist abaixo, mas `upgradeOtsFile` pula os hosts dele por padrão
+ * (`NO_CORS_CALENDAR_HOSTS`): no navegador a resposta seria bloqueada do
+ * mesmo jeito, e o erro de CORS iria para o console.
+ */
 export const DEFAULT_CALENDARS: readonly string[] = [
   'https://a.pool.opentimestamps.org',
   'https://b.pool.opentimestamps.org',
   'https://a.pool.eternitywall.com',
-  'https://ots.btc.catallaxy.com',
 ]
+
+/** Calendários que já foram padrão e só ficam na whitelist (provas antigas). */
+export const LEGACY_CALENDARS: readonly string[] = ['https://ots.btc.catallaxy.com']
 
 /**
  * Hosts que `upgradeOtsFile` aceita contactar. Os pools respondem com
@@ -54,9 +66,21 @@ export const DEFAULT_CALENDARS: readonly string[] = [
  */
 export const DEFAULT_CALENDAR_WHITELIST: readonly string[] = [
   ...DEFAULT_CALENDARS.map((u) => new URL(u).hostname),
+  ...LEGACY_CALENDARS.map((u) => new URL(u).hostname),
   'alice.btc.calendar.opentimestamps.org',
   'bob.btc.calendar.opentimestamps.org',
   'finney.calendar.eternitywall.com',
+  'btc.calendar.catallaxy.com',
+]
+
+/**
+ * Hosts da whitelist que não mandam cabeçalhos CORS. No navegador o
+ * pedido só gera erro vermelho no console, que nenhum `catch` silencia;
+ * `upgradeOtsFile` os pula por padrão. Um transporte próprio (sem CORS,
+ * ex.: Tauri) pode passar `skipHosts: []`.
+ */
+export const NO_CORS_CALENDAR_HOSTS: readonly string[] = [
+  ...LEGACY_CALENDARS.map((u) => new URL(u).hostname),
   'btc.calendar.catallaxy.com',
 ]
 
@@ -70,6 +94,24 @@ const MAX_EXPLORER_RESPONSE = 64 * 1024
 const REQUEST_TIMEOUT_MS = 20_000
 
 type FetchFn = typeof fetch
+
+const loggedOtsFailures = new Set<string>()
+
+/**
+ * Falha de rede do OpenTimestamps é esperada (calendário fora, sem rede) e
+ * o ciclo tenta de novo depois: registra em `console.debug`, uma vez por
+ * sessão para cada `where` — nada de aviso amarelo repetido no console.
+ */
+export function logOtsFailureOnce(where: string, err: unknown): void {
+  if (loggedOtsFailures.has(where)) return
+  loggedOtsFailures.add(where)
+  console.debug(`[ots] ${where} (tenta de novo depois):`, err)
+}
+
+/** Só testes. */
+export function _resetOtsLogForTests(): void {
+  loggedOtsFailures.clear()
+}
 
 function timeoutSignal(): AbortSignal | undefined {
   return typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
@@ -193,17 +235,19 @@ function upgradeUrl(uri: string, msg: Uint8Array, whitelist: readonly string[]):
  * Para cada attestation pending: `GET <uri>/timestamp/<hex(msg)>`.
  * 200 → funde a resposta sob o nó pending; 404 → ainda pending (calendário
  * não ancorou); erro de rede/HTTP/parse → ignorado (tenta de novo depois).
- * URIs fora da whitelist NUNCA são contactadas.
+ * URIs fora da whitelist NUNCA são contactadas; hosts sem CORS
+ * (`NO_CORS_CALENDAR_HOSTS`) são pulados por padrão.
  *
  * `changed` compara a serialização antes/depois — robusto a respostas
  * que não acrescentam nada.
  */
 export async function upgradeOtsFile(
   file: OtsFile,
-  opts: { fetch?: FetchFn; calendarWhitelist?: readonly string[] } = {},
+  opts: { fetch?: FetchFn; calendarWhitelist?: readonly string[]; skipHosts?: readonly string[] } = {},
 ): Promise<{ file: OtsFile; changed: boolean }> {
   const fetchFn = opts.fetch ?? globalThis.fetch.bind(globalThis)
-  const whitelist = opts.calendarWhitelist ?? DEFAULT_CALENDAR_WHITELIST
+  const skip = opts.skipHosts ?? NO_CORS_CALENDAR_HOSTS
+  const whitelist = (opts.calendarWhitelist ?? DEFAULT_CALENDAR_WHITELIST).filter((h) => !skip.includes(h))
   const leaves = await collectLeaves(file)
 
   const jobs = new Map<string, { url: string; msg: Uint8Array }>()

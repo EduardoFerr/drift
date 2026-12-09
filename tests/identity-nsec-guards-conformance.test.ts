@@ -76,7 +76,8 @@ describe('IdentityPanel — nsec security guards (manifesto §8)', () => {
   it('disablePasskey dialog.confirm tem dangerous:true (B-UX-6)', () => {
     // Captura bloco da chamada de confirm pro disablePasskey
     const disableSection = PANEL.match(
-      /'desabilitar passkey'[\s\S]{0,400}?dangerous:\s*true/,
+      // Rodada 2 · F5: título em caixa normal ("Desligar passkey?").
+      /'Desligar passkey\?'[\s\S]{0,400}?dangerous:\s*true/,
     )
     expect(
       disableSection,

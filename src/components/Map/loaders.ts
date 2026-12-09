@@ -2,6 +2,7 @@
  * Leitura do SQLite local para Mapa, Caminho e Atividade (v3.1).
  *
  * Só lê `posts`, `spreads`, `comments`, `follows` e `users_metadata`.
+ * `follows` também dá o "quem passou para quem" (loadFollowLinks).
  * A tabela de sinks (`buries`) NÃO é lida aqui: nenhum número de Sink
  * aparece nessas telas. Contraprova em tests/v31-leva-5-*.test.ts.
  */
@@ -11,7 +12,7 @@ import { parseSubposts } from '../../lib/feed'
 import type { GeoPoint } from '../../types/drift'
 import type { ActivityEvent } from '../../lib/activity'
 import type { AreaPostInput } from '../../lib/map-view'
-import type { PathInput } from '../../lib/post-path'
+import type { FollowLink, PathInput } from '../../lib/post-path'
 
 type Loc = Pick<GeoPoint, 'lat' | 'lng'>
 
@@ -69,6 +70,40 @@ export async function loadAreaPosts(since: number, followerPub?: string): Promis
   return rows.map((r) => ({ id: r.id, authorPub: r.author_pub, createdAt: r.created_at, location: parseLoc(r.location) }))
 }
 
+/**
+ * Laços "quem segue quem" entre as pessoas dadas (os dois lados no
+ * conjunto), da tabela `follows` (kind 3 público, já local). Base do
+ * "quem passou para quem" do Caminho e da Atividade.
+ */
+export async function loadFollowLinks(pubs: Iterable<string>): Promise<FollowLink[]> {
+  const list = [...new Set(pubs)]
+  if (list.length < 2) return []
+  const inSet = new Set(list)
+  const out: FollowLink[] = []
+  // Até 450 pessoas: uma consulta com os dois lados no IN (≤ 900 parâmetros).
+  // Mais que isso: por blocos de quem segue, filtrando o outro lado aqui.
+  if (list.length <= 450) {
+    const marks = list.map(() => '?').join(',')
+    const rows = await db.exec<{ follower_pub: string; following_pub: string }>(
+      `SELECT follower_pub, following_pub FROM follows WHERE follower_pub IN (${marks}) AND following_pub IN (${marks})`,
+      [...list, ...list],
+    )
+    for (const r of rows) if (r.follower_pub !== r.following_pub) out.push([r.follower_pub, r.following_pub])
+    return out
+  }
+  for (let i = 0; i < list.length; i += 400) {
+    const chunk = list.slice(i, i + 400)
+    const rows = await db.exec<{ follower_pub: string; following_pub: string }>(
+      `SELECT follower_pub, following_pub FROM follows WHERE follower_pub IN (${chunk.map(() => '?').join(',')})`,
+      chunk,
+    )
+    for (const r of rows) {
+      if (r.follower_pub !== r.following_pub && inSet.has(r.following_pub)) out.push([r.follower_pub, r.following_pub])
+    }
+  }
+  return out
+}
+
 export async function countFollows(followerPub: string): Promise<number> {
   const row = await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM follows WHERE follower_pub = ?`, [followerPub])
   return row?.n ?? 0
@@ -79,7 +114,7 @@ export interface LoadedPost {
   text: string
 }
 
-/** Post + Drifts + conversa, para o Caminho e o modo "Este post". */
+/** Post + Drifts + conversa + laços de seguir, para o Caminho e o modo "Este post". */
 export async function loadPostPath(postId: string): Promise<LoadedPost | null> {
   const post = await db.get<{ id: string; author_pub: string; created_at: number; location: string | null; content: string }>(
     `SELECT id, author_pub, created_at, location, content FROM posts WHERE id = ?`,
@@ -96,12 +131,14 @@ export async function loadPostPath(postId: string): Promise<LoadedPost | null> {
       [postId],
     ),
   ])
+  const follows = await loadFollowLinks([post.author_pub, ...spreads.map((s) => s.spreader_pub)]).catch(() => [])
   return {
     text: postText(post.content),
     input: {
       post: { id: post.id, authorPub: post.author_pub, createdAt: post.created_at, location: parseLoc(post.location) },
       spreads: spreads.map((s) => ({ pub: s.spreader_pub, createdAt: s.created_at, location: parseLoc(s.location) })),
       comments: comments.map((c) => ({ pub: c.author_pub, createdAt: c.created_at })),
+      follows,
     },
   }
 }

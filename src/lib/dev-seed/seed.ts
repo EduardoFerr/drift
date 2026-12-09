@@ -29,7 +29,8 @@ import { applyContactList } from '../follows'
 import { invalidateFeed } from '../feed'
 import { db } from '../db'
 import { BOOT_BATCH_SIZE, drainInBatches } from '../scheduler'
-import { buildSeedEvents, type SeedMode } from './fixtures'
+import { buildSeedEvents, type SeedMode, type SeedEventSet } from './fixtures'
+import { buildPhotoEvents } from './fixtures-photos'
 import type { SignedEvent } from '../../types/nostr'
 
 // Re-export do contrato (fonte única em fixtures.ts). Lily/bootstrap
@@ -37,6 +38,15 @@ import type { SignedEvent } from '../../types/nostr'
 export { NAMED_NSECS } from './fixtures'
 
 let seeded = false
+
+/**
+ * Rodada 2 · D1: `?dev-seed=photos` semeia SÓ os cinco posts com foto
+ * sintética (3:4, 9:16, 4:3, 1:1, 3:1, com `dim`) — o feed fica só com
+ * eles, para o e2e do card de foto. Os outros modos não incluem fotos.
+ */
+export function isPhotosSeed(search: string = typeof window !== 'undefined' ? window.location?.search ?? '' : ''): boolean {
+  return new URLSearchParams(search).get('dev-seed') === 'photos'
+}
 
 /**
  * Popula o banco com o conjunto determinístico de fixtures.
@@ -100,7 +110,11 @@ export async function seedDatabase(
   // mas lite assina em ~2s. Determinismo cross-run NÃO é exigido pro seed
   // ao vivo — só pros LOCK_VIA_TEST (que usam a forma pura).
   const nowAnchorSec = Math.floor(Date.now() / 1000)
-  const { domain, contactLists, cascadePostId } = buildSeedEvents(mode, nowAnchorSec)
+  const photos = isPhotosSeed()
+  const built: SeedEventSet = photos
+    ? { domain: buildPhotoEvents(nowAnchorSec), contactLists: [], cascadePostId: '' }
+    : buildSeedEvents(mode, nowAnchorSec)
+  const { domain, contactLists, cascadePostId } = built
 
   // Ground-truth pro E2E (Sprint N+5): como a timeline é ancorada ao Date.now
   // do boot, os event ids mudam por boot — as suites NÃO podem recomputá-los
@@ -120,7 +134,8 @@ export async function seedDatabase(
       cascadePostId,
       reportedTargetIds,
       anchorSec: nowAnchorSec,
-      mode,
+      mode: photos ? 'photos' : mode,
+      photoPostIds: photos ? domain.map((e) => e.id) : [],
       // `drained` vira true só no FIM de seedDatabase (após recalc +
       // invalidateFeed). Sinal determinístico de "seed assentou" pro E2E —
       // contagem de posts engana (drain rende entre batches; um stall faz a

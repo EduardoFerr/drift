@@ -78,7 +78,13 @@ const OTHER = {
 const MINE = { ...OTHER, isMine: true, viaFirst: null } as const
 
 async function freshDb() {
-  const { DatabaseSync } = await import('node:sqlite')
+  // Arquivo roda em jsdom (ambiente "client" do Vite). Ali o Vitest só
+  // externaliza os built-ins listados em `module.builtinModules` do Node em
+  // execução — e no Node 22 essa lista NÃO inclui módulos só-com-prefixo
+  // (`node:sqlite`, `node:test`). Um `import('node:sqlite')` estático vira
+  // "Cannot bundle Node.js built-in" no CI (Node 22). `getBuiltinModule`
+  // carrega em runtime, sem passar pelo resolver do Vite.
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
   H.conn = new DatabaseSync(':memory:') as never
   H.conn!.exec(SRC('src/lib/schema.sql'))
 }

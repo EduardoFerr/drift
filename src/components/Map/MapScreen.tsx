@@ -11,13 +11,14 @@
  * `postId` (opcional) é o post em foco, para o modo "Este post".
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../Brand/Brand'
 import { useBootStore } from '../../lib/bootstrap'
 import { pushLayer } from '../../lib/layer-stack'
 import { getMapLegend } from '../Feed/MapExplainerCard'
 import { DAY_SEC, deriveAreaMap, hhmm, postMapModel, type MapMode, type MapModel } from '../../lib/map-view'
-import { derivePostPath, plural, type PostPath } from '../../lib/post-path'
+import { derivePostPath, plural, reachFromPath, type PostPath } from '../../lib/post-path'
+import { useFeedStore } from '../../lib/feed'
 import { rolledUpNote } from '../../lib/map-places'
 import { countFollows, fallbackName, loadAreaPosts, loadNames, loadPostPath } from './loaders'
 import { CityMap } from './CityMap'
@@ -53,10 +54,18 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
   const [view, setView] = useState<'map' | 'list'>('map')
   const [state, setState] = useState<Loaded>({ status: 'loading' })
   const clock = usePlayCursor(1)
+  // Post novo chegou (o feed renovou): o mapa relê o banco, sem piscar.
+  const feedTs = useFeedStore((s) => s.snapshotTs)
+  const loadedFor = useRef<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    setState({ status: 'loading' })
+    const key = `${mode}|${postId ?? ''}|${me ?? ''}`
+    // Recarga (mesmo modo/post/identidade; só o feed renovou): o que já
+    // está na tela fica até a leitura nova chegar.
+    const reload = loadedFor.current === key
+    if (!reload) setState({ status: 'loading' })
+    loadedFor.current = key
     const now = Math.floor(Date.now() / 1000)
     void (async () => {
       try {
@@ -81,11 +90,16 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
         const posts = await loadAreaPosts(now - DAY_SEC)
         if (!cancelled) setState({ status: 'ready', model: deriveAreaMap(posts, now) })
       } catch {
-        if (!cancelled) setState({ status: 'ready', model: { points: [], arcs: [], startAt: now - DAY_SEC, endAt: now } })
+        if (cancelled) return
+        // Erro passageiro numa recarga não apaga o mapa já desenhado; na
+        // primeira leitura (ou com chave nova), mapa vazio em vez de
+        // "carregando" para sempre.
+        const empty: Loaded = { status: 'ready', model: { points: [], arcs: [], startAt: now - DAY_SEC, endAt: now } }
+        setState((prev) => (reload && prev.status !== 'loading' ? prev : empty))
       }
     })()
     return () => { cancelled = true }
-  }, [mode, postId, me])
+  }, [mode, postId, me, feedTs])
 
   // Ao trocar de modo, o mapa começa completo (cursor no fim).
   const { setCursor } = clock
@@ -178,6 +192,7 @@ function MapBody({
   if (view === 'list') return <MapList mode={mode} model={model} path={path} />
 
   const isPost = mode === 'post'
+  const reach = path ? reachFromPath(path) : null
   const totalPosts = model.points.reduce((n, p) => n + p.count, 0)
   const summary = isPost && path
     ? `Mapa deste post: ${path.spreaderCount} ${plural(path.spreaderCount, 'pessoa espalhou', 'pessoas espalharam')}, ${model.points.length} ${plural(model.points.length, 'lugar', 'lugares')}.`
@@ -202,8 +217,8 @@ function MapBody({
       >
         {isPost && path ? (
           <span data-testid="map-caption">
-            <b className="font-mono font-semibold text-drift-text">{path.spreaderCount}</b> {plural(path.spreaderCount, 'espalhou', 'espalharam')} ·{' '}
-            <b className="font-mono font-semibold text-drift-text">{path.placeCount}</b> {plural(path.placeCount, 'cidade', 'cidades')} ·{' '}
+            <b className="font-mono font-semibold text-drift-text">{reach!.people}</b> {plural(reach!.people, 'espalhou', 'espalharam')} ·{' '}
+            <b className="font-mono font-semibold text-drift-text">{reach!.cities}</b> {plural(reach!.cities, 'cidade', 'cidades')} ·{' '}
             <button type="button" onClick={() => onOpenPath(path.postId)} className={`whitespace-nowrap rounded font-semibold text-drift-text ${FOCUS_RING}`}>
               Ver caminho ›
             </button>

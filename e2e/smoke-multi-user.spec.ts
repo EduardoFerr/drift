@@ -15,7 +15,7 @@
  *      propagação AO VIVO (Alice publica um post novo → outros veem) e
  *      documentamos HONESTAMENTE o resultado (ver nota "propagação ao
  *      vivo" abaixo).
- *   3. Render do feed + tabs: cada user vê posts (DERIVA no header) e as
+ *   3. Render do feed + tabs: cada user vê posts (card no feed) e as
  *      4 tabs (global / seguindo / em alta / contágio) trocam sem quebrar.
  *
  * ─── Nota: contexts isolados vs. malha BroadcastChannel ──────────────
@@ -44,6 +44,7 @@
 
 import { test, expect } from '@playwright/test'
 import { setupUser, NAMED_USERS, type UserSession } from './fixtures/users'
+import { feedCardTitle } from './v31-ui'
 
 /** Texto do post de origem da cascata (fixtures.ts:signPost de Alice). */
 const CASCADE_POST_TEXT = 'cascata raiz — Alice em Brasília'
@@ -100,14 +101,12 @@ test.describe('smoke multi-user — baseline funcional', () => {
           await globalTab.click()
         }
 
-        // O feed converge pra um post visível (DERIVA presente). O post
+        // O feed converge pra um post visível (card com título). O post
         // de origem da cascata pode não ser o PRIMEIRO do cursor (500
         // posts, ordenados por score), então não exigimos que o texto
         // esteja na viewport inicial — exigimos que o SEED contenha o
         // post (via __driftDb, leitura DEV-only) E que o feed renderize.
-        await expect(
-          s.page.getByRole('button', { name: /deriva .* abrir guia/i }),
-        ).toBeVisible({ timeout: 15_000 })
+        await expect(feedCardTitle(s.page)).toBeVisible({ timeout: 15_000 })
 
         // O post de origem existe no banco materializado de cada user
         // (prova de convergência do seed via pipeline onNostrEvent).
@@ -149,9 +148,7 @@ test.describe('smoke multi-user — baseline funcional', () => {
 
       for (const s of sessions) {
         // Feed global tem post.
-        await expect(
-          s.page.getByRole('button', { name: /deriva .* abrir guia/i }),
-        ).toBeVisible({ timeout: 15_000 })
+        await expect(feedCardTitle(s.page)).toBeVisible({ timeout: 15_000 })
 
         // As 4 tabs existem e são clicáveis sem quebrar o app.
         for (const label of ['Global', 'Seguindo', 'Em alta', 'Boca a boca']) {

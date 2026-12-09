@@ -9,14 +9,12 @@
  * OFF-by-default podem hookar nesta camada em fases futuras, mas não
  * são parte do MVP.
  *
- * Pré-processamento (compressão local, sem inspeção de conteúdo):
- *  - Foto de celular hoje pode ter 5-15MB. nostr.build aceita até ~25MB
- *    mas demora muito; bateria do user agradece se mandamos 1-2MB.
- *  - `browser-image-compression` redimensiona pra 1920px no maior lado
- *    e recomprime JPEG quality 0.8 antes do upload. EXIF é descartado
- *    (privacidade — manifesto §28: lat/lng/timestamp no EXIF é
- *    deanonymization vector).
- *  - GIF não é recomprimido (perderia animação) — vai como veio.
+ * Pré-processamento: NÃO acontece aqui. Rodada 2 (D3/item 14): quem
+ * prepara a foto é `blobs.ts` (`prepareForUpload`) ou a tela "Ajustar
+ * foto" (`image-crop.ts`), que regravam no aparelho e garantem bytes sem
+ * EXIF/GPS. Este módulo só transporta o que recebeu: comprimir de novo
+ * aqui gastava bateria em dobro, e o "se falhar manda o original" daqui
+ * deixava o local da foto escapar.
  *
  * Resiliência (skill distributed-systems/resilience-retry-backoff):
  *  - Exponential backoff com **full jitter** (não fixed delay): 3
@@ -33,7 +31,6 @@
  * Em caso de erro depois de 3 tentativas, throw — chamador exibe.
  */
 
-import imageCompression from 'browser-image-compression'
 import { finalizeEvent } from 'nostr-tools/pure'
 import type { EventTemplate } from 'nostr-tools'
 import { getOrCreateIdentity, nsecHexToBytes } from './identity'
@@ -83,14 +80,6 @@ async function buildNip98Header(url: string, method: string): Promise<string | n
   }
 }
 
-const COMPRESSION_OPTIONS = {
-  maxSizeMB: 2,
-  maxWidthOrHeight: 1920,
-  useWebWorker: true,
-  // EXIF strip é o default em browser-image-compression — explícito aqui
-  // para deixar a intenção clara (manifesto §28 — privacidade).
-  preserveExif: false,
-}
 const MAX_ATTEMPTS = 3
 const BASE_DELAY_MS = 2_000
 const MAX_DELAY_MS = 10_000
@@ -147,7 +136,8 @@ export async function uploadImage(
   file: File | Blob,
   options: UploadOptions = {},
 ): Promise<string> {
-  const prepared = await prepareForUpload(file, options.signal)
+  if (options.signal?.aborted) throw new UploadError('Upload cancelado', 'aborted')
+  const prepared = file
 
   let lastError: UploadError | null = null
 
@@ -194,30 +184,6 @@ export async function uploadImage(
 }
 
 // ─── Implementação privada ───────────────────────────────────────────
-
-/**
- * Comprime/redimensiona se necessário antes do upload. GIF passa intacto
- * (preserva animação). Falha de compressão NÃO bloqueia upload — manda
- * o original (compressão é otimização, não correção).
- */
-async function prepareForUpload(file: File | Blob, signal?: AbortSignal): Promise<Blob> {
-  if (signal?.aborted) throw new UploadError('Upload cancelado', 'aborted')
-
-  // GIFs perdem animação se reprocessados; deixa passar.
-  if (file.type === 'image/gif') return file
-
-  // Não-imagens não devem chegar aqui (UI filtra), mas se chegarem,
-  // pula compressão e deixa o servidor decidir.
-  if (!file.type.startsWith('image/')) return file
-
-  try {
-    return await imageCompression(file as File, COMPRESSION_OPTIONS)
-  } catch (err) {
-    // Log mas não falha — compressão é nice-to-have.
-    console.warn('[upload] compressão falhou, enviando original:', err)
-    return file
-  }
-}
 
 async function uploadOnce(
   file: Blob,

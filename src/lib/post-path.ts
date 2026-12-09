@@ -9,13 +9,15 @@
  *
  * Quem passou para quem: o evento de Drift só diz QUAL post foi espalhado,
  * nunca "vi através de quem" (registrar isso vazaria o grafo de atenção,
- * §28). A árvore é ESTIMADA por lugar e ordem de chegada (ver "Pai
- * estimado" abaixo). A UI diz que é estimativa.
+ * §28). A árvore é ESTIMADA: primeiro por quem segue quem (dado público,
+ * kind 3, já no banco local), depois por lugar e ordem de chegada (ver
+ * "Pai estimado" abaixo). A UI diz que é estimativa.
  *
  * Lugares exibidos passam por k-anonimato (`assignDisplayPlaces`, K ≥ 3).
  */
 
 import type { GeoPoint } from '../types/drift'
+import type { PostReach } from './post-reach'
 import { approxKm, assignDisplayPlaces, type Place } from './map-places'
 
 export interface PathPostInput {
@@ -36,10 +38,18 @@ export interface PathCommentInput {
   createdAt: number
 }
 
+/** Laço "quem segue quem": [quem segue, quem é seguido] (tabela `follows`). */
+export type FollowLink = readonly [follower: string, following: string]
+
 export interface PathInput {
   post: PathPostInput
   spreads: readonly PathSpreadInput[]
   comments?: readonly PathCommentInput[]
+  /**
+   * Laços entre as pessoas do post (opcional). Quando existem, valem antes
+   * da estimativa por lugar/hora — ver "Pai estimado" em `derivePostPath`.
+   */
+  follows?: ReadonlyArray<FollowLink>
 }
 
 export type PathRole = 'origin' | 'spread' | 'talk'
@@ -142,7 +152,12 @@ export function derivePostPath(input: PathInput): PostPath {
     ...talkers.map(() => null),
   ]
 
-  // Pai estimado (o evento não diz de quem cada um viu):
+  // Pai estimado (o evento não diz de quem cada um viu).
+  // 1º laço de seguir (quem espalhou):
+  //  - quem espalhou ANTES dela e que ela segue (o mais recente);
+  //  - senão a origem, se ela segue o autor.
+  //  Nunca alguém que espalhou depois.
+  // 2º sem laço, a regra de lugar e hora:
   //  - quem só conversou, ou espalhou sem local → direto da origem (o único
   //    vínculo que o evento afirma);
   //  - a 1ª pessoa a chegar num lugar → a 1ª pessoa do lugar mais próximo
@@ -151,6 +166,13 @@ export function derivePostPath(input: PathInput): PostPath {
   //  - as seguintes no mesmo lugar → a 1ª pessoa daquele lugar.
   const spreadEnd = spreads.length // índices 1..spreadEnd são spreads
   const ORIGIN_BIAS = 0.5
+  const followsOf = new Map<string, Set<string>>()
+  for (const [follower, following] of input.follows ?? []) {
+    if (follower === following) continue
+    let set = followsOf.get(follower)
+    if (!set) { set = new Set(); followsOf.set(follower, set) }
+    set.add(following)
+  }
   const firstInPlace = new Map<string, number>()
   if (people[0]!.place) firstInPlace.set(people[0]!.place.key, 0)
   for (let i = 1; i < people.length; i++) {
@@ -173,6 +195,10 @@ export function derivePostPath(input: PathInput): PostPath {
         }
         firstInPlace.set(key, i)
       }
+    }
+    if (child.role === 'spread') {
+      const byFollow = parentByFollow(people, i, followsOf.get(child.pub), post.authorPub)
+      if (byFollow !== null) best = byFollow
     }
     child.parent = best
     child.generation = people[best]!.generation + 1
@@ -231,6 +257,39 @@ export function derivePostPath(input: PathInput): PostPath {
   }
 }
 
+/**
+ * Pai pelo laço de seguir: a pessoa mais recente que espalhou ANTES de
+ * `people[i]` e que ela segue; senão a origem (0) se ela segue o autor;
+ * senão null (vale a regra de lugar e hora). `people[1..i-1]` estão em
+ * ordem de chegada.
+ */
+function parentByFollow(
+  people: readonly PathPerson[],
+  i: number,
+  follows: ReadonlySet<string> | undefined,
+  authorPub: string,
+): number | null {
+  if (!follows || follows.size === 0) return null
+  const at = people[i]!.at
+  for (let j = i - 1; j >= 1; j--) {
+    const q = people[j]!
+    if (q.role === 'spread' && q.at < at && follows.has(q.pub)) return j
+  }
+  return follows.has(authorPub) ? 0 : null
+}
+
+// ─── Alcance ──────────────────────────────────────────────────────────
+
+/**
+ * A regra ÚNICA do alcance (card, Caminho, Atividade, Mapa, Perfil):
+ * pessoas = quem espalhou (sem o autor); cidades = lugares distintos
+ * exibidos (k-anonimato K = 3) entre a origem e quem espalhou — e só
+ * quando alguém espalhou (a origem sozinha não é alcance).
+ */
+export function reachFromPath(p: Pick<PostPath, 'spreaderCount' | 'placeCount'>): PostReach {
+  return { people: p.spreaderCount, cities: p.spreaderCount > 0 ? p.placeCount : 0 }
+}
+
 // ─── Textos ───────────────────────────────────────────────────────────
 
 export function plural(n: number, one: string, many: string): string {
@@ -252,9 +311,10 @@ export function formatDuration(sec: number): string {
 
 /** "14 pessoas espalharam, em 7 cidades, em 9 horas." */
 export function pathHeadline(p: Pick<PostPath, 'spreaderCount' | 'placeCount' | 'durationSec'>): string {
-  if (p.spreaderCount === 0) return 'Ninguém espalhou ainda.'
-  const who = `${p.spreaderCount} ${plural(p.spreaderCount, 'pessoa espalhou', 'pessoas espalharam')}`
-  const where = p.placeCount > 0 ? `, em ${p.placeCount} ${plural(p.placeCount, 'cidade', 'cidades')}` : ''
+  const { people, cities } = reachFromPath(p)
+  if (people === 0) return 'Ninguém espalhou ainda.'
+  const who = `${people} ${plural(people, 'pessoa espalhou', 'pessoas espalharam')}`
+  const where = cities > 0 ? `, em ${cities} ${plural(cities, 'cidade', 'cidades')}` : ''
   return `${who}${where}, em ${formatDuration(p.durationSec)}.`
 }
 
