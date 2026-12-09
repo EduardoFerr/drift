@@ -188,10 +188,10 @@ describe('leva 4 · F65–F69 limite, partes, imagem, avisos — prova', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Usar' }))
     })
-    expect(await screen.findByText('A imagem não subiu')).toBeTruthy()
+    expect(await screen.findByText('A foto não subiu')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
     expect(publishBtn().disabled).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Tirar imagem' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tirar foto' }))
     expect(publishBtn().disabled).toBe(false)
     await act(async () => {
       fireEvent.click(publishBtn())

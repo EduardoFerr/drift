@@ -7,7 +7,7 @@
  * divergia do que era publicado.
  * Prova: enquanto houver foto com erro de envio, "Publicar" fica
  * bloqueado com aviso (no Novo drift e na prévia), com "Tentar de novo" e
- * "Tirar imagem"; a prévia não mostra a foto que não subiu. Tirar a foto
+ * "Tirar foto"; a prévia não mostra a foto que não subiu. Tirar a foto
  * libera o texto; tentar de novo com sucesso publica com a foto.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -83,7 +83,7 @@ async function setupFailed() {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Usar' }))
   })
-  expect(await screen.findByText('A imagem não subiu')).toBeTruthy()
+  expect(await screen.findByText('A foto não subiu')).toBeTruthy()
   return { onPublish }
 }
 
@@ -94,7 +94,7 @@ describe('achado 4 · foto com erro de envio — contraprova', () => {
     const aviso = document.querySelector('[data-publish-blocked-image="true"]')
     expect(aviso?.textContent).toContain('A foto da parte 1 não subiu')
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Tirar imagem' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Tirar foto' })).toBeTruthy()
     await act(async () => {
       fireEvent.click(publishBtn())
     })
@@ -116,9 +116,9 @@ describe('achado 4 · foto com erro de envio — contraprova', () => {
 })
 
 describe('achado 4 · prova', () => {
-  it('"Tirar imagem" libera: o texto é publicado sem foto', async () => {
+  it('"Tirar foto" libera: o texto é publicado sem foto', async () => {
     const { onPublish } = await setupFailed()
-    fireEvent.click(screen.getByRole('button', { name: 'Tirar imagem' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tirar foto' }))
     expect(document.querySelector('[data-publish-blocked-image="true"]')).toBeNull()
     expect(publishBtn().disabled).toBe(false)
     await act(async () => {

@@ -17,9 +17,17 @@
  *
  * 17g: limite de 250 por parte (o campo para de aceitar em 250/250); a
  * imagem que não subiu fica num cartão com "Tentar de novo" / "Tirar
- * imagem". Revisão do PR #13: enquanto ela estiver lá, "Publicar" fica
+ * foto". Revisão do PR #13: enquanto ela estiver lá, "Publicar" fica
  * bloqueado com aviso (a prévia não mostra a foto que não subiu); tirar a
  * foto libera o texto, que pode ir para a fila sem ela.
+ *
+ * Rodada 2 (pendência 2): o bloqueio fica, e muda o 17g. Um post no Nostr
+ * não se edita e apagar não chega a todos os relays; sair sem a foto sem a
+ * pessoa perceber é pior que um toque a mais. Em troca, o aviso ao lado de
+ * "Publicar" (no Novo drift e na prévia) traz "Tentar de novo" e "Tirar
+ * foto" (44 px), numa região de anúncio que já existe antes do erro, e
+ * descreve o "Publicar" bloqueado. Foto que não pôde ser preparada (nada
+ * saiu) só oferece "Tirar foto".
  *
  * Rodada 2 (D2–D4, itens 14 e 15): anexar abre "Ajustar foto"
  * (CropScreen); a foto volta regravada no aparelho, sem EXIF/GPS, e a
@@ -48,7 +56,7 @@ import { CROP_LABEL, hasExifOrGps, hasGifSignature, type CropFormat } from '../.
 import { CropScreen, type CropResult } from './CropScreen'
 import { PostViewer } from '../Post/PostViewer'
 import { useUserMetadata } from '../../lib/profiles'
-import { Btn } from '../Settings/v31-ui'
+import { Btn, FOCUS } from '../Settings/v31-ui'
 import { DRIFT_LIMITS } from '../../config/constants'
 import { MOTION } from '../../lib/motion'
 import { Image } from '../UI/Image'
@@ -166,10 +174,19 @@ function hasFailedImage(d: DraftSubpost): boolean {
   return !!d.uploadError && !!d.imageFile && !d.uploading
 }
 
-/** Aviso que acompanha o "Publicar" bloqueado por foto que não subiu. */
-export function failedImageNotice(idx: number): string {
-  return `A foto da parte ${idx + 1} não subiu. Tente de novo ou tire a foto para publicar.`
+/**
+ * Aviso que acompanha o "Publicar" bloqueado por foto que não subiu. Se a
+ * foto não pôde ser preparada (nada foi enviado), tentar de novo não
+ * resolve: o aviso só pede para tirar ou trocar a foto.
+ */
+export function failedImageNotice(idx: number, processFailed = false): string {
+  return processFailed
+    ? `A foto da parte ${idx + 1} não pôde ser preparada e não foi enviada. Tire a foto ou escolha outra para publicar.`
+    : `A foto da parte ${idx + 1} não subiu. Tente de novo ou tire a foto para publicar.`
 }
+
+/** Foto que não subiu e trava o "Publicar" (a primeira, em ordem). */
+type BlockedImage = { idx: number; text: string; canRetry: boolean }
 
 function isDraftEmpty(d: DraftSubpost): boolean {
   return !d.text.trim() && !d.imageUrl
@@ -404,9 +421,10 @@ export function ComposeOverlay({
       // Envio abortado ou substituído: quem abortou já cuidou do rascunho.
       if (!current()) return
       uploadsRef.current.delete(id)
-      // A imagem não subiu: guarda os bytes para "Tentar de novo". O texto
-      // segue livre para publicar (e ir para a fila) sem ela. Se a foto não
-      // pôde ser preparada, nada foi enviado (D3).
+      // A foto não subiu: guarda os bytes para "Tentar de novo". "Publicar"
+      // espera a pessoa tentar de novo ou tirar a foto; sem a foto, o texto
+      // pode ir para a fila. Se a foto não pôde ser preparada, nada foi
+      // enviado (D3).
       const processFailed = err instanceof BlobError && (err as BlobError).cause === 'process-failed'
       updateById(id, {
         uploading: false,
@@ -513,7 +531,14 @@ export function ComposeOverlay({
   // de novo ou tirar a foto). Sem isso a prévia e o post divergiam.
   const failedImageIdx = drafts.findIndex(hasFailedImage)
   const blocked = publishing || anyUploading || allEmpty || anyOverLimit || failedImageIdx >= 0
-  const blockedImageText = failedImageIdx >= 0 ? failedImageNotice(failedImageIdx) : null
+  const failedDraft = failedImageIdx >= 0 ? drafts[failedImageIdx]! : null
+  const blockedImage: BlockedImage | null = failedDraft
+    ? {
+        idx: failedImageIdx,
+        text: failedImageNotice(failedImageIdx, failedDraft.processFailed),
+        canRetry: !failedDraft.processFailed,
+      }
+    : null
 
   async function handlePublish() {
     if (blocked) return
@@ -582,7 +607,6 @@ export function ComposeOverlay({
   const reduced = useReducedMotion()
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const firstFailed = drafts.find((d) => d.uploadError && d.imageFile)
 
   const publishLabel = publishing
     ? capturingLocation
@@ -755,22 +779,15 @@ export function ComposeOverlay({
             Post com imagem e sem aviso. Se for o caso, marque acima: ajuda quem filtra.
           </p>
         )}
-        {firstFailed && (
-          <span className="sr-only" role="status">
-            A imagem não subiu. O texto pode ser publicado sem ela.
-          </span>
-        )}
       </div>
 
-      {blockedImageText && (
-        <p
-          role="alert"
-          data-publish-blocked-image="true"
-          className="mx-4 mb-2 shrink-0 font-sans text-[13px] font-semibold leading-[1.4] text-drift-warning"
-        >
-          {blockedImageText}
-        </p>
-      )}
+      <BlockedImageNotice
+        id="drift-compose-blocked-image"
+        blocked={blockedImage}
+        disabled={publishing}
+        onRetry={retryUpload}
+        onRemove={clearImage}
+      />
 
       {/* Rodapé: imagem · Prévia · Publicar (único botão cheio). */}
       <div className="flex shrink-0 items-center gap-2.5 border-t border-drift-line px-3 pb-7 pt-2.5">
@@ -808,6 +825,7 @@ export function ComposeOverlay({
           type="button"
           onClick={() => void handlePublish()}
           disabled={blocked}
+          aria-describedby={blockedImage ? 'drift-compose-blocked-image' : undefined}
           data-publish="true"
           className="flex min-h-12 min-w-[120px] max-w-[60%] items-center justify-center truncate rounded-[14px] bg-drift-text px-3.5 font-sans text-[15px] font-semibold text-drift-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text focus-visible:ring-offset-2 focus-visible:ring-offset-drift-bg disabled:bg-drift-surf2 disabled:text-drift-muted"
         >
@@ -823,7 +841,10 @@ export function ComposeOverlay({
           fallbackName={chosenIdentity?.label?.trim() || null}
           publishLabel={publishLabel}
           publishDisabled={blocked}
-          blockedNotice={blockedImageText}
+          blockedImage={blockedImage}
+          publishing={publishing}
+          onRetryImage={retryUpload}
+          onRemoveImage={clearImage}
           onEdit={() => setShowPreview(false)}
           onPublish={() => void handlePublish()}
         />
@@ -862,6 +883,67 @@ function Banner({
         <Icon name={icon} size={18} />
       </span>
       <span className="flex-1">{children}</span>
+    </div>
+  )
+}
+
+/**
+ * Aviso de foto que não subiu, ao lado de "Publicar", com as duas saídas à
+ * mão. A região de anúncio (aria-live assertive) fica sempre montada, vazia quando
+ * não há aviso, para o leitor de tela anunciar a mudança; os botões ficam
+ * fora dela. `id` é o texto que descreve o "Publicar" bloqueado.
+ */
+function BlockedImageNotice({
+  id,
+  blocked,
+  disabled,
+  onRetry,
+  onRemove,
+}: {
+  id: string
+  blocked: BlockedImage | null
+  disabled: boolean
+  onRetry: (idx: number) => void
+  onRemove: (idx: number) => void
+}) {
+  const part = blocked ? blocked.idx + 1 : 0
+  return (
+    <div className={blocked ? 'mx-4 mb-2 shrink-0' : 'shrink-0'}>
+      <div aria-live="assertive" aria-atomic="true" data-publish-blocked-live="true">
+        {blocked && (
+          <p
+            id={id}
+            data-publish-blocked-image="true"
+            className="font-sans text-[13px] font-semibold leading-[1.4] text-drift-warning"
+          >
+            {blocked.text}
+          </p>
+        )}
+      </div>
+      {blocked && (
+        <div className="mt-1.5 flex flex-wrap gap-2" data-publish-blocked-actions="true">
+          {blocked.canRetry && (
+            <Btn
+              kind="line"
+              onClick={() => onRetry(blocked.idx)}
+              disabled={disabled}
+              ariaLabel={`Tentar de novo a foto da parte ${part}`}
+              className="min-w-11"
+            >
+              Tentar de novo
+            </Btn>
+          )}
+          <Btn
+            kind="line"
+            onClick={() => onRemove(blocked.idx)}
+            disabled={disabled}
+            ariaLabel={`Tirar foto da parte ${part}`}
+            className="min-w-11"
+          >
+            Tirar foto
+          </Btn>
+        </div>
+      )}
     </div>
   )
 }
@@ -968,7 +1050,7 @@ function PartCard({
                 type="button"
                 onClick={onClearImage}
                 disabled={disabled}
-                aria-label={`tirar imagem da parte ${index + 1}`}
+                aria-label={`tirar foto da parte ${index + 1}`}
                 className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
               >
                 <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-black/55 text-white">
@@ -1004,10 +1086,12 @@ function PartCard({
           Enviando imagem…
         </p>
       )}
-      {/* 17g: a imagem não subiu. O texto não depende dela. */}
+      {/* 17g: a foto não subiu. O anúncio sai pelo aviso ao lado de
+          "Publicar" (BlockedImageNotice); aqui é o contexto da parte. */}
       {failed && (
         <div
-          role="alert"
+          role="group"
+          aria-label={`foto da parte ${index + 1} não subiu`}
           data-image-failed="true"
           className="mt-3 rounded-[14px] px-3 py-2.5 ring-[1.5px] ring-inset ring-drift-warning"
         >
@@ -1016,7 +1100,7 @@ function PartCard({
             <div className="font-sans text-[14px] font-semibold text-drift-text">{draft.uploadError}</div>
           ) : (
             <>
-              <div className="font-sans text-[14px] font-semibold text-drift-text">A imagem não subiu</div>
+              <div className="font-sans text-[14px] font-semibold text-drift-text">A foto não subiu</div>
               <div className="font-sans text-[12px] leading-[1.4] text-drift-body">
                 Tentamos <span className="font-mono">{draft.uploadAttempts}</span>{' '}
                 {draft.uploadAttempts === 1 ? 'vez' : 'vezes'}
@@ -1041,7 +1125,7 @@ function PartCard({
               disabled={disabled}
               className="min-h-11 font-sans text-[13px] font-semibold text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
             >
-              Tirar imagem
+              Tirar foto
             </button>
           </div>
         </div>
@@ -1107,6 +1191,12 @@ function previewSubposts(drafts: DraftSubpost[]): Subpost[] {
 const noop = () => {}
 
 /**
+ * "Publicar" da prévia: mesmo desenho do Btn ink (48 px), como botão próprio
+ * para levar aria-describedby quando a foto não subiu.
+ */
+const PREVIEW_PUBLISH_CLASS = `flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-[14px] px-3.5 font-sans text-[15px] font-semibold transition-opacity disabled:cursor-not-allowed bg-drift-text text-drift-bg disabled:bg-drift-surf2 disabled:text-drift-muted ${FOCUS}`
+
+/**
  * ComposePreview — D4: a prévia é o próprio card do feed (PostViewer em
  * modo prévia) na moldura da tela, com "Editar" e "Publicar". Drift, Sink e
  * Conversa não fazem nada aqui (handlers vazios + `preview`). A foto vem do
@@ -1119,7 +1209,10 @@ function ComposePreview({
   fallbackName,
   publishLabel,
   publishDisabled,
-  blockedNotice,
+  blockedImage,
+  publishing,
+  onRetryImage,
+  onRemoveImage,
   onEdit,
   onPublish,
 }: {
@@ -1129,7 +1222,10 @@ function ComposePreview({
   fallbackName: string | null
   publishLabel: string
   publishDisabled: boolean
-  blockedNotice: string | null
+  blockedImage: BlockedImage | null
+  publishing: boolean
+  onRetryImage: (idx: number) => void
+  onRemoveImage: (idx: number) => void
   onEdit: () => void
   onPublish: () => void
 }) {
@@ -1195,22 +1291,32 @@ function ComposePreview({
           />
         </div>
       </div>
-      {blockedNotice && (
-        <p
-          role="alert"
-          data-publish-blocked-image="true"
-          className="mx-4 mt-3 shrink-0 font-sans text-[13px] font-semibold leading-[1.4] text-drift-warning"
-        >
-          {blockedNotice}
-        </p>
-      )}
+      {/* A prévia é modal (fundo inerte): tem o próprio aviso e as ações. Ela
+          já mostra o post sem a foto que não subiu; tirar a foto não muda o
+          que aparece, só libera "Publicar". */}
+      <div className="mt-3">
+        <BlockedImageNotice
+          id="drift-preview-blocked-image"
+          blocked={blockedImage}
+          disabled={publishing}
+          onRetry={onRetryImage}
+          onRemove={onRemoveImage}
+        />
+      </div>
       <div className="flex shrink-0 items-center justify-end gap-2.5 px-3 pb-7 pt-3">
         <Btn kind="line" onClick={onEdit}>
           Editar
         </Btn>
-        <Btn kind="ink" onClick={onPublish} disabled={publishDisabled} testId="preview-publish">
+        <button
+          type="button"
+          onClick={onPublish}
+          disabled={publishDisabled}
+          data-testid="preview-publish"
+          aria-describedby={blockedImage ? 'drift-preview-blocked-image' : undefined}
+          className={PREVIEW_PUBLISH_CLASS}
+        >
           {publishLabel}
-        </Btn>
+        </button>
       </div>
     </div>
   )
