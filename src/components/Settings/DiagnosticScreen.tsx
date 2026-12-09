@@ -102,7 +102,7 @@ export function DiagnosticScreen({ onClose, identity: identityProp }: Diagnostic
       <div className="pb-8 font-sans" data-testid="diagnostic-screen">
         <Card className="mx-4 p-3.5">
           <div data-testid="diagnostico-relays">
-            <div className="flex items-center gap-2 text-[16px] font-semibold text-drift-text">
+            <div aria-live="polite" className="flex items-center gap-2 text-[16px] font-semibold text-drift-text">
               <span
                 aria-hidden="true"
                 className={`h-2 w-2 shrink-0 rounded-full ${

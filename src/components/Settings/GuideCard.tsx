@@ -135,8 +135,8 @@ function MapsTopics() {
   return (
     <>
       <P>
-        O drift tem quatro mapas. Eles parecem iguais, mas mostram coisas diferentes. Nenhum deles descobre onde
-        você está sozinho: só aparece o lugar que alguém escolheu mostrar.
+        O Drift tem quatro mapas. Eles parecem iguais, mas mostram coisas diferentes. Nenhum deles descobre sozinho
+        onde você está: só aparece o lugar que alguém escolheu mostrar.
       </P>
       <Group className="!mx-0">
         <Topic accordionId="guia-map-post" openId={open} onToggle={toggle} label="Caminho do post" summary="Por onde um post passou">
@@ -210,15 +210,15 @@ function AcoesTopics() {
         <Topic accordionId="guia-acao-report" openId={open} onToggle={toggle} label="Denunciar" summary="Para spam, abuso ou algo ilegal">
           <P>
             A denúncia vai para a rede com o motivo. Cada denúncia vale conforme o peso de quem denunciou; quando
-            somam o bastante, o post some do feed para todo mundo. Na sua aba Boca a boca, o que vem do autor passa
-            a chegar menos.
+            somam o bastante, o post some do feed para todo mundo. Na sua aba Boca a boca, o que vem de quem publicou
+            passa a chegar menos.
           </P>
           <Warning>
-            Denúncias são públicas e não dá para apagar: quem lê a rede, inclusive o autor, vê que foi você.
+            Denúncias são públicas e não dá para apagar: quem lê a rede, inclusive quem publicou, vê que foi você.
           </Warning>
           <Responsibility>
             Denúncia não é um Sink mais forte. Para o que só incomoda, use Sink, silenciar ou bloquear. Para crime,
-            avise também as autoridades; o drift não encaminha nada.
+            avise também as autoridades; o Drift não encaminha nada.
           </Responsibility>
         </Topic>
         <Topic accordionId="guia-acao-block" openId={open} onToggle={toggle} label="Bloquear" summary="Esconder tudo de uma pessoa, só para você">
@@ -333,7 +333,7 @@ function PrivacyTopics() {
   return (
     <>
       <P>
-        O drift guarda o mínimo. Há garantias e há limites da rede que vale conhecer para usar com consciência.
+        O Drift guarda o mínimo. Há garantias e há limites da rede que vale conhecer para usar com consciência.
       </P>
       <Group className="!mx-0">
         <Topic accordionId="guia-privacy-nsec" openId={open} onToggle={toggle} label="Sua chave não sai do aparelho" summary="Sem conta, sem senha, sem servidor">
@@ -348,7 +348,7 @@ function PrivacyTopics() {
         </Topic>
         <Topic accordionId="guia-privacy-gps" openId={open} onToggle={toggle} label="Local começa desligado" summary="Você escolhe país, cidade ou ponto exato">
           <P>
-            O drift nunca pega a sua localização sem você ligar. Quanto mais detalhe, mais fácil achar você: cidade
+            O Drift nunca pega a sua localização sem você ligar. Quanto mais detalhe, mais fácil achar você: cidade
             pequena com opinião forte pode identificar alguém mesmo sem nome.
           </P>
         </Topic>
@@ -361,8 +361,8 @@ function PrivacyTopics() {
         </Topic>
         <Topic accordionId="guia-privacy-no-scan" openId={open} onToggle={toggle} label="Nada é escaneado" summary="Sem filtro automático escondido">
           <P>
-            O app não roda classificador nem lista de bloqueio embutida. O conteúdo é tratado pelo aviso que o
-            próprio autor marca e pelas denúncias das pessoas. Um filtro automático de terceiros seria uma chave
+            O app não roda classificador nem lista de bloqueio embutida. O conteúdo é tratado pelo aviso que quem
+            publicou marca e pelas denúncias das pessoas. Um filtro automático de terceiros seria uma chave
             mestra disfarçada.
           </P>
         </Topic>
@@ -374,7 +374,7 @@ function PrivacyTopics() {
 function ResponsabilidadeTopics() {
   return (
     <>
-      <P>O drift é uma rede que você cultiva, não uma plataforma que você consome. Leia as três verdades juntas.</P>
+      <P>O Drift é uma rede que você cultiva, não uma plataforma que você consome. Leia as três verdades juntas.</P>
       <div className="mt-3 space-y-2.5">
         <article className="rounded-2xl bg-drift-surface px-4 py-3.5 ring-1 ring-inset ring-drift-line">
           <h3 className="mb-1 font-sans text-[15px] font-semibold text-drift-text">
@@ -384,7 +384,7 @@ function ResponsabilidadeTopics() {
         </article>
         <article className="rounded-2xl bg-drift-surface px-4 py-3.5 ring-1 ring-inset ring-drift-line">
           <h3 className="mb-1 font-sans text-[15px] font-semibold text-drift-text">
-            2. Ninguém cala ninguém para todo mundo, nem você, nem quem criou o drift.
+            2. Ninguém cala ninguém para todo mundo, nem você, nem quem criou o Drift.
           </h3>
           <P>
             Não existe botão de apagar geral nem banimento. Existem a sua lente e as suas listas, as denúncias da
@@ -462,7 +462,7 @@ function HubLevel({ onOpen }: { onOpen: (id: SectionId) => void }) {
     <section aria-label="Seções do guia">
       <div className="px-4">
         <P>
-          O drift é uma rede sem dono. Não tem moderador-chefe nem regra secreta: a ordem de todas as abas é
+          O Drift é uma rede sem dono. Não tem moderador-chefe nem regra secreta: a ordem de todas as abas é
           pública, e a aba Boca a boca usa só as suas escolhas. Escolha um tema para entender o que cada coisa faz.
         </P>
       </div>

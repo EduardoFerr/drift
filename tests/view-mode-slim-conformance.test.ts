@@ -37,7 +37,7 @@ describe('Segurar o post — de-para v3.1 F29–F30 (rodada 2: anel, lib/hold-ge
   it('contraprova: mexer mais de 10 px cancela', () => {
     expect(HOLD).toMatch(/export const HOLD_SLOP_PX = 10\b/)
     expect(HOLD).toMatch(/Math\.hypot\(x - start\.x, y - start\.y\) > HOLD_SLOP_PX\) cancel\(\)/)
-    expect(stripped).toMatch(/holdRef\.current\?\.move\(e\.clientX, e\.clientY\)/)
+    expect(stripped).toMatch(/holdRef\.current\?\.move\(e\.clientX, e\.clientY, e\.pointerId\)/)
   })
 
   it('contraprova: com reduced-motion o card não encolhe', () => {

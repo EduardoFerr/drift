@@ -68,7 +68,7 @@ export function AppearanceCard({ onClose }: CardProps) {
           />
           <ToggleRow
             label="Atalhos de teclado"
-            sub="D dá drift e S dá sink, sempre com Enter para confirmar. Setas navegam."
+            sub="D dá Drift e S dá Sink, sempre com Enter para confirmar. Setas navegam."
             checked={keyboardShortcuts}
             onChange={(v) => void setPref('keyboard_shortcuts', v)}
           />

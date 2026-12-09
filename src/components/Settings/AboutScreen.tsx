@@ -37,13 +37,16 @@ export const MANIFESTO_SUMMARY: readonly string[] = [
   'Nada muda no app sem você aceitar.',
 ]
 
-type UpdateStatus = 'idle' | 'checking' | 'applying' | 'latest' | 'unavailable'
+type UpdateStatus = 'idle' | 'checking' | 'applying' | 'latest' | 'unverified' | 'unavailable'
 
 const UPDATE_STATUS_TEXT: Record<UpdateStatus, string> = {
   idle: '',
   checking: 'Procurando versão nova…',
   applying: 'Aplicando a versão nova. O app vai recarregar.',
   latest: 'Você já está na versão mais recente.',
+  // Sem service worker registrado não há com o que comparar: não dá para
+  // afirmar que é a versão mais recente.
+  unverified: 'Não foi possível verificar se há versão nova. Recarregue a página para pegar a mais recente.',
   unavailable: 'Este navegador não deixou procurar. Recarregue a página para pegar a versão nova.',
 }
 
@@ -122,11 +125,13 @@ export function AboutScreen({ onClose, layerId = ABOUT_LAYER_ID, reload }: About
       }
       setStatus('checking')
       const reg = await container.getRegistration()
-      if (reg) {
-        await reg.update()
-        if (reg.installing) await waitInstalled(reg.installing, 10_000)
+      if (!reg) {
+        setStatus('unverified')
+        return
       }
-      if (reg?.waiting) {
+      await reg.update()
+      if (reg.installing) await waitInstalled(reg.installing, 10_000)
+      if (reg.waiting) {
         setWaiting(reg.waiting)
         setStatus('idle')
       } else {

@@ -46,7 +46,9 @@ export function ReachPill({ postId, spreads, overImage }: { postId: string; spre
       <span className="opacity-60">›</span>
     </span>
   )
-  const cls = `pointer-events-auto inline-flex min-h-9 max-w-full items-center gap-[7px] whitespace-nowrap rounded-full py-0 pl-2 pr-3 text-[13px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${look}`
+  // Visual de 36 px; o pseudo-elemento estende a área de toque 4 px para
+  // cima e para baixo (44 px), sem mudar o desenho da pílula.
+  const cls = `pointer-events-auto relative inline-flex min-h-9 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] max-w-full items-center gap-[7px] whitespace-nowrap rounded-full py-0 pl-2 pr-3 text-[13px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${look}`
   if (preview) {
     return (
       <span data-testid="reach-pill" className={cls}>

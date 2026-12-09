@@ -98,7 +98,7 @@ export function NetworkScreen({ onClose }: { onClose: () => void }) {
     <FullPageCard onClose={onClose} title="Rede" ariaLabel="Rede">
       <div className="pb-6 font-sans">
         <Card className="mx-4 p-3.5">
-          <div className="flex items-center gap-2 text-[16px] font-semibold text-drift-text" data-testid="rede-status">
+          <div aria-live="polite" className="flex items-center gap-2 text-[16px] font-semibold text-drift-text" data-testid="rede-status">
             <span
               aria-hidden="true"
               className={`h-2 w-2 shrink-0 rounded-full ${

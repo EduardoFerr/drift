@@ -419,8 +419,8 @@ function BackupTab({ identity }: { identity: DriftIdentity }) {
       </Collapse>
 
       <Callout>
-        Quem tem a chave secreta controla a sua conta: publica, dá drift e dá sink como você. Guarde fora da
-        internet. Ninguém consegue recuperá-la se você perder: nem o drift, nem os relays.
+        Quem tem a chave secreta controla a sua conta: publica, dá Drift e dá Sink como você. Guarde fora da
+        internet. Ninguém consegue recuperá-la se você perder: nem o Drift, nem os relays.
       </Callout>
     </div>
   )
