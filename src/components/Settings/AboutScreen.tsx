@@ -53,7 +53,9 @@ export function updateServiceWorker(waiting: Pick<ServiceWorker, 'postMessage'>)
 }
 
 function swContainer(): Pick<ServiceWorkerContainer, 'getRegistration'> | null {
-  return typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration ? navigator.serviceWorker : null
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null
+  const c = navigator.serviceWorker as ServiceWorkerContainer | undefined
+  return c && typeof c.getRegistration === 'function' ? c : null
 }
 
 /** Espera a versão baixada ficar pronta (instalada) ou falhar; no máx. `ms`. */
