@@ -210,6 +210,10 @@ export async function addBlob(bytes: Uint8Array): Promise<MockCID> {
   await delay(MOCK_LATENCY_MS)
   const cid = await cidFromBytes(bytes)
   blobs.set(cid, bytes)
+  // Quem adiciona passa a servir o blob (como no Helia real): entra na
+  // malha para responder aos `request` dos outros peers. Sem isto a autora
+  // nunca escutava o canal e o fetch dos outros expirava (INF-9).
+  ensureChannel()
   return cid
 }
 
