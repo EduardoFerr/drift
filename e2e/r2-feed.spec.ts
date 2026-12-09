@@ -64,10 +64,17 @@ test.describe('rodada 2 · feed', () => {
       await expect(global).toHaveAttribute('aria-selected', 'true')
       const text = `e2e r2 publicar ${Date.now()}`
       await page.getByRole('button', { name: 'Novo drift' }).click()
-      await page.getByRole('dialog').locator('textarea').first().fill(text)
+      const compose = page.getByRole('dialog').filter({ has: page.locator('textarea') })
+      await compose.locator('textarea').first().fill(text)
       await page.getByRole('button', { name: /^publicar$/i }).last().click()
+      // O compositor fecha antes: o texto dele (textarea, prévia) não pode
+      // contar como "card novo".
+      await expect(compose).toHaveCount(0, { timeout: 5_000 })
+      // Só o card ATUAL do feed (dentro de <main>, fora de qualquer diálogo).
       // Sem trocar de aba e sem esperar eco de relay (dev-seed é hermético).
-      await expect(page.getByText(text).first()).toBeVisible({ timeout: 5_000 })
+      const currentCard = page.locator('main [data-testid="post-card-body"]').filter({ hasText: text })
+      await expect(currentCard).toBeVisible({ timeout: 5_000 })
+      expect(await currentCard.evaluate((el) => el.closest('[role="dialog"]') === null)).toBe(true)
       await expect(global).toHaveAttribute('aria-selected', 'true')
     } finally {
       await alice.context.close()
@@ -110,6 +117,20 @@ test.describe('rodada 2 · feed', () => {
       await expect(page.getByRole('button', { name: 'Seguindo', exact: true })).toBeVisible()
       // o link sai da URL para não reabrir num refresh
       expect(new URL(page.url()).searchParams.get('u')).toBeNull()
+    } finally {
+      await alice.context.close()
+    }
+  })
+
+  test('?u= inválido não abre nada e também sai da URL', async ({ browser }) => {
+    const alice = await setupUser(browser, 'alice')
+    const { page } = alice
+    try {
+      await page.goto('/?dev-seed=lite&as=alice&u=npub1naoexiste')
+      await page.getByRole('dialog').getByRole('button', { name: 'Pular', exact: true }).click({ timeout: 5_000 }).catch(() => {})
+      await expect(page.getByRole('tab', { name: /^Global/ })).toBeVisible({ timeout: 30_000 })
+      await expect.poll(() => new URL(page.url()).searchParams.has('u'), { timeout: 10_000 }).toBe(false)
+      await expect(page.getByTestId('profile-other')).toHaveCount(0)
     } finally {
       await alice.context.close()
     }
