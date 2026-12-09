@@ -45,6 +45,7 @@ import type { ReactNode } from 'react'
 import type { Subpost, Post, LayoutKind } from '../../types/drift'
 import { DEFAULT_LAYOUT } from '../../types/drift'
 import { Image } from '../UI/Image'
+import { imageShapeFromDim, imageShapeFromSize, parseDim, type ImageShape } from '../../lib/layout-inference'
 import { ReachPill } from './ReachPill'
 import { AuthorChip } from '../UI/AuthorChip'
 import { ContagionViaChip } from './ContagionViaChip'
@@ -65,38 +66,24 @@ export function SubpostLayout({
   subpostsTotal,
 }: SubpostLayoutProps): ReactNode {
   const layout: LayoutKind = subpost.layout ?? DEFAULT_LAYOUT
+  const props = { subpost, post, subpostIdx, subpostsTotal }
 
   switch (layout) {
     case 'portrait':
-      return (
-        <PortraitLayout
-          subpost={subpost}
-          post={post}
-          subpostIdx={subpostIdx}
-          subpostsTotal={subpostsTotal}
-        />
-      )
     case 'landscape':
-      return (
-        <LandscapeLayout
-          subpost={subpost}
-          post={post}
-          subpostIdx={subpostIdx}
-          subpostsTotal={subpostsTotal}
-        />
-      )
+      // Rodada 2 (D1): com foto, quem decide a forma é a própria foto
+      // (dim do NIP-94 → tamanho natural → subpost.layout). Sem foto,
+      // texto.
+      return hasPhoto(subpost) ? <PhotoLayout {...props} /> : <TextLayout {...props} />
     case 'text':
-      return (
-        <TextLayout
-          subpost={subpost}
-          post={post}
-          subpostIdx={subpostIdx}
-          subpostsTotal={subpostsTotal}
-        />
-      )
+      return <TextLayout {...props} />
     default:
       return assertNever(layout)
   }
+}
+
+function hasPhoto(subpost: Subpost): boolean {
+  return (subpost.type === 'image' || subpost.type === 'text+image') && !!subpost.imageUrl
 }
 
 function assertNever(x: never): never {
@@ -272,7 +259,8 @@ function CardText({
     variant === 'centered'
       ? 'px-card-x-wide py-7'
       : variant === 'overlay'
-      ? 'px-card-x pt-3.5 pb-card'
+      ? // recuo à direita (~58 px) para o trilho Drift/Sink/Conversa
+        'pl-card-x pr-[58px] pt-3.5 pb-card'
       : 'px-card-x pb-7'
 
   // Layout 'text' (variant='centered') flex flex-col justify-center
@@ -385,167 +373,131 @@ function CardText({
 
 // ─── Templates ───────────────────────────────────────────────────────
 
+/**
+ * Rodada 2 (D1): escolhe retrato × larga. Ordem: `dim` do NIP-94 →
+ * tamanho natural medido no carregamento → `subpost.layout` do autor.
+ */
+function PhotoLayout(props: SubpostLayoutProps) {
+  const { subpost } = props
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
+  // Troca de foto (carrossel reaproveita o componente): mede de novo.
+  useEffect(() => setNatural(null), [subpost.imageUrl])
+  const fromDim = imageShapeFromDim(subpost.meta?.dim)
+  const fromNatural = natural ? imageShapeFromSize(natural.w, natural.h) : null
+  const shape: ImageShape =
+    fromDim ?? fromNatural ?? (subpost.layout === 'portrait' ? 'portrait' : 'wide')
+  const ratio = parseDim(subpost.meta?.dim) ?? (natural ? [natural.w, natural.h] as [number, number] : null)
+  const onNaturalSize = fromDim
+    ? undefined
+    : (w: number, h: number) => setNatural((n) => (n && n.w === w && n.h === h ? n : { w, h }))
+  return shape === 'portrait' ? (
+    <PortraitLayout {...props} onNaturalSize={onNaturalSize} />
+  ) : (
+    <WideLayout {...props} ratio={ratio} onNaturalSize={onNaturalSize} />
+  )
+}
+
+/** Texto expandido ("ver mais"): some a foto, o texto centraliza. */
+function ExpandedText({ post, subpost, onCollapse }: { post: Post; subpost: Subpost; onCollapse: () => void }) {
+  return (
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-drift-surface">
+      <CardText post={post} subpost={subpost} variant="centered" expanded onToggleExpanded={onCollapse} />
+    </div>
+  )
+}
+
+/** Degradê só na base, para o texto (D1). */
+const PORTRAIT_GRADIENT =
+  'linear-gradient(180deg, transparent 45%, rgba(0,0,0,.38) 64%, rgba(0,0,0,.8) 100%)'
+
+/**
+ * Retrato: a foto cobre o card inteiro (cover, centro), no corte que o
+ * autor escolheu. Degradê só na base; texto por cima dele.
+ */
 function PortraitLayout({
   subpost,
   post,
-  subpostIdx,
-  subpostsTotal,
-}: SubpostLayoutProps) {
+  onNaturalSize,
+}: SubpostLayoutProps & { onNaturalSize?: ((w: number, h: number) => void) | undefined }) {
   const [expanded, setExpanded] = useState(false)
-  const hasImage =
-    (subpost.type === 'image' || subpost.type === 'text+image') && subpost.imageUrl
-
-  // V9.3 graceful fallback: se subpost foi marcado como portrait mas
-  // NÃO tem imagem (autor escolheu portrait mas só escreveu texto),
-  // delega pra TextLayout — visual editorial com decorative letter
-  // em vez do feio "(sem imagem)" placeholder. Mockup nunca mostra
-  // portrait vazio; sempre é um dos 3 templates plenos.
-  if (!hasImage) {
-    return (
-      <TextLayout
-        subpost={subpost}
-        post={post}
-        subpostIdx={subpostIdx}
-        subpostsTotal={subpostsTotal}
-      />
-    )
-  }
-
-  // V9.7 (user pedido 2026-05-09): "ao clicar em ver mais a camada
-  // onde tem o texto centraliza o texto e deixamos de exibir a camada
-  // de imagem; ver menos volta ao estado original". Modal SlideUpOverlay
-  // removido em favor deste expand inline.
-  if (expanded) {
-    return (
-      <div className="relative flex h-full w-full flex-col overflow-hidden bg-drift-surface">
-        <CardText
-          post={post}
-          subpost={subpost}
-          variant="centered"
-          expanded
-          onToggleExpanded={() => setExpanded(false)}
-        />
-      </div>
-    )
-  }
-
-  // V14.3 — refactor estrutural (user feedback 2026-05-07): "pense em
-  // dois cards, imagem em baixo e texto em cima com fundo transparente".
+  if (expanded) return <ExpandedText post={post} subpost={subpost} onCollapse={() => setExpanded(false)} />
   return (
-    <div className="relative h-full w-full overflow-hidden">
-      {/* Card de baixo: imagem. fit=contain preserva imagem inteira
-          (sem crop); position=top alinha no topo, letterbox cai embaixo
-          onde o gradient + text overlay absorvem. */}
+    <div className="relative h-full w-full overflow-hidden bg-black" data-shape="portrait">
       <div className="absolute inset-0 overflow-hidden">
         <Image
           src={subpost.imageUrl!}
           meta={subpost.meta}
-          position="top"
+          alt={subpost.meta?.alt ?? ''}
+          fit="cover"
+          position="center"
           className="block h-full w-full"
           aspect="auto"
           lightbox
+          {...(onNaturalSize ? { onNaturalSize } : {})}
         />
       </div>
-
-      {/* Card de cima: gradient + texto puramente visuais. User insight
-          2026-05-09: "a camada de texto fica em cima da camada de
-          imagem e ambas preenchem todo espaço — basta usarmos a
-          primeira camada como interface". CardText não tem elementos
-          interativos (tag/título/body/meta-stats com ícones). Overlay
-          inteira pointer-events-none → imagem absorve TODOS os taps.
-          Botão "ver mais" tem pointer-events-auto pra escapar. */}
-      <div
-        className="pointer-events-none absolute inset-0 z-[2]"
-        style={{ background: 'var(--card-overlay-gradient-v31, var(--card-overlay-gradient))' }}
-      >
+      {/* Camada de cima puramente visual: pointer-events-none deixa o toque
+          chegar na foto (toque duplo abre a foto). Botões do texto
+          (autor, alcance, ver mais) reabilitam o ponteiro. */}
+      <div className="pointer-events-none absolute inset-0 z-[2]" style={{ background: PORTRAIT_GRADIENT }}>
         <div className="absolute inset-x-0 bottom-0">
-          <CardText
-            post={post}
-            subpost={subpost}
-            variant="overlay"
-            onToggleExpanded={() => setExpanded(true)}
-          />
+          <CardText post={post} subpost={subpost} variant="overlay" onToggleExpanded={() => setExpanded(true)} />
         </div>
       </div>
     </div>
   )
 }
 
-function LandscapeLayout({
+/** Proporção da caixa da foto larga antes de saber o tamanho real. */
+const WIDE_FALLBACK_RATIO: [number, number] = [4, 3]
+
+/**
+ * Foto larga (paisagem, quadrada, panorama): encosta no topo, inteira
+ * (contain), na proporção do arquivo. Abaixo, a área do texto. Atrás do
+ * card, a própria foto em miniatura de 16 px esticada, com véu escuro —
+ * sem filtro.
+ */
+function WideLayout({
   subpost,
   post,
-  subpostIdx,
-  subpostsTotal,
-}: SubpostLayoutProps) {
+  ratio,
+  onNaturalSize,
+}: SubpostLayoutProps & {
+  ratio: [number, number] | null
+  onNaturalSize?: ((w: number, h: number) => void) | undefined
+}) {
   const [expanded, setExpanded] = useState(false)
-  const hasImage =
-    (subpost.type === 'image' || subpost.type === 'text+image') && subpost.imageUrl
-
-  if (!hasImage) {
-    // V9.3 fallback: landscape sem imagem → TextLayout (não Portrait,
-    // porque Portrait sem imagem também caia em Text). Decorative
-    // letter > placeholder vazio.
-    return (
-      <TextLayout
-        subpost={subpost}
-        post={post}
-        subpostIdx={subpostIdx}
-        subpostsTotal={subpostsTotal}
-      />
-    )
-  }
-
-  // V9.7 expanded mode: idem PortraitLayout.
-  if (expanded) {
-    return (
-      <div className="relative flex h-full w-full flex-col overflow-hidden bg-drift-surface">
-        <CardText
-          post={post}
-          subpost={subpost}
-          variant="centered"
-          expanded
-          onToggleExpanded={() => setExpanded(false)}
-        />
-      </div>
-    )
-  }
-
+  if (expanded) return <ExpandedText post={post} subpost={subpost} onCollapse={() => setExpanded(false)} />
+  const [w, h] = ratio ?? WIDE_FALLBACK_RATIO
   return (
-    <div className="relative h-full w-full overflow-hidden">
-      {/* Media absolute fill. Image internamente é position:relative
-          (precisa pro skeleton overlay) — então envolvemos num wrapper
-          absoluto pra escapar do flow normal.
-          User feedback 2026-05-07: paisagem deve renderizar imagem em
-          tamanho natural (width/height auto) com object-position: center
-          top. Container tem overflow-hidden; pixels que extrapolam ficam
-          cortados a partir do bottom. Sem object-fit, sem scaling.
-          natural=true muda os styles do <img> internamente. */}
-      <div className="absolute inset-0 overflow-hidden">
-        <Image
-          src={subpost.imageUrl!}
-          meta={subpost.meta}
-          natural
-          position="top"
-          className="block h-full w-full"
-          aspect="auto"
-          lightbox
-        />
-      </div>
-      {/* Card de cima: overlay puramente visual (sem clickables) →
-          pointer-events-none na cadeia inteira. Vide explicação em
-          PortraitLayout acima. */}
+    <div className="relative h-full w-full overflow-hidden bg-black" data-shape="wide">
+      <Image src={subpost.imageUrl!} backdrop className="absolute inset-0 h-full w-full" />
       <div
-        className="pointer-events-none absolute inset-0 z-[2]"
-        style={{ background: 'var(--card-overlay-gradient-v31, var(--card-overlay-gradient))' }}
-      >
-        {/* V9.2: CardDots saiu daqui pro SubpostCarousel (top bar). */}
-        <div className="absolute inset-x-0 bottom-0">
-          <CardText
-            post={post}
-            subpost={subpost}
-            variant="overlay"
-            onToggleExpanded={() => setExpanded(true)}
+        aria-hidden="true"
+        data-testid="photo-veil"
+        className="pointer-events-none absolute inset-0"
+        style={{ background: 'rgba(0,0,0,.55)' }}
+      />
+      <div className="relative z-[1] flex h-full w-full flex-col">
+        <div
+          data-testid="wide-photo"
+          className="relative w-full shrink-0 overflow-hidden"
+          style={{ aspectRatio: `${w} / ${h}`, maxHeight: '72%' }}
+        >
+          <Image
+            src={subpost.imageUrl!}
+            meta={subpost.meta}
+            alt={subpost.meta?.alt ?? ''}
+            fit="contain"
+            position="top"
+            className="block h-full w-full !bg-transparent"
+            aspect="auto"
+            lightbox
+            {...(onNaturalSize ? { onNaturalSize } : {})}
           />
+        </div>
+        <div className="pointer-events-none flex min-h-0 flex-1 flex-col justify-end">
+          <CardText post={post} subpost={subpost} variant="overlay" onToggleExpanded={() => setExpanded(true)} />
         </div>
       </div>
     </div>

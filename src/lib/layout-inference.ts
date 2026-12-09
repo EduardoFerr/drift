@@ -15,27 +15,30 @@
  * **Algoritmo:**
  *   1. sem imagem → 'text' (decorative letter, body editorial)
  *   2. imagem com `meta.dim` válido → ratio = w/h
- *      - ratio < 1.2 → 'portrait' (square + slight portrait)
- *      - ratio ≥ 1.2 → 'landscape'
+ *      - ratio < 1 → 'portrait' (3:4, 4:5, 9:16)
+ *      - ratio ≥ 1 → 'landscape' (quadrada, 4:3, 16:9, panorama)
  *   3. imagem sem `meta.dim` (ou malformado) → fallback 'landscape'
- *      (renderiza imagem natural sem crop forçado)
  *
- * Threshold 1.2 escolhido pra absorver "square" (ratio 1.0) e "slight
- * portrait" (ratio até ~1.2 ainda lê como vertical num feed mobile).
- * Acima disso o usuário tipicamente quer ver a imagem em landscape.
+ * Rodada 2 (D1): o limiar é o mesmo de `imageShapeFromDim`. Retrato
+ * preenche o card (cover); quadrada e larga encostam no topo inteiras
+ * (contain), com o texto abaixo. Antes o limiar 1.2 jogava a quadrada no
+ * retrato e ela ficava em encaixe inteiro com faixa vazia.
  */
 
 import type { LayoutKind } from '../types/drift'
 import type { BlobMeta } from './nip94'
 
-/** Threshold w/h pra distinguir portrait/landscape. Square (1.0) cai em portrait. */
-const PORTRAIT_RATIO_THRESHOLD = 1.2
+/** Limiar w/h: abaixo de 1 é retrato. Quadrada (1.0) é larga. */
+const PORTRAIT_RATIO_THRESHOLD = 1
+
+/** Forma da foto no card: retrato cobre o card; larga encosta no topo. */
+export type ImageShape = 'portrait' | 'wide'
 
 /**
  * Parseia `meta.dim` (`"WxH"` per NIP-94) em [w, h] de números finitos
  * positivos. Retorna `null` se ausente/malformado/zero.
  */
-function parseDim(dim: string | undefined): [number, number] | null {
+export function parseDim(dim: string | null | undefined): [number, number] | null {
   if (!dim) return null
   const parts = dim.split('x')
   if (parts.length !== 2) return null
@@ -44,6 +47,23 @@ function parseDim(dim: string | undefined): [number, number] | null {
   if (!Number.isFinite(w) || !Number.isFinite(h)) return null
   if (w <= 0 || h <= 0) return null
   return [w, h]
+}
+
+/**
+ * Forma da foto a partir de `meta.dim`. `null` quando não há dim válido
+ * (o card então usa o tamanho natural da imagem carregada e, antes dela,
+ * o `subpost.layout`). Pura.
+ */
+export function imageShapeFromDim(dim?: string | null): ImageShape | null {
+  const d = parseDim(dim)
+  if (!d) return null
+  return d[0] / d[1] < PORTRAIT_RATIO_THRESHOLD ? 'portrait' : 'wide'
+}
+
+/** Mesma regra para um tamanho natural (w, h) já medido. */
+export function imageShapeFromSize(w: number, h: number): ImageShape | null {
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null
+  return w / h < PORTRAIT_RATIO_THRESHOLD ? 'portrait' : 'wide'
 }
 
 /**
@@ -61,10 +81,5 @@ export function inferLayout(
   imageMeta?: BlobMeta | null,
 ): LayoutKind {
   if (!imageUrl) return 'text'
-  const dim = parseDim(imageMeta?.dim)
-  if (dim) {
-    const [w, h] = dim
-    return w / h < PORTRAIT_RATIO_THRESHOLD ? 'portrait' : 'landscape'
-  }
-  return 'landscape'
+  return imageShapeFromDim(imageMeta?.dim) === 'portrait' ? 'portrait' : 'landscape'
 }

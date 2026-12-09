@@ -65,8 +65,26 @@ export interface ImageProps {
    * conteúdo (não só decorativa).
    */
   lightbox?: boolean
+  /**
+   * Rodada 2 (D1): avisa o tamanho natural da imagem ao carregar. O card
+   * usa isso para decidir retrato × larga quando o post não traz `dim`.
+   */
+  onNaturalSize?: (w: number, h: number) => void
+  /**
+   * Rodada 2 (D1): modo fundo. Desenha a própria foto em miniatura de
+   * 16 px esticada (cover), aria-hidden, sem lightbox. O desfoque vem da
+   * ampliação da miniatura — nenhum CSS filter/blur. Se o canvas não puder
+   * ler a imagem (origem sem CORS), cai numa segunda <img> em cover,
+   * ampliada e meio transparente sobre preto.
+   */
+  backdrop?: boolean
   onLoad?: () => void
   onError?: () => void
+}
+
+/** `blob:` e `data:` já são os bytes: desenha direto, sem fetchBlobUrl. */
+export function isDirectSrc(src: string): boolean {
+  return /^(blob:|data:)/i.test(src)
 }
 
 export function Image({
@@ -80,9 +98,46 @@ export function Image({
   natural = false,
   draggable = false,
   lightbox = false,
+  onNaturalSize,
+  backdrop = false,
   onLoad,
   onError,
 }: ImageProps) {
+  if (backdrop) return <BackdropImage src={src} className={className} />
+  return (
+    <PhotoImage
+      src={src}
+      {...(meta ? { meta } : {})}
+      alt={alt}
+      className={className}
+      aspect={aspect}
+      fit={fit}
+      position={position}
+      natural={natural}
+      draggable={draggable}
+      lightbox={lightbox}
+      {...(onNaturalSize ? { onNaturalSize } : {})}
+      {...(onLoad ? { onLoad } : {})}
+      {...(onError ? { onError } : {})}
+    />
+  )
+}
+
+function PhotoImage({
+  src,
+  meta,
+  alt = '',
+  className = '',
+  aspect = 'auto',
+  fit = 'contain',
+  position = 'center',
+  natural = false,
+  draggable = false,
+  lightbox = false,
+  onNaturalSize,
+  onLoad,
+  onError,
+}: Omit<ImageProps, 'backdrop'>) {
   const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading')
   const [lightboxOpen, setLightboxOpen] = useState(false)
   // User pedido 2026-05-09 (v9.3): voltar pra double-click. Razões:
@@ -111,7 +166,9 @@ export function Image({
 
   useEffect(() => {
     // Sem meta com cid/hash — usa src direto (legacy ou só url).
-    if (!metaCid && !metaHash) {
+    // Rodada 2: blob:/data: (prévia do compositor, fotos do dev-seed) já
+    // são os bytes — desenha direto mesmo que a meta traga hash/cid.
+    if ((!metaCid && !metaHash) || isDirectSrc(src)) {
       setResolvedSrc(src)
       return
     }
@@ -291,6 +348,7 @@ export function Image({
                 userSelect: 'none',
               }
             : {
+                objectFit: fit,
                 objectPosition:
                   position === 'top'
                     ? 'center top'
@@ -311,8 +369,12 @@ export function Image({
                 fit === 'cover' ? 'object-cover' : 'object-contain'
               } ${state === 'loaded' ? 'opacity-100' : 'opacity-0'}`
         }
-        onLoad={() => {
+        onLoad={(e) => {
           setState('loaded')
+          const el = e.currentTarget
+          if (onNaturalSize && el.naturalWidth > 0 && el.naturalHeight > 0) {
+            onNaturalSize(el.naturalWidth, el.naturalHeight)
+          }
           onLoad?.()
         }}
         onError={() => {
@@ -332,6 +394,138 @@ export function Image({
       document.body,
     )}
     </>
+  )
+}
+
+// ─── Fundo em miniatura (rodada 2 · D1) ──────────────────────────────
+
+const TINY_SIDE = 16
+const TINY_CACHE_MAX = 200
+/**
+ * LRU simples: src → blob: URL da miniatura 16×16 (PNG), ou `null` quando
+ * o canvas não pôde ler. Ao sair do cache, o blob: é revogado.
+ */
+const tinyCache = new Map<string, string | null>()
+
+function cacheGet(src: string): string | null | undefined {
+  if (!tinyCache.has(src)) return undefined
+  const v = tinyCache.get(src) ?? null
+  tinyCache.delete(src)
+  tinyCache.set(src, v)
+  return v
+}
+
+function cacheSet(src: string, v: string | null): void {
+  tinyCache.delete(src)
+  tinyCache.set(src, v)
+  while (tinyCache.size > TINY_CACHE_MAX) {
+    const oldest = tinyCache.keys().next().value
+    if (oldest === undefined) break
+    const url = tinyCache.get(oldest)
+    tinyCache.delete(oldest)
+    if (url && url.startsWith('blob:')) URL.revokeObjectURL(url)
+  }
+}
+
+/** Tamanho atual do cache (testes). */
+export function _tinyThumbCacheSize(): number {
+  return tinyCache.size
+}
+
+/**
+ * Miniatura 16×16 da imagem via canvas → PNG (blob: URL), com cache LRU
+ * (~200). Só lê a própria foto do post já exibida — não é impressão
+ * digital do aparelho.
+ * `undefined` enquanto calcula; `null` se o canvas ficou "tainted" (origem
+ * sem CORS) ou não existe — o chamador usa o fallback.
+ */
+export function useTinyThumb(src: string): string | null | undefined {
+  const [thumb, setThumb] = useState<string | null | undefined>(() => cacheGet(src))
+  useEffect(() => {
+    const hit = cacheGet(src)
+    if (hit !== undefined) {
+      setThumb(hit)
+      return
+    }
+    setThumb(undefined)
+    if (typeof document === 'undefined') return
+    let alive = true
+    const probe = new window.Image()
+    if (!isDirectSrc(src) && /^https?:/i.test(src)) {
+      try {
+        if (new URL(src, window.location.href).origin !== window.location.origin) {
+          probe.crossOrigin = 'anonymous'
+        }
+      } catch {
+        /* URL inválida: o onerror resolve */
+      }
+    }
+    const done = (v: string | null) => {
+      cacheSet(src, v)
+      if (alive) setThumb(v)
+    }
+    probe.onload = () => {
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = TINY_SIDE
+        canvas.height = TINY_SIDE
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return done(null)
+        ctx.drawImage(probe, 0, 0, TINY_SIDE, TINY_SIDE)
+        canvas.toBlob((blob) => done(blob ? URL.createObjectURL(blob) : null), 'image/png')
+      } catch {
+        // SecurityError: canvas tainted
+        done(null)
+      }
+    }
+    probe.onerror = () => done(null)
+    probe.src = src
+    return () => {
+      alive = false
+      probe.onload = null
+      probe.onerror = null
+    }
+  }, [src])
+  return thumb
+}
+
+/**
+ * Fundo do card de foto larga: a própria foto em miniatura de 16 px
+ * esticada em cover. A ampliação da miniatura já desfoca — nenhum filtro
+ * por quadro. Fallback (canvas tainted): segunda <img> cover, ampliada
+ * (scale 1.15) e com opacidade .5 sobre preto.
+ */
+function BackdropImage({ src, className = '' }: { src: string; className?: string }) {
+  const thumb = useTinyThumb(src)
+  const tainted = thumb === null
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="photo-backdrop"
+      data-backdrop={tainted ? 'fallback' : 'thumb'}
+      className={`pointer-events-none overflow-hidden bg-black ${className}`}
+    >
+      {thumb && (
+        <img
+          src={thumb}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="h-full w-full"
+          style={{ objectFit: 'cover', imageRendering: 'auto' }}
+        />
+      )}
+      {tainted && (
+        <img
+          src={src}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="h-full w-full"
+          style={{ objectFit: 'cover', transform: 'scale(1.15)', opacity: 0.5 }}
+        />
+      )}
+    </div>
   )
 }
 
