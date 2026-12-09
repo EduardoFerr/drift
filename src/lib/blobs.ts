@@ -39,6 +39,7 @@
 import imageCompression from 'browser-image-compression'
 import { uploadImage, UploadError } from './upload'
 import { sha256Hex, type BlobMeta } from './nip94'
+import { hasExifOrGps, readImageSize, PROCESS_FAILED_MESSAGE } from './image-crop'
 import {
   DEFAULT_IPFS_GATEWAYS,
   gatewayUrl,
@@ -77,6 +78,11 @@ export interface UploadedBlob extends BlobMeta {
 export interface UploadOptions {
   signal?: AbortSignal
   onProgress?: (fraction: number) => void
+  /**
+   * Arquivo já regravado no aparelho (tela "Ajustar foto"): não comprime de
+   * novo, só confere que não há metadados. `width`/`height` viram `dim`.
+   */
+  processed?: { width: number; height: number }
 }
 
 export interface FetchOptions {
@@ -92,7 +98,8 @@ export class BlobError extends Error {
       | 'no-source'
       | 'all-sources-failed'
       | 'hash-mismatch'
-      | 'aborted',
+      | 'aborted'
+      | 'process-failed',
   ) {
     super(message)
     this.name = 'BlobError'
@@ -145,40 +152,39 @@ const COMPRESSION_OPTIONS = {
  * Faz upload de um blob.
  *
  * Sequência:
- *   1. Comprime localmente (manifesto §28: EXIF strip).
- *   2. Calcula SHA-256 do byte comprimido (`x` da tag imeta).
+ *   1. Prepara no aparelho (`prepareForUpload`): regrava a imagem (sem
+ *      EXIF/GPS) ou confere a já regravada pelo recorte. Falhou → nada sai.
+ *   2. Calcula SHA-256 do byte final (`x` da tag imeta).
  *   3. **Em paralelo:**
  *      - HTTP upload (`upload.ts` → nostr.build) — confirmação primária.
  *      - Helia local add (best-effort) — gera CID, falha não bloqueia.
  *   4. Espera HTTP terminar (precisa pra publicar). Se Helia já tem CID
  *      no Promise.allSettled, inclui no resultado.
  *   5. Retorna `UploadedBlob` com `url` + `hash` + `size` + `mime` +
- *      opcionalmente `cid`.
+ *      `dim` (`LxA`, quando conhecido) + opcionalmente `cid`.
  *
  * **Trade-off vs RFC §5.5** ("2 confirmações"): a RFC pede esperar
  * Helia advertise antes de publicar. Aqui simplificamos pra MVP: HTTP
- * = canal primário. Helia é mirror gratuito best-effort. Endurecemos
- * em B.3+ se medições mostrarem readers vendo "imagem quebrada"
- * frequente.
+ * = canal primário. Helia é mirror gratuito best-effort.
  *
- * @throws BlobError se HTTP falhar (post não pode publicar sem url).
+ * @throws BlobError 'process-failed' se a foto não pôde ser preparada
+ *   (nenhum byte é enviado); BlobError/UploadError se HTTP falhar.
  */
 export async function uploadBlob(
   file: File | Blob,
   options: UploadOptions = {},
 ): Promise<UploadedBlob> {
-  // GIFs preservam animação (sem recomprimir); resto cai na pipeline.
-  const compressed = await prepareForUpload(file, options.signal)
+  const prepared = await prepareForUpload(file, options)
+  const { blob, bytes } = prepared
 
-  const bytes = new Uint8Array(await compressed.arrayBuffer())
   const hash = await sha256Hex(bytes)
   const size = bytes.byteLength
-  const mime = compressed.type || 'application/octet-stream'
+  const mime = blob.type || 'application/octet-stream'
 
   // Paralelismo: HTTP é blocker, Helia é optional.
   // Quando `use_ipfs=false` (default), pulamos `tryHeliaAdd` — sem custo
   // de inicializar libp2p só pra add um blob que ninguém vai servir local.
-  const httpPromise = uploadImage(compressed, options)
+  const httpPromise = uploadImage(blob, { signal: options.signal, onProgress: options.onProgress })
   const heliaPromise = ipfsEnabled() ? tryHeliaAdd(bytes) : Promise.resolve(undefined)
 
   const [urlResult, cidResult] = await Promise.allSettled([
@@ -196,19 +202,61 @@ export async function uploadBlob(
   const cid = cidResult.status === 'fulfilled' ? cidResult.value : undefined
 
   console.info('[blobs] upload ok — url:', url.slice(0, 60), cid ? `cid: ${cid.slice(0, 12)}…` : '(sem cid)')
-  return { url, cid, hash, size, mime }
+  const out: UploadedBlob = { url, cid, hash, size, mime }
+  if (prepared.dim) out.dim = prepared.dim
+  return out
 }
 
-async function prepareForUpload(file: File | Blob, signal?: AbortSignal): Promise<Blob> {
-  if (signal?.aborted) throw new BlobError('upload cancelado', 'aborted')
-  if (file.type === 'image/gif') return file
-  if (!file.type.startsWith('image/')) return file
-  try {
-    return await imageCompression(file as File, COMPRESSION_OPTIONS)
-  } catch (err) {
-    console.warn('[blobs] compressão falhou, enviando original:', err)
-    return file
+function processFailed(reason: unknown): BlobError {
+  console.warn('[blobs] foto não preparada, nada enviado:', reason)
+  return new BlobError(PROCESS_FAILED_MESSAGE, 'process-failed')
+}
+
+function dimOf(w: number, h: number): string | undefined {
+  return Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0 ? `${w}x${h}` : undefined
+}
+
+/**
+ * Prepara os bytes que vão sair do aparelho. **Nunca** devolve uma imagem
+ * com EXIF/GPS (rodada 2, D3/item 14):
+ *   - `processed` (compositor, já regravado no canvas): só confere.
+ *   - GIF: não carrega EXIF; vai como está (preserva animação) se a
+ *     conferência de metadados passar.
+ *   - outra imagem (ReplySheet): recomprime com preserveExif:false; se a
+ *     compressão falhar, devolver o próprio arquivo ou ainda tiver
+ *     metadados → BlobError 'process-failed' e nada é enviado.
+ *   - não imagem: só passa se não tiver assinatura de metadados.
+ */
+async function prepareForUpload(
+  file: File | Blob,
+  options: UploadOptions,
+): Promise<{ blob: Blob; bytes: Uint8Array; dim?: string }> {
+  if (options.signal?.aborted) throw new BlobError('upload cancelado', 'aborted')
+
+  if (options.processed) {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (hasExifOrGps(bytes)) throw processFailed('arquivo processado ainda tem metadados')
+    return { blob: file, bytes, dim: dimOf(options.processed.width, options.processed.height) }
   }
+
+  if (file.type === 'image/gif' || !file.type.startsWith('image/')) {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (hasExifOrGps(bytes)) throw processFailed(`${file.type || 'arquivo'} com metadados`)
+    const size = readImageSize(bytes)
+    return { blob: file, bytes, dim: size ? dimOf(size.width, size.height) : undefined }
+  }
+
+  let out: Blob
+  try {
+    out = await imageCompression(file as File, COMPRESSION_OPTIONS)
+  } catch (err) {
+    throw processFailed(err)
+  }
+  if (!out || out === file || out.size === 0) throw processFailed('compressão devolveu o original')
+  const bytes = new Uint8Array(await out.arrayBuffer())
+  if (hasExifOrGps(bytes)) throw processFailed('compressão manteve metadados')
+  const size = readImageSize(bytes)
+  return { blob: out, bytes, dim: size ? dimOf(size.width, size.height) : undefined }
 }
 
 /**
