@@ -6,6 +6,8 @@
  *   - `?action=settings` → manifest PWA shortcut
  *   - `?p=<nevent>`      → share post (V9.20). nevent codifica
  *                          event id + author + kind via nip19.
+ *   - `?peer=<nprofile>` → pareamento P2P (pede confirmação).
+ *   - `?u=<npub|nprofile>` → abre o perfil da pessoa (rodada 2).
  *
  * Função pura — recebe string da query, decodifica nevent quando
  * presente, devolve o que o App.tsx precisa pra reagir. Side effects
@@ -40,6 +42,12 @@ export interface DeepLinkParse {
    * interstitial deve confirmar antes de chamar connectTo().
    */
   peerLink: PeerLinkData | null
+  /**
+   * Rodada 2, item 4: chave hex do perfil a abrir, de `?u=<npub|nprofile>`.
+   * `null` quando ausente, malformado ou de outro tipo (note1, nevent1…).
+   * Diferente de `?peer=`: aqui só se mostra o perfil, sem conexão P2P.
+   */
+  profilePub: string | null
 }
 
 /**
@@ -85,7 +93,20 @@ export function parseDeepLinkSearch(search: string): DeepLinkParse {
     }
   }
 
-  return { action, postEventId, relayHints, peerLink }
+  const uParam = params.get('u')
+  let profilePub: string | null = null
+  if (uParam) {
+    try {
+      const decoded = nip19.decode(uParam)
+      if (decoded.type === 'npub') profilePub = decoded.data
+      else if (decoded.type === 'nprofile') profilePub = decoded.data.pubkey
+    } catch {
+      // String malformada — silenciosamente null.
+    }
+    if (profilePub !== null && !/^[0-9a-f]{64}$/.test(profilePub)) profilePub = null
+  }
+
+  return { action, postEventId, relayHints, peerLink, profilePub }
 }
 
 /**
@@ -99,5 +120,6 @@ export function cleanDeepLinkParams(): void {
   url.searchParams.delete('action')
   url.searchParams.delete('p')
   url.searchParams.delete('peer')
+  url.searchParams.delete('u')
   window.history.replaceState({}, '', url.toString())
 }
