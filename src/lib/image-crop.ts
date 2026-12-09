@@ -293,37 +293,31 @@ export interface RenderedImage {
   height: number
 }
 
+type Rect = { sx: number; sy: number; sw: number; sh: number }
+
 let encodeWorker: Worker | null = null
 let encodeSeq = 0
 
-/**
- * Codifica no worker (`image-encode.worker.ts`). Devolve `undefined` quando
- * não dá para usar worker (sem Worker/OffscreenCanvas, falha ao criar ou
- * erro no worker): aí `encodeJpeg` cai na thread principal. O bitmap é
- * clonado antes de transferir, para o fallback ainda ter o original.
- */
-async function encodeInWorker(
-  bitmap: ImageBitmap,
-  rect: { sx: number; sy: number; sw: number; sh: number },
-  width: number,
-  height: number,
-): Promise<Blob | undefined> {
-  if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return undefined
+/** Worker de codificação, ou `null` sem Worker/OffscreenCanvas ou se não deu para criar. */
+function getEncodeWorker(): Worker | null {
+  if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return null
   try {
     encodeWorker ??= new Worker(new URL('./image-encode.worker.ts', import.meta.url), {
       type: 'module',
       name: 'drift-image-encode',
     })
   } catch {
-    return undefined
+    return null
   }
-  const w = encodeWorker
-  let copy: ImageBitmap
-  try {
-    copy = await createImageBitmap(bitmap)
-  } catch {
-    return undefined
-  }
+  return encodeWorker
+}
+
+/**
+ * Manda o bitmap (transferido, sem cópia) ao worker. Devolve `undefined`
+ * se o worker falhar: o bitmap já foi transferido, então quem chamou
+ * decodifica de novo para cair na thread principal.
+ */
+function postToWorker(w: Worker, bitmap: ImageBitmap, rect: Rect, width: number, height: number): Promise<Blob | undefined> {
   const id = ++encodeSeq
   return new Promise<Blob | undefined>((resolve) => {
     const timer = setTimeout(() => finish(undefined), 10_000)
@@ -343,24 +337,43 @@ async function encodeInWorker(
     }
     w.addEventListener('message', onMsg)
     w.addEventListener('error', onErr)
-    w.postMessage({ id, bitmap: copy, rect, width, height, quality: JPEG_QUALITY }, [copy])
+    try {
+      w.postMessage({ id, bitmap, rect, width, height, quality: JPEG_QUALITY }, [bitmap])
+    } catch {
+      bitmap.close()
+      finish(undefined)
+    }
   })
 }
 
 /**
- * Desenha o recorte e regrava em JPEG. Primeiro no worker (rápido e fora da
- * thread principal); sem ele, no canvas da página, onde o Chromium pode
- * esperar até 1 s por um intervalo ocioso. Em qualquer caminho o canvas só
- * leva os pixels: local e modelo do aparelho não passam.
+ * Recorta e reduz já na decodificação: `createImageBitmap(src, sx, sy, sw,
+ * sh, { resizeWidth, resizeHeight, resizeQuality })`. O bitmap que sai tem
+ * o tamanho final (≤ 1920 px), não a foto cheia. `null` quando o navegador
+ * não aceita essas opções.
  */
-async function encodeJpeg(
-  bitmap: ImageBitmap,
-  rect: { sx: number; sy: number; sw: number; sh: number },
-  width: number,
-  height: number,
-): Promise<Blob | null> {
-  const fromWorker = await encodeInWorker(bitmap, rect, width, height)
-  if (fromWorker) return fromWorker
+async function cropAndShrink(src: ImageBitmap, rect: Rect, width: number, height: number): Promise<ImageBitmap | null> {
+  try {
+    return await createImageBitmap(src, rect.sx, rect.sy, rect.sw, rect.sh, {
+      resizeWidth: width,
+      resizeHeight: height,
+      resizeQuality: 'high',
+    })
+  } catch {
+    return null
+  }
+}
+
+async function decode(file: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file, { imageOrientation: 'from-image' })
+  } catch (err) {
+    throw new ImageProcessError(`decodificar: ${String(err)}`)
+  }
+}
+
+/** Canvas da página: onde o Chromium pode esperar até 1 s por um intervalo ocioso. */
+async function encodeOnCanvas(bitmap: ImageBitmap, rect: Rect, width: number, height: number): Promise<Blob | null> {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -383,21 +396,44 @@ async function encodeJpeg(
  * O canvas não carrega metadados: a saída nunca tem EXIF/GPS. "Original"
  * também passa por aqui (regrava sem cortar).
  *
+ * Memória: a foto cheia é decodificada uma vez; o recorte já reduzido sai
+ * de `createImageBitmap(src, sx, sy, sw, sh, { resize… })`, a foto cheia é
+ * liberada e só o bitmap pequeno vai (transferido) ao worker. Sem suporte
+ * às opções de redução, o bitmap decodificado é transferido como está
+ * (nunca clonado), com o retângulo do recorte. Sem worker, ou se ele
+ * falhar, a codificação cai no canvas da página.
+ *
  * @throws ImageProcessError em qualquer falha (decodificar, canvas, toBlob)
  *   ou se, por qualquer motivo, a saída ainda tiver metadados.
  */
 export async function renderImage(file: Blob, format: CropFormat, view: CropView): Promise<RenderedImage> {
   if (typeof createImageBitmap !== 'function') throw new ImageProcessError('sem createImageBitmap')
-  let bitmap: ImageBitmap
+  // `owned`: bitmap da foto cheia que ainda é nosso (fechar no fim).
+  let owned: ImageBitmap | null = await decode(file)
   try {
-    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-  } catch (err) {
-    throw new ImageProcessError(`decodificar: ${String(err)}`)
-  }
-  try {
-    const rect = cropRect(bitmap.width, bitmap.height, format, view)
+    const rect = cropRect(owned.width, owned.height, format, view)
     const { width, height } = outputSize(rect.sw, rect.sh)
-    const blob = await encodeJpeg(bitmap, rect, width, height)
+    let blob: Blob | null | undefined
+    const w = getEncodeWorker()
+    if (w) {
+      const piece = await cropAndShrink(owned, rect, width, height)
+      let send: ImageBitmap
+      let sendRect: Rect
+      if (piece) {
+        owned.close()
+        send = piece
+        sendRect = { sx: 0, sy: 0, sw: piece.width, sh: piece.height }
+      } else {
+        send = owned
+        sendRect = rect
+      }
+      owned = null // transferido ao worker
+      blob = await postToWorker(w, send, sendRect, width, height)
+    }
+    if (!blob) {
+      owned ??= await decode(file)
+      blob = await encodeOnCanvas(owned, rect, width, height)
+    }
     if (!blob || blob.size === 0) throw new ImageProcessError('toBlob vazio')
     const bytes = new Uint8Array(await blob.arrayBuffer())
     if (hasExifOrGps(bytes)) throw new ImageProcessError('saída com metadados')
@@ -406,6 +442,6 @@ export async function renderImage(file: Blob, format: CropFormat, view: CropView
     if (err instanceof ImageProcessError) throw err
     throw new ImageProcessError(String(err))
   } finally {
-    bitmap.close()
+    owned?.close()
   }
 }
