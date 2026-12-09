@@ -656,11 +656,11 @@ export function PostViewer({
         {/* Rodada 2 · D5: anel em volta do dedo (só transform, opacity e
             stroke-dashoffset). */}
         {hold && <HoldRing x={hold.x} y={hold.y} phase={hold.phase} reduced={reducedMotion} />}
-        {holding && (
-          <span className="sr-only" aria-live="polite">
-            segure para abrir o menu do post
-          </span>
-        )}
+        {/* Região viva sempre montada: só o texto muda (montar junto com o
+            texto faz leitores de tela perderem o aviso). */}
+        <span className="sr-only" aria-live="polite">
+          {holding ? 'segure para abrir o menu do post' : ''}
+        </span>
         {/* V11 — botões do header (⋮ ações + 💬 comments + 🗺 mapa).
             Absolute top-right do card area, z-30 pra ficar acima do
             SwipeHandler. onClick stopPropagation pra evitar conflito
