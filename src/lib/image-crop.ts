@@ -247,6 +247,90 @@ export interface RenderedImage {
   height: number
 }
 
+let encodeWorker: Worker | null = null
+let encodeSeq = 0
+
+/**
+ * Codifica no worker (`image-encode.worker.ts`). Devolve `undefined` quando
+ * não dá para usar worker (sem Worker/OffscreenCanvas, falha ao criar ou
+ * erro no worker): aí `encodeJpeg` cai na thread principal. O bitmap é
+ * clonado antes de transferir, para o fallback ainda ter o original.
+ */
+async function encodeInWorker(
+  bitmap: ImageBitmap,
+  rect: { sx: number; sy: number; sw: number; sh: number },
+  width: number,
+  height: number,
+): Promise<Blob | undefined> {
+  if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return undefined
+  try {
+    encodeWorker ??= new Worker(new URL('./image-encode.worker.ts', import.meta.url), {
+      type: 'module',
+      name: 'drift-image-encode',
+    })
+  } catch {
+    return undefined
+  }
+  const w = encodeWorker
+  let copy: ImageBitmap
+  try {
+    copy = await createImageBitmap(bitmap)
+  } catch {
+    return undefined
+  }
+  const id = ++encodeSeq
+  return new Promise<Blob | undefined>((resolve) => {
+    const timer = setTimeout(() => finish(undefined), 10_000)
+    function finish(v: Blob | undefined) {
+      clearTimeout(timer)
+      w.removeEventListener('message', onMsg)
+      w.removeEventListener('error', onErr)
+      resolve(v)
+    }
+    function onMsg(e: MessageEvent<{ id: number; blob?: Blob; error?: string }>) {
+      if (e.data?.id !== id) return
+      finish(e.data.blob && e.data.blob.size > 0 ? e.data.blob : undefined)
+    }
+    function onErr() {
+      encodeWorker = null
+      finish(undefined)
+    }
+    w.addEventListener('message', onMsg)
+    w.addEventListener('error', onErr)
+    w.postMessage({ id, bitmap: copy, rect, width, height, quality: JPEG_QUALITY }, [copy])
+  })
+}
+
+/**
+ * Desenha o recorte e regrava em JPEG. Primeiro no worker (rápido e fora da
+ * thread principal); sem ele, no canvas da página, onde o Chromium pode
+ * esperar até 1 s por um intervalo ocioso. Em qualquer caminho o canvas só
+ * leva os pixels: local e modelo do aparelho não passam.
+ */
+async function encodeJpeg(
+  bitmap: ImageBitmap,
+  rect: { sx: number; sy: number; sw: number; sh: number },
+  width: number,
+  height: number,
+): Promise<Blob | null> {
+  const fromWorker = await encodeInWorker(bitmap, rect, width, height)
+  if (fromWorker) return fromWorker
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new ImageProcessError('sem contexto 2d')
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(bitmap, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, width, height)
+  return new Promise<Blob | null>((resolve) => {
+    try {
+      canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY)
+    } catch {
+      resolve(null)
+    }
+  })
+}
+
 /**
  * Decodifica `file` já com a orientação do EXIF aplicada, recorta conforme
  * `format`/`view`, reduz a no máximo 1920 px e regrava em JPEG 0,85.
@@ -267,20 +351,7 @@ export async function renderImage(file: Blob, format: CropFormat, view: CropView
   try {
     const rect = cropRect(bitmap.width, bitmap.height, format, view)
     const { width, height } = outputSize(rect.sw, rect.sh)
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new ImageProcessError('sem contexto 2d')
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(bitmap, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, width, height)
-    const blob = await new Promise<Blob | null>((resolve) => {
-      try {
-        canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY)
-      } catch {
-        resolve(null)
-      }
-    })
+    const blob = await encodeJpeg(bitmap, rect, width, height)
     if (!blob || blob.size === 0) throw new ImageProcessError('toBlob vazio')
     const bytes = new Uint8Array(await blob.arrayBuffer())
     if (hasExifOrGps(bytes)) throw new ImageProcessError('saída com metadados')

@@ -8,7 +8,7 @@
  * Prova: anexar a foto com GPS, escolher Retrato 4:5 e "Usar" → o corpo
  * enviado não contém "Exif" e o JPEG tem proporção 4:5; a miniatura blob:
  * aparece em menos de 300 ms, mesmo com o upload lento.
- * Contraprova: com canvas.toBlob quebrado de propósito, aparece "Não deu
+ * Contraprova: com a regravação (worker e canvas.toBlob) quebrada de propósito, aparece "Não deu
  * para preparar a foto. Nada foi enviado." e nenhum upload acontece;
  * "Original" mantém a proporção da foto (3:4).
  */
@@ -123,8 +123,17 @@ test('Original mantém a proporção da foto (3:4) e também regrava sem EXIF', 
   expect(size).toEqual({ width: 600, height: 800 })
 })
 
-test('contraprova: canvas.toBlob quebrado → aviso e nenhum upload', async ({ page }) => {
+test('contraprova: regravação quebrada (worker e canvas) → aviso e nenhum upload', async ({ page }) => {
+  // renderImage codifica no worker image-encode e, sem ele, no canvas da
+  // página: os dois caminhos ficam quebrados de propósito.
   await page.addInitScript(() => {
+    const RealWorker = window.Worker
+    window.Worker = class extends RealWorker {
+      constructor(url: string | URL, opts?: WorkerOptions) {
+        if (String(url).includes('image-encode')) throw new Error('worker quebrado de propósito')
+        super(url, opts)
+      }
+    }
     HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback) {
       cb(null)
     }
