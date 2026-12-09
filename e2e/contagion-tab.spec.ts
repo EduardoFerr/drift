@@ -271,7 +271,12 @@ test.describe('aba Contágio', () => {
       expect(await follows(alice.page, await viewer(alice.page))).toEqual([])
       await openTab(alice.page, 'Boca a boca')
       expect(await tabIds(alice.page)).toEqual([])
-      await expect(alice.page.getByText(/Você ainda não segue ninguém\. Aqui aparecem os posts de quem você segue e o que essas pessoas driftaram/)).toBeVisible()
+      // Rodada 2: título e explicação viraram dois blocos e a regra da aba
+      // ganhou palavras simples (App.tsx, estado vazio de 'contagio').
+      await expect(alice.page.getByText('Você ainda não segue ninguém.', { exact: true })).toBeVisible()
+      await expect(alice.page.getByText(/Aqui chegam os posts em que as pessoas que você segue dão Drift/)).toBeVisible()
+      // contraprova: sem follows, não mostra a variante de quem já segue alguém
+      await expect(alice.page.getByText('Nada novo chegou pelas pessoas que você segue.')).toHaveCount(0)
     } finally {
       await alice.context.close()
     }
