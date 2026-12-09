@@ -11,15 +11,19 @@
  * posts locais e recarrega; a chave, as listas e os ajustes ficam (não é
  * o "Apagar tudo" da 14f).
  *
- * Na v3.1 Ajustes mora dentro do Perfil (07a tem a entrada). As telas
- * que ainda vivem em App.tsx (Sobre/versão, Status, Instalar, Fila de
- * reenvio) chegam por callbacks opcionais; sem o callback a linha some.
+ * Na v3.1 Ajustes mora dentro do Perfil (07a tem a entrada). Sobre/versão
+ * (AboutScreen) e Diagnóstico (DiagnosticScreen) abrem daqui mesmo, como
+ * layers filhas; `onOpenAbout`/`onOpenStatus` ficam só por compatibilidade
+ * e são ignoradas. Instalar e Fila de reenvio ainda chegam por callback.
+ *
+ * O resumo da linha Rede vem de `lib/relay-status` — a mesma fonte da tela
+ * Rede e do Diagnóstico ("Tudo certo" só com todos os relays respondendo).
  */
 import { lazy } from 'react'
 import { FullPageCard } from '../UI/FullPageCard'
 import { pushLayer } from '../../lib/layer-stack'
 import { setPref, usePrefsStore } from '../../lib/prefs'
-import { useRelaysStore } from '../../lib/relays'
+import { relayStatusShort, useRelayStatus } from '../../lib/relay-status'
 import { useIdentitiesStore } from '../../lib/identities'
 import { useExposureStore } from '../../lib/identity-exposure'
 import { useOutboxStore } from '../../lib/outbox'
@@ -58,6 +62,8 @@ const MapViewCard = lazy(() => import('./SettingsCards').then((m) => ({ default:
 const MenuDetailCard = lazy(() => import('./SettingsCards').then((m) => ({ default: m.MenuDetailCard })))
 const SovereigntyCard = lazy(() => import('./SettingsCards').then((m) => ({ default: m.SovereigntyCard })))
 const DiagnosticCard = lazy(() => import('./SettingsCards').then((m) => ({ default: m.DiagnosticCard })))
+const AboutScreen = lazy(() => import('./AboutScreen').then((m) => ({ default: m.AboutScreen })))
+const DiagnosticScreen = lazy(() => import('./DiagnosticScreen').then((m) => ({ default: m.DiagnosticScreen })))
 
 export const SETTINGS_LAYER_ID = 'settings'
 
@@ -74,9 +80,9 @@ export interface SettingsHomeProps {
   identity?: DriftIdentity | null
   /** Id desta layer (padrão 'settings'); as telas filhas usam como `parent`. */
   layerId?: string
-  /** Linha "Versão …" (tela Sobre, com atualizar versão). */
+  /** @deprecated Ignorada: a linha "Versão …" abre a AboutScreen daqui. */
   onOpenAbout?: () => void
-  /** Linha "Diagnóstico" (painel de status). */
+  /** @deprecated Ignorada: a linha "Diagnóstico" abre a DiagnosticScreen daqui. */
   onOpenStatus?: () => void
   /** Linha "Fila de reenvio" (só aparece com itens na fila). */
   onOpenOutbox?: () => void
@@ -89,8 +95,6 @@ export function SettingsHome({
   onClose,
   identity: identityProp,
   layerId = SETTINGS_LAYER_ID,
-  onOpenAbout,
-  onOpenStatus,
   onOpenOutbox,
   onOpenInstall,
   installAvailable = false,
@@ -98,7 +102,7 @@ export function SettingsHome({
   const bootIdentity = useBootStore((s) => s.identity)
   const identity = identityProp ?? bootIdentity
   const prefs = usePrefsStore()
-  const relays = useRelaysStore((s) => s.list)
+  const relayStatus = useRelayStatus()
   const identities = useIdentitiesStore((s) => s.list)
   const lastExposedAt = useExposureStore((s) => s.lastExposedAt)
   const outboxCount = useOutboxStore((s) => s.items.length)
@@ -108,12 +112,7 @@ export function SettingsHome({
   const open = (id: string, component: Parameters<typeof pushLayer>[0]['component'], props?: Record<string, unknown>) =>
     pushLayer({ id, component, parent: layerId, props })
 
-  const active = relays.filter((r) => r.enabled)
-  const anyOk = active.some((r) => r.lastOkAt !== null)
-  const relaySub =
-    active.length === 0
-      ? 'Nenhum relay ativo'
-      : `${active.length} ${active.length === 1 ? 'relay' : 'relays'} · ${anyOk ? 'tudo certo' : 'verificando'}`
+  const relaySub = relayStatusShort(relayStatus)
 
   const themeId = isThemeId(prefs.theme_id) ? prefs.theme_id : 'sistema'
   const backupSub = lastExposedAt
@@ -229,15 +228,17 @@ export function SettingsHome({
               </>
             }
             sub="Atualiza só quando você aceita"
-            right={onOpenAbout ? undefined : ''}
-            onClick={onOpenAbout}
+            onClick={() => open('about', AboutScreen)}
           />
           {installAvailable && onOpenInstall && (
             <Row icon="compartilhar" label="Instalar o app" sub="Na tela inicial, abre sem o navegador" onClick={onOpenInstall} />
           )}
-          {onOpenStatus && (
-            <Row icon="engrenagem" label="Diagnóstico" sub="O que está rodando agora" onClick={onOpenStatus} />
-          )}
+          <Row
+            icon="engrenagem"
+            label="Diagnóstico"
+            sub="O que está rodando agora"
+            onClick={() => open('status', DiagnosticScreen, { identity })}
+          />
           <Row
             icon="rede"
             label="Servidores próprios"
