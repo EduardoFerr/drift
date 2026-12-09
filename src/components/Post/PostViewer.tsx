@@ -23,18 +23,11 @@
 import { lazy, useEffect, useRef, useState } from 'react'
 import { LazyBoundary } from '../UI/LazyBoundary'
 import { DriftSkeleton } from '../UI/DriftSkeleton'
-import {
-  MapIcon,
-  XIcon,
-  MessageCircleIcon,
-  MoreVerticalIcon,
-} from '../UI/Icons'
 // FanIcon co-exportado de ActionsFan — usado aqui só pelo ModerationModal
 // (que ainda vive inline em PostViewer). Quando ModerationModal sair daqui
 // também, este import pode ir junto.
 import ActionsFan, { FanIcon } from './ActionsFan'
 import { OrderSheet } from './OrderSheet'
-import { useLongPress, LONG_PRESS_MS as MAP_EXPLAINER_LONG_PRESS_MS } from '../../hooks/useLongPress'
 import { useLiquidRipple } from '../../hooks/useLiquidRipple'
 import { MapExplainerCard } from '../Feed/MapExplainerCard'
 // `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
@@ -76,10 +69,10 @@ const ReportModal = lazy(() =>
 const SpreadMap = lazy(() =>
   import('../Feed/SpreadMap').then((m) => ({ default: m.SpreadMap })),
 )
-import { GlassIconButton } from '../UI/GlassIconButton'
 import { SlideUpOverlay } from '../UI/SlideUpOverlay'
 import { ModalHeader } from '../UI/ModalHeader'
 import { LensInspector } from './LensInspector'
+import { Icon } from '../Brand/Brand'
 // V10.7 — `computeInitialFromExit` removido daqui (lógica inline em
 // EmbeddedWrapper.variants.initial). Função pura preservada em
 // `lib/post-viewer-motion.ts` por compatibilidade dos testes.
@@ -167,13 +160,11 @@ export function PostViewer({
   }, [post.id, hint.blur, hint.hide])
 
   const [subpostIdx, setSubpostIdx] = useState(0)
-  const [showMap, setShowMap] = useState(false)
+  // v3.1: o botão de mapa saiu do card (vai para "Ver no mapa" no menu, leva 2).
+  const [showMap] = useState(false)
   // V_2026-05-22 (user pedido): long-press 3s no botão 🗺 abre MapExplainerCard
   // (explica propósito + legenda + §28). Tap continua alternando o mini-map.
   const [showMapExplainer, setShowMapExplainer] = useState(false)
-  const mapLongPress = useLongPress({
-    onLongPress: () => setShowMapExplainer(true),
-  })
   // V-1 (Satoshi sweep 2026-05-28): mini-map close HintChip REMOVIDO.
   // O chip 'mini-map-close' renderizava top-3 right-3 sobre os 3 action
   // buttons (⋮/💬/🗺 em top-4) — colisão ilegível. O botão 🗺 já é toggle
@@ -287,6 +278,8 @@ export function PostViewer({
   const [showThread, setShowThread] = useState(false)
   // Track C.6.1 — count prefetch reativo. 0 default; reage a
   // `bumpCommentCount` em events.ts quando comments novos chegam.
+  // v3.1: com foto, o card é escuro: trilho e ⋯ em vidro, texto branco.
+  const overImage = !!post.subposts[subpostIdx]?.imageUrl
   const commentCount = useCommentCountsStore(
     (s) => s.countByPost[post.id] ?? 0,
   )
@@ -644,27 +637,22 @@ export function PostViewer({
             [PostViewer cleanup 2026-05-20] — wrap `{embedded && ...}`
             removido; embedded sempre true, render incondicional. */}
         <>
-            <GlassIconButton
+            {/* v3.1: "⋯" abre o menu do post (o mesmo do segurar 500 ms). */}
+            <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation()
                 setShowActionsMenu((v) => !v)
               }}
-              size="xl"
-              className="absolute right-4 top-4 z-30 shadow-drift-md"
-              aria-label={showActionsMenu ? 'fechar ações' : 'abrir ações'}
-              title="ações rápidas"
-              // V10.6 — opt-out de long-press (segurar ⋮ não deve virar
-              // moderation; ⋮ é ação explícita de abrir fan menu).
+              className={`absolute right-2.5 top-2.5 z-30 flex h-11 w-11 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${
+                overImage ? 'bg-black/40 text-white backdrop-blur-md' : 'text-drift-muted hover:text-drift-text'
+              }`}
+              aria-label={showActionsMenu ? 'fechar menu do post' : 'menu do post'}
+              aria-expanded={showActionsMenu}
               data-no-longpress="true"
             >
-              <span aria-hidden="true">
-                {showActionsMenu ? (
-                  <XIcon size={18} strokeWidth={2} />
-                ) : (
-                  <MoreVerticalIcon size={18} strokeWidth={2} />
-                )}
-              </span>
-            </GlassIconButton>
+              {showActionsMenu ? <Icon name="fechar" size={20} /> : <Icon name="mais" size={22} />}
+            </button>
             {/* V9.15 (user pedido 2026-05-14): tap em ⋮ expande em fan
                 de quick actions. V_2026-05-17: item `moderar` adicionado
                 ao fan (era ativado por long-press 5s antes; 5s agora
@@ -715,121 +703,47 @@ export function PostViewer({
                 onClose={() => setOrderOpen(false)}
               />
             )}
-            {/* Track C.4.2 — trigger pra ThreadView (comments). Round
-                CWV-4 a11y 2026-05-09: bumped h-7→h-11 (WCAG 2.5.5 AA
-                tap target 44px). min-w mantém pílula expansível pro
-                badge de count. */}
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                setShowThread(true)
-              }}
-              className="absolute right-[68px] top-4 z-30 flex h-11 min-w-[44px] items-center justify-center gap-1 rounded-full border border-drift-border bg-drift-surface/80 px-3 text-drift-muted shadow-drift-md backdrop-blur-sm transition-colors hover:border-drift-accent2 hover:text-drift-accent2 focus:outline-none focus:ring-1 focus:ring-drift-accent2"
-              style={{ touchAction: 'manipulation' }}
-              aria-label={`abrir comentários${commentCount > 0 ? ` (${commentCount})` : ''}`}
-              title="comentários (thread)"
-            >
-              {/* Round Lily 2026-05-17 (B): emoji 💬 colorido destoava
-                  do design system stroke-based. MessageCircleIcon
-                  monocromático currentColor herda text-drift-muted +
-                  hover text-drift-accent2 do button. */}
-              <span aria-hidden="true">
-                <MessageCircleIcon size={18} strokeWidth={2} />
-              </span>
-              {commentCount > 0 && (
-                <span className="text-[12px] leading-none font-sans tabular-nums">
-                  {commentCount}
-                </span>
-              )}
-            </button>
-            {/* Mapa de spread — V12 (user pedido 2026-05-18): mapa virou
-                first-class no header (antes era item do ActionsFan). Visu-
-                alização geográfica é descoberta primária, não secundária.
-                Active state: showMap=true → border-drift-accent + text-
-                drift-accent (visual diff sem ambiguidade). Posição:
-                right-[132px] = right-4 (16) + 44 (⋮) + 8 (gap) + 44
-                (comment) + 8 (gap) ≈ 120... bump pra 132 = 12px gap
-                visual entre os 3 botões. */}
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                setShowMap((v) => !v)
-              }}
-              {...mapLongPress.handlers}
-              className={`absolute right-[132px] top-4 z-30 flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border bg-drift-surface/80 shadow-drift-md backdrop-blur-sm transition-colors focus:outline-none focus:ring-1 focus:ring-drift-accent2 ${
-                showMap
-                  ? 'border-drift-accent text-drift-accent'
-                  : 'border-drift-border text-drift-muted hover:border-drift-accent hover:text-drift-accent'
-              }`}
-              style={{ touchAction: 'manipulation' }}
-              aria-label={showMap ? 'fechar mapa de spread' : 'abrir mapa de spread'}
-              aria-pressed={showMap}
-              title="mapa de spread (geografia de quem drift-ou) — segure 3s pra explicação"
-              data-no-longpress="true"
-            >
-              <span aria-hidden="true">
-                <MapIcon size={18} strokeWidth={2} />
-              </span>
-              {/* Ripple visual durante long-press 3s (1 onda, contida no
-                  botão circular via overflow-hidden). Mesmo CSS keyframe
-                  do PostViewer card. */}
-              {mapLongPress.pressing && mapLongPress.pressOrigin && (
-                <span
-                  className="ripple-wave"
-                  aria-hidden="true"
-                  style={{
-                    left: mapLongPress.pressOrigin.x,
-                    top: mapLongPress.pressOrigin.y,
-                    animationDuration: `${MAP_EXPLAINER_LONG_PRESS_MS}ms`,
-                  }}
-                />
-              )}
-            </button>
             {/* Trust Lens inspector chip — bottom-right do card.
                 Aparece só quando lens strength > 0 E post foi tocado. */}
             <LensInspector postId={post.id} authorPub={post.authorPub} />
-            {/* De-para v3.1 F25–F26: Drift (vermelho) e Sink sempre com
-                rótulo, 44 px, aria-pressed. O toque agenda com Desfazer
-                de 5 s (UndoToast); nada é assinado antes disso. */}
+            {/* v3.1 (01a/01b): trilho à direita — Drift (vermelho, a única
+                ação cheia), Sink e Conversa, 50 px com rótulo. O toque em
+                Drift/Sink agenda com Desfazer de 5 s (UndoToast). */}
             <div
-              className="absolute inset-x-4 bottom-4 z-30 flex justify-center gap-2"
+              className="absolute bottom-[22px] right-2.5 z-30 flex flex-col gap-3"
               data-no-longpress="true"
               data-testid="drift-sink-bar"
             >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onSpread()
-                }}
+              <RailButton
+                label="Drift"
+                ariaLabel={myAction === 'spread' ? 'Drift dado' : 'Drift'}
+                pressed={myAction === 'spread'}
                 disabled={pendingAction !== null}
-                aria-pressed={myAction === 'spread'}
-                className={`min-h-11 rounded-full px-5 text-[15px] font-semibold shadow-drift-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text disabled:opacity-60 ${
-                  myAction === 'spread'
-                    ? 'bg-drift-text text-drift-bg'
-                    : 'bg-drift-accent text-drift-bg'
-                }`}
-                style={{ touchAction: 'manipulation' }}
+                overImage={overImage}
+                tone="red"
+                onClick={onSpread}
               >
-                {myAction === 'spread' ? 'Drift dado' : 'Drift'}
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onBury()
-                }}
+                <Icon name="drift" size={26} />
+              </RailButton>
+              <RailButton
+                label="Sink"
+                ariaLabel={myAction === 'bury' ? 'Sink dado' : 'Sink'}
+                pressed={myAction === 'bury'}
                 disabled={pendingAction !== null}
-                aria-pressed={myAction === 'bury'}
-                className={`min-h-11 rounded-full border px-5 text-[15px] font-semibold shadow-drift-md backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text disabled:opacity-60 ${
-                  myAction === 'bury'
-                    ? 'border-drift-text bg-drift-text text-drift-bg'
-                    : 'border-drift-border bg-drift-surface/80 text-drift-text'
-                }`}
-                style={{ touchAction: 'manipulation' }}
+                overImage={overImage}
+                onClick={onBury}
               >
-                {myAction === 'bury' ? 'Sink dado' : 'Sink'}
-              </button>
+                <Icon name="sink" size={24} />
+              </RailButton>
+              <RailButton
+                label="Conversa"
+                ariaLabel={`Conversa${commentCount > 0 ? ` (${commentCount} comentários)` : ''}`}
+                overImage={overImage}
+                badge={commentCount > 0 ? commentCount : undefined}
+                onClick={() => setShowThread(true)}
+              >
+                <Icon name="conversa" size={22} />
+              </RailButton>
             </div>
         </>
         {queue && queue.next && (
@@ -1174,3 +1088,66 @@ function EmbeddedWrapper({ children, custom }: WrapperProps) {
   )
 }
 
+
+/** Botão do trilho v3.1: círculo de 50 px + rótulo de 11 px embaixo. */
+function RailButton({
+  label,
+  ariaLabel,
+  pressed,
+  disabled,
+  overImage,
+  tone,
+  badge,
+  onClick,
+  children,
+}: {
+  label: string
+  ariaLabel: string
+  pressed?: boolean
+  disabled?: boolean
+  overImage: boolean
+  tone?: 'red'
+  badge?: number
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  const circle =
+    tone === 'red'
+      ? `bg-drift-red text-drift-on-red ${pressed ? 'ring-4 ring-drift-red/35' : ''}`
+      : pressed
+      ? 'bg-drift-text text-drift-bg'
+      : overImage
+      ? 'bg-black/40 text-white backdrop-blur-md'
+      : 'bg-drift-surface text-drift-text shadow-[inset_0_0_0_1.5px_var(--drift-line)]'
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+      disabled={disabled}
+      aria-pressed={pressed}
+      aria-label={ariaLabel}
+      className="group relative flex flex-col items-center gap-1 rounded-2xl focus:outline-none disabled:opacity-60"
+      style={{ touchAction: 'manipulation' }}
+    >
+      <span
+        className={`flex h-[50px] w-[50px] items-center justify-center rounded-full transition-transform group-active:scale-95 group-focus-visible:ring-2 group-focus-visible:ring-drift-text ${circle}`}
+      >
+        {children}
+      </span>
+      {badge !== undefined && (
+        <b className="absolute -right-1.5 -top-1 flex h-5 min-w-[22px] items-center justify-center rounded-[10px] bg-drift-text px-[5px] font-mono text-[11px] font-semibold text-drift-bg">
+          {badge}
+        </b>
+      )}
+      <span
+        aria-hidden="true"
+        className={`text-[11px] font-semibold ${overImage ? 'text-white/90 [text-shadow:0_1px_3px_rgba(0,0,0,.5)]' : 'text-drift-muted'}`}
+      >
+        {label}
+      </span>
+    </button>
+  )
+}

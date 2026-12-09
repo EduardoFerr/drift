@@ -32,7 +32,7 @@ test('publicar com 0 relays alcançáveis avisa e põe o post na fila (não some
       .getByRole('dialog', { name: 'onboarding do drift' })
       .getByRole('button', { name: 'pular' })
       .click({ timeout: 30_000 })
-    await page.getByRole('button', { name: 'criar post' }).click()
+    await page.getByRole('button', { name: 'Novo drift' }).click()
     const text = `qa-sem-relay-${Date.now()}`
     await page.getByRole('dialog').locator('textarea').first().fill(text)
     await page.getByRole('button', { name: /publicar/i }).click()

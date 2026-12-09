@@ -394,6 +394,8 @@
  * de mesma luminância.
  * ============================================================ */
 [data-theme='claro'] {
+  /* v3.1: foto ocupa o card; texto branco sobre degradê escuro nos dois temas. */
+  --card-overlay-gradient-v31: linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,0.35) 62%, rgba(0,0,0,0.78) 100%);
   /* v3.1 — tokens do kit: superfície 2 (campos, chips), linha de
    * separação (mais clara que a borda de componentes), vermelho de
    * preenchimento (botão Drift) e o que vai sobre ele. */
@@ -521,6 +523,8 @@
     0 1px 1px rgba(243, 238, 230, 1);
 }
 [data-theme='escuro'] {
+  /* v3.1: foto ocupa o card; texto branco sobre degradê escuro nos dois temas. */
+  --card-overlay-gradient-v31: linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,0.35) 62%, rgba(0,0,0,0.78) 100%);
   /* v3.1 — tokens do kit (ver claro). */
   --drift-surf2: #262624;
   --drift-line: #31312e;

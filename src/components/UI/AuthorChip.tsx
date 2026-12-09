@@ -35,6 +35,8 @@ export interface AuthorChipProps {
   className?: string
   /** Adverbiar em overlay (Landscape): aplica text-shadow halo pra contraste. */
   overlay?: boolean
+  /** v3.1: "há 2 h" ao lado do nome, em cinza. */
+  when?: string
 }
 
 /**
@@ -66,24 +68,29 @@ export function AuthorChip({
   size = 'sm',
   className = '',
   overlay = false,
+  when,
 }: AuthorChipProps): ReactNode {
   const display = alias?.trim() || aliasFallback(authorPub)
-  const px = size === 'xs' ? 20 : 24
-  const fontSize = size === 'xs' ? 'text-[10px]' : 'text-[12px]'
+  // v3.1: avatar 30 px, nome em Inter 600 15 px (sem caixa alta);
+  // 'xs' (listas compactas) segue pequeno.
+  const px = size === 'xs' ? 20 : 30
+  const nameCls = size === 'xs' ? 'text-[12px] font-medium' : 'text-[15px] font-semibold'
   const aliasShadow = overlay ? 'text-on-image-meta' : ''
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 ${className}`}
-      // a11y: chip é decorativo — title já cobre o autor pro screen reader.
+      className={`inline-flex min-w-0 items-center gap-[9px] ${className}`}
       title={`autor: ${display}`}
     >
       <Avatar pub={authorPub} picture={picture} px={px} alt={display} />
-      <span
-        className={`font-sans uppercase tracking-meta text-drift-muted ${fontSize} ${aliasShadow}`}
-      >
+      <span className={`min-w-0 truncate ${nameCls} ${overlay ? 'text-white' : 'text-drift-text'} ${aliasShadow}`}>
         {display}
       </span>
+      {when && (
+        <span className={`shrink-0 text-[13px] ${overlay ? 'text-white/75' : 'text-drift-muted'} ${aliasShadow}`}>
+          {when}
+        </span>
+      )}
     </span>
   )
 }

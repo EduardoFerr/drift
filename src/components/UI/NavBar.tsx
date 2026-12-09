@@ -34,6 +34,7 @@ import type { ReactNode } from 'react'
 // `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
 import { m } from 'framer-motion'
 import { useLongPress, LONG_PRESS_MS } from '../../hooks/useLongPress'
+import { Icon } from '../Brand/Brand'
 
 export interface NavAction {
   /** Ícone (SVG component ou emoji em ReactNode). */
@@ -86,7 +87,7 @@ export function NavBar({
       // mx-auto + max-w-md alinha com o app centrado (App.tsx root).
       // Em mobile, max-w-md > viewport → ocupa toda largura
       // (comportamento original preservado). User feedback 2026-05-08.
-      className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md border-t border-drift-border bg-drift-bg/95 px-3 py-3 backdrop-blur-sm sm:border-x"
+      className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md border-t border-drift-line bg-drift-bg pb-[max(env(safe-area-inset-bottom),8px)] pt-2 sm:border-x"
       // Slim: slide off-screen com spring. Mantém aria-hidden+inert quando
       // off-screen pra screen readers + keyboard nav não acharem botões.
       animate={{ y: slim ? '110%' : '0%' }}
@@ -95,50 +96,26 @@ export function NavBar({
       // @ts-expect-error -- inert é HTML attribute valid mas tipos React 18 não cobrem
       inert={slim ? '' : undefined}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-1 items-center justify-around gap-2">
-          {left.map((a, i) => (
-            <NavBtn key={`l-${i}`} action={a} />
-          ))}
-        </div>
+      <div className="flex items-start justify-around">
+        {left.map((a, i) => (
+          <NavBtn key={`l-${i}`} action={a} />
+        ))}
 
-        <m.button
-          whileTap={{ scale: 0.95 }}
-          whileHover={{ scale: 1.04 }}
+        {/* v3.1: "Novo" é contorno, não vermelho (vermelho é só Drift). */}
+        <button
+          type="button"
           onClick={onCompose}
           aria-label={composeAriaLabel}
-          // shrink-0 + aspect-square: prevenir squash horizontal quando
-          // os flex-1 das laterais pressionam o botão. User report
-          // 2026-05-09: "o + nao está correto, parece achatado".
-          // Default flex-shrink:1 deixava o w-12 ceder quando containers
-          // laterais ficavam apertados (labels MAPA/CONFIG + ícones).
-          className="flex h-12 w-12 shrink-0 aspect-square items-center justify-center rounded-full bg-drift-accent text-drift-bg shadow-[0_0_22px_rgba(232,255,90,0.22)] focus:outline-none focus:ring-2 focus:ring-drift-accent2 focus:ring-offset-2 focus:ring-offset-drift-bg"
+          className="flex min-h-11 min-w-11 shrink-0 items-start justify-center pt-px focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
         >
-          {/* V9.14 — SVG plus em vez de glyph Syne extrabold. O glyph
-              tinha asta vertical mais curta que horizontal, dando
-              sensação de "+" achatado mesmo dentro do disco perfeito.
-              SVG com stroke-width 2.5 + linecap round entrega cruz
-              simétrica, herda cor via currentColor (text-drift-bg). */}
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-        </m.button>
+          <span className="flex h-[34px] w-[46px] items-center justify-center rounded-[11px] text-drift-text shadow-[inset_0_0_0_1.5px_var(--drift-text)]">
+            <Icon name="criar" size={20} />
+          </span>
+        </button>
 
-        <div className="flex flex-1 items-center justify-around gap-2">
-          {right.map((a, i) => (
-            <NavBtn key={`r-${i}`} action={a} />
-          ))}
-        </div>
+        {right.map((a, i) => (
+          <NavBtn key={`r-${i}`} action={a} />
+        ))}
       </div>
     </m.nav>
   )
@@ -152,22 +129,18 @@ function NavBtn({ action }: { action: NavAction }) {
     disabled: !action.onLongPress,
   })
   return (
-    <m.button
-      whileTap={{ scale: 0.95 }}
+    <button
+      type="button"
       onClick={action.onClick}
       {...lp.handlers}
       aria-label={action.ariaLabel ?? action.label}
-      aria-pressed={action.active}
-      className={`relative flex flex-col items-center gap-1 overflow-hidden rounded px-2 py-1 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 ${
-        action.active
-          ? 'text-drift-accent'
-          : 'text-drift-muted hover:text-drift-text'
+      aria-current={action.active ? 'page' : undefined}
+      className={`relative flex min-h-11 min-w-14 flex-col items-center gap-[3px] overflow-hidden rounded-lg px-1 text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${
+        action.active ? 'font-semibold text-drift-text' : 'font-medium text-drift-muted hover:text-drift-text'
       }`}
     >
-      <span className="text-[18px] leading-none">{action.icon}</span>
-      <span className="font-sans text-[12px] uppercase tracking-widest">
-        {action.label}
-      </span>
+      <span className="leading-none">{action.icon}</span>
+      <span>{action.label}</span>
       {/* Ripple feedback durante long-press (só monta se hook ativo). */}
       {lp.pressing && lp.pressOrigin && (
         <span
@@ -180,6 +153,6 @@ function NavBtn({ action }: { action: NavAction }) {
           }}
         />
       )}
-    </m.button>
+    </button>
   )
 }

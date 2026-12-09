@@ -182,14 +182,11 @@ describe('MapExplainerCard — export + copy + legenda', () => {
 })
 
 describe('Long-press wiring — botões de ação dos mapas', () => {
-  it('PostViewer importa useLongPress + MapExplainerCard', () => {
-    expect(POST_VIEWER).toMatch(/from '\.\.\/\.\.\/hooks\/useLongPress'/)
+  // v3.1: o botão de mapa saiu do card; o Mapa vive na barra de baixo
+  // (com o long-press do explicador) e no menu do post.
+  it('PostViewer mantém o MapExplainerCard e não tem mais botão de mapa no card', () => {
     expect(POST_VIEWER).toMatch(/MapExplainerCard/)
-  })
-
-  it('PostViewer usa useLongPress no botão de mapa (mapLongPress)', () => {
-    expect(POST_VIEWER).toMatch(/mapLongPress\s*=\s*useLongPress/)
-    expect(POST_VIEWER).toMatch(/\{\.\.\.mapLongPress\.handlers\}/)
+    expect(POST_VIEWER).not.toMatch(/\{\.\.\.mapLongPress\.handlers\}/)
   })
 
   it('PostViewer renderiza MapExplainerCard com context="embedded"', () => {
