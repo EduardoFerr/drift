@@ -81,6 +81,29 @@ test.describe('rodada 2 · feed', () => {
     }
   })
 
+  test('prévia do compositor tem as mesmas medidas do card do feed', async ({ browser }) => {
+    const alice = await setupUser(browser, 'alice')
+    const { page } = alice
+    try {
+      await page.setViewportSize({ width: 375, height: 812 })
+      const rect = (sel: string) =>
+        page.evaluate((q) => {
+          const r = document.querySelector(q)!.getBoundingClientRect()
+          return { w: Math.round(r.width), h: Math.round(r.height) }
+        }, sel)
+      await expect(page.locator('main [data-testid="post-card-body"]')).toHaveCount(1)
+      const feed = await rect('main > div:has([data-testid="post-card-body"])')
+      await page.getByRole('button', { name: 'Novo drift' }).click()
+      await page.getByRole('dialog').locator('textarea').first().fill('medidas da prévia')
+      await page.getByRole('button', { name: 'Prévia', exact: true }).click()
+      await expect(page.locator('[data-compose-preview="true"] [data-feed-card-frame="true"]')).toBeVisible()
+      const preview = await rect('[data-compose-preview="true"] [data-feed-card-frame="true"]')
+      expect(preview).toEqual(feed)
+    } finally {
+      await alice.context.close()
+    }
+  })
+
   test('tocar no autor abre o perfil; Seguir vira Seguindo', async ({ browser }) => {
     const alice = await setupUser(browser, 'alice')
     const { page } = alice

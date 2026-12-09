@@ -31,6 +31,7 @@
  */
 
 import { FEED_CARD_FRAME_CLASS } from '../Post/feed-card-frame'
+import { useFeedCardSize } from '../Feed/FeedCardFrame'
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { m, useReducedMotion } from 'framer-motion'
 import {
@@ -1152,6 +1153,7 @@ function ComposePreview({
     authorAlias: name,
   }
 
+  const feedCardH = useFeedCardSize((s) => s.size?.h ?? null)
   const rootRef = useRef<HTMLDivElement | null>(null)
   useFocusTrap(rootRef)
   useEffect(() => {
@@ -1174,8 +1176,14 @@ function ComposePreview({
       <p className="mx-3 mt-3 shrink-0 rounded-xl bg-drift-surface px-3.5 py-2.5 font-sans text-[14px] font-semibold text-drift-text ring-1 ring-inset ring-drift-line">
         Prévia · assim chega no feed
       </p>
-      <div className="relative mx-3 mt-3 min-h-0 flex-1">
-        <div className={FEED_CARD_FRAME_CLASS} data-feed-card-frame="true">
+      {/* Mesmas medidas do card do feed: margem lateral de <main> (px-4) e a
+          altura da moldura do feed, se ela couber aqui. */}
+      <div className="relative mx-4 mt-3 min-h-0 flex-1">
+        <div
+          className={FEED_CARD_FRAME_CLASS}
+          data-feed-card-frame="true"
+          style={feedCardH ? { height: feedCardH, maxHeight: '100%' } : undefined}
+        >
           <PostViewer
             preview
             post={mockPost}
