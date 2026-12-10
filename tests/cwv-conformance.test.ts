@@ -41,18 +41,24 @@ const DIST_INDEX = join(DIST, 'index.html')
 
 // Budgets (bytes — uncompressed disk size; gzip ~3-4x menor).
 // Margens conservadoras pra dar buffer de ~10% antes do hard gate.
-const ENTRY_CHUNK_BUDGET_HARD = 300 * 1024 // 300 KB — S1 ceiling
-const ENTRY_CHUNK_BUDGET_SOFT = 250 * 1024 // 250 KB — target manifesto perf (aviso, ver S1)
-// Rebaseline 2026-12-09 (rodada 2 v3.1): o entry chegou a 288,159 bytes
-// (281.4 KB) com as levas da v3.1 e o assert de 250 KB falhava em todo
-// build. O alvo de 250 KB continua (warn); o assert HARD passa a ser um
-// ratchet = atual + ~3% (8.6 KB), pra travar crescimento novo.
-const ENTRY_CHUNK_RATCHET = 290 * 1024
+// 2026-12-10 (rodada 3 v3.1, perf): alvo do manifesto reconquistado.
+// O entry caiu de 288,969 bytes (282.2 KB) para 222,200 bytes (217.0 KB)
+// — folhas do post, Fila, legenda do Mapa, onboarding, derivação do
+// alcance (post-path + gazetteer) e o pipeline de eventos viraram lazy
+// com pré-carga em ocioso. 250 KB volta a ser LIMITE DURO; o ratchet
+// abaixo trava o ganho.
+const ENTRY_CHUNK_BUDGET_HARD = 250 * 1024 // 250 KB — teto do manifesto perf (duro)
+// Ratchet = atual (217.0 KB) + ~6% (13 KB). Folga maior que os ~3% de
+// costume porque duas frentes paralelas da rodada 3 tocam o entry (o
+// wrapper lazy do mapa e moderação/denúncia); passou disso, é debate.
+const ENTRY_CHUNK_RATCHET = 230 * 1024
 // V9.34 ratchet (2026-05-15): 700 KB → 600 KB (medido 534 KB).
-// Rebaseline 2026-12-09: medido 645,290 bytes (630.2 KB: entry +
+// Rebaseline 2026-12-09: medido 645,290 bytes (630.2 KB).
+// 2026-12-10 (rodada 3, perf): medido 579,331 bytes (565.8 KB: entry +
 // modulepreload vendor-react/nostr/motion + nostr-extras; CSS é inline
-// no index.html desde scripts/inline-css.mjs). Ratchet = atual + ~3%.
-const TOTAL_INITIAL_TRANSFER_BUDGET = 650 * 1024 // 650 KB total scripts initial route
+// no index.html desde scripts/inline-css.mjs). Ratchet = atual + ~4%
+// (cobre a folga do entry acima + oscilação de minificação dos vendors).
+const TOTAL_INITIAL_TRANSFER_BUDGET = 590 * 1024 // 590 KB total scripts initial route
 
 interface DistInspection {
   hasDist: boolean
@@ -146,13 +152,13 @@ describe('CWV conformance — bundle size budget + dist artifacts', () => {
     )
 
     it.skipIf(!inspection.hasDist)(
-      'MapScreen/rebroadcast NÃO aparecem em modulepreload (lazy)',
+      'MapScreen/mapa de fundo/rebroadcast NÃO aparecem em modulepreload (lazy)',
       () => {
-        // Mesma família de filter (CWV-2 §3.1). O mapa era MapLibre +
-        // deck.gl (1.5+ MB); na v3.1 virou SVG local no chunk MapScreen,
-        // lazy via React.lazy. Defesa equivalente pelo nome real.
+        // Mesma família de filter (CWV-2 §3.1). O mapa de fundo é MapLibre
+        // + deck.gl (~1.8 MB: maplibre-gl, spreadMapLayers, SpreadMap),
+        // atrás do chunk MapScreen, lazy via React.lazy.
         const lazyPreloads = inspection.modulepreloads.filter((p) =>
-          /^(?:MapScreen|rebroadcast)-/.test(p),
+          /^(?:MapScreen|SpreadMap|spreadMapLayers|maplibre-gl|rebroadcast)-/.test(p),
         )
         expect(lazyPreloads).toEqual([])
       },
@@ -168,35 +174,25 @@ describe('CWV conformance — bundle size budget + dist artifacts', () => {
     )
 
     it.skipIf(!inspection.hasDist || !inspection.entryChunk)(
-      `entry chunk ≤ ${ENTRY_CHUNK_BUDGET_HARD / 1024} KB (hard ceiling)`,
+      `entry chunk ≤ ${ENTRY_CHUNK_BUDGET_HARD / 1024} KB (hard ceiling, manifesto)`,
       () => {
         const chunk = inspection.entryChunk!
-        // HARD desde Round CWV-2: vendor-react/vendor-nostr/vendor-motion
-        // splits + lazy modals tiram ~86 KB do entry. Esperado <= 300 KB.
-        // Regression aqui = algum modal voltou eager ou vendor split
-        // quebrou.
+        // HARD 300 KB desde Round CWV-2; 250 KB (manifesto) de novo desde
+        // 2026-12-10. Regression aqui = alguma tela/folha/lib voltou
+        // eager ou vendor split quebrou.
         expect(chunk.size).toBeLessThanOrEqual(ENTRY_CHUNK_BUDGET_HARD)
       },
     )
 
     // V9.28 (2026-05-14): 250 KB virou hard assert (entry em 200 KB).
-    // 2026-12-09: a v3.1 levou o entry a 281.4 KB e esse assert ficou
-    // vermelho em todo build — um gate que sempre falha não protege
-    // nada. Agora: HARD contra ENTRY_CHUNK_RATCHET (atual + ~3%), e o
-    // alvo de 250 KB do manifesto segue visível como warn até ser
-    // reconquistado (aí volte o assert pra 250 KB).
+    // 2026-12-09: a v3.1 levou o entry a 281.4 KB (ratchet 290 KB, 250
+    // KB só como aviso). 2026-12-10: entry de volta a 217 KB — 250 KB é
+    // duro de novo (teste acima) e este ratchet trava o ganho.
     it.skipIf(!inspection.hasDist || !inspection.entryChunk)(
-      `entry chunk ≤ ${ENTRY_CHUNK_RATCHET / 1024} KB (ratchet; alvo manifesto ${ENTRY_CHUNK_BUDGET_SOFT / 1024} KB)`,
+      `entry chunk ≤ ${ENTRY_CHUNK_RATCHET / 1024} KB (ratchet abaixo do teto de ${ENTRY_CHUNK_BUDGET_HARD / 1024} KB)`,
       () => {
         const chunk = inspection.entryChunk!
         const sizeKB = (chunk.size / 1024).toFixed(1)
-        if (chunk.size > ENTRY_CHUNK_BUDGET_SOFT) {
-          // eslint-disable-next-line no-console
-          console.warn(
-            `[cwv-conformance][S1] entry chunk ${chunk.name} = ${sizeKB} KB, ` +
-              `acima do alvo de ${ENTRY_CHUNK_BUDGET_SOFT / 1024} KB do manifesto.`,
-          )
-        }
         expect(
           chunk.size,
           `entry chunk ${chunk.name} = ${sizeKB} KB > ratchet ${ENTRY_CHUNK_RATCHET / 1024} KB. ` +

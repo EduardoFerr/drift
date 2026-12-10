@@ -32,9 +32,12 @@
  *     torWebSocket, core, event, boot, *-Panel, *-Modal, *-Settings —
  *     pequenos demais (<60 KB) e voláteis (mudam a cada feat). Cobertos
  *     indiretamente pelo budget total em cwv-conformance.
- *   - MapScreen — o Mapa da v3.1 é SVG local (sem maplibre/deck.gl
- *     desde f88bee5/b1c1100), ~16 KB. A laziness dele é defendida em
- *     bundle-chunks-structure.test.ts, não por tamanho aqui.
+ *   - MapScreen e SpreadMap — pequenos (~25 KB e ~7 KB). A laziness do
+ *     Mapa (e do mapa de fundo) é defendida em bundle-chunks-structure.
+ *
+ * Mapa de fundo (rodada 3 v3.1): maplibre-gl e spreadMapLayers (deck.gl)
+ * entram com ratchet próprio, lazy — só baixam quando o Mapa abre com o
+ * mapa de fundo ligado.
  *
  * Como rodar:
  *   npm run build && npm run test -- bundle-chunks-conformance
@@ -85,6 +88,9 @@ const CHUNK_RATCHETS: ReadonlyArray<{
   { prefix: 'nostr-extras', limit: 20 * 1024, currentBaseline: 18159, eager: true, note: 'Eager since 2026-05 (webrtc signaling + upload, promoted to preload graph)' },
   // helia-deps: helia + libp2p + @chainsafe + multiformats family (super lazy)
   { prefix: 'helia-deps', limit: 1000 * 1024, currentBaseline: 997352, eager: false, note: 'Track B (NIP-94 pin) — Settings > Pin' },
+  // Mapa de fundo (rodada 3 v3.1) — só ao abrir o Mapa com mapa de fundo.
+  { prefix: 'maplibre-gl', limit: 1100 * 1024, currentBaseline: 1055424, eager: false, note: 'MapLibre GL — tela Mapa (import() em useMapDeps)' },
+  { prefix: 'spreadMapLayers', limit: 832 * 1024, currentBaseline: 796050, eager: false, note: 'deck.gl ArcLayer/ScatterplotLayer/MapboxOverlay — tela Mapa' },
   // workbox-window: PWA register helper
   // workbox-window: nome real é `workbox-window.prod.es5-<hash>.js` (vite-plugin-pwa
   // emite com sub-extensão preservada). Usar prefixo mais específico.
@@ -159,19 +165,20 @@ describe('Bundle chunks conformance — ratchet por chunk', () => {
 
   describe('entry chunk (identificado via index.html)', () => {
     /**
-     * Entry chunk ratchet — 290 KB.
+     * Entry chunk ratchet — 230 KB.
      *
      * Histórico: 210 KB em 2026-05-15 (entry medido 194,695 bytes após
      * lazy ThreadView + nostr-extras split). As levas da v3.1 levaram o
-     * entry a 288,159 bytes (281.4 KB, medido 2026-12-09 na rodada 2) e
-     * o limite antigo ficou vermelho em todo build — ratchet que falha
-     * sempre não protege nada. Rebaseline = atual + ~3% (8.6 KB).
-     *
-     * O alvo do manifesto continua 250 KB (cwv-conformance avisa acima
-     * dele); este número só impede que o entry CRESÇA mais sem debate.
-     * Se cortar bytes, baixe aqui.
+     * entry a 288,159 bytes (281.4 KB, 2026-12-09, ratchet 290 KB).
+     * 2026-12-10 (rodada 3, perf): 222,200 bytes (217.0 KB) — folhas do
+     * post, Fila, legenda do Mapa, onboarding, alcance (post-path +
+     * gazetteer) e pipeline de eventos lazy com pré-carga em ocioso.
+     * Ratchet = atual + ~6% (13 KB): folga um pouco maior que os ~3% de
+     * costume porque o wrapper lazy do mapa e moderação/denúncia correm
+     * em paralelo nesta rodada. O teto duro de 250 KB (manifesto) mora em
+     * cwv-conformance. Se cortar bytes, baixe aqui.
      */
-    const ENTRY_RATCHET = 290 * 1024
+    const ENTRY_RATCHET = 230 * 1024
 
     it.skipIf(!inspection.hasDist)('entry chunk identificável', () => {
       expect(inspection.entryName, 'esperado <script type="module" src="/assets/index-*.js"> em dist/index.html').not.toBeNull()

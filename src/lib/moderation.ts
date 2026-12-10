@@ -38,6 +38,11 @@
  * tem peso (`ranking.ts`), então report de peso 0 contar 0 é a única
  * escolha consistente com §33.
  *
+ * Desde 2026-12 (QA RS-03b) a denúncia também exige AVAL INDEPENDENTE:
+ * endosso recebido de ≥ 2 pessoas que não denunciaram o mesmo post
+ * (`REPORT_MIN_INDEPENDENT_*`, aplicado em `ranking.ts`). Tempo de âncora
+ * sozinho não modera mais.
+ *
  *
  * ─── Categoria 'illegal' acelera ─────────────────────────────────────
  *
@@ -76,6 +81,34 @@ export interface ReportRecord {
  * âncora, ou endosso substancial de quem já tem peso.
  */
 export const REPORT_MIN_WEIGHT = 20
+
+/**
+ * Aval independente de quem denuncia (QA RS-03b, 2026-12). Peso e âncora
+ * provam só TEMPO, e tempo é barato em paralelo (`known-limitations.md`
+ * §5h): 4 chaves de 40 semanas sem nenhum engajamento escondiam qualquer
+ * post como `illegal` (4 × 0,8 = 3,2 ≥ 3). Agora a denúncia só conta se
+ * quem denuncia recebeu endosso (DRIFT ou comentário de quem pode votar)
+ * de pelo menos `REPORT_MIN_INDEPENDENT_ENDORSERS` pessoas que NÃO
+ * denunciaram o mesmo post, somando ≥ `REPORT_MIN_INDEPENDENT_ENDORSEMENT`
+ * pontos de engajamento. 4 pontos ≈ 1 DRIFT de alguém com peso 40.
+ *
+ * Por que "independente": um anel de veteranos que se espalha entre si e
+ * denuncia junto não se avaliza — o endosso de quem co-denuncia não conta.
+ * Pra contornar, a brigada precisa de OUTRO grupo, também com tempo real,
+ * gastando orçamento de endosso (conservado, `ranking.ts`) em público.
+ * A regra vive em `ranking.ts` (precisa do grafo de endossos).
+ */
+export const REPORT_MIN_INDEPENDENT_ENDORSEMENT = 4
+export const REPORT_MIN_INDEPENDENT_ENDORSERS = 2
+
+/**
+ * Carência da punição do autor (QA RS-04, 2026-12). O 1º post moderado
+ * não desconta peso; do 2º em diante, −15 por post (`ENGAGEMENT_POINTS.
+ * REPORT_CONFIRMED`). Uma moderação isolada pode ser difamação e,
+ * descontando peso, tirava da vítima a voz na própria moderação
+ * comunitária. Reincidência continua pagando.
+ */
+export const MODERATION_PENALTY_GRACE = 1
 
 export function getReportWeight(reporterWeight: number): number {
   if (!Number.isFinite(reporterWeight) || reporterWeight < REPORT_MIN_WEIGHT) return 0

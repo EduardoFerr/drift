@@ -433,22 +433,33 @@ describe('recalcAllScores — recomputação global', () => {
   const AUTHOR = HEX('f')
   const YEAR_AGO = Math.floor(Date.now() / 1000) - 365 * 86400
   const reporters = Array.from({ length: 7 }, (_, i) => String(i).repeat(64))
+  // Aval independente (QA RS-03b): cada denunciante tem 1 post espalhado
+  // por 2 pessoas de fora, também ancoradas.
+  const vouchers = ['v'.repeat(64), 'w'.repeat(64)]
+  const ownPost = (r: string) => `post-de-${r.slice(0, 1)}`
 
   const fixture = (moderatedAlready: boolean) => async (sql: string) => {
     if (/FROM posts/i.test(sql))
       return [
         { id: POST_A, created_at: 1714000000, author_pub: AUTHOR, score: moderatedAlready ? -999 : 0, score_base: 0, spreads: 0, buries: 0 },
         { id: POST_B, created_at: 1714000000, author_pub: AUTHOR, score: 0, score_base: 0, spreads: 0, buries: 0 },
+        ...reporters.map((r) => ({ id: ownPost(r), created_at: 1714000000, author_pub: r, score: 0, score_base: 0, spreads: 0, buries: 0 })),
       ]
+    if (/FROM spreads/i.test(sql))
+      return reporters.flatMap((r) =>
+        vouchers.map((v) => ({ post_id: ownPost(r), user_pub: v, created_at: 1714000000, event_id: `${v}:${r}` })),
+      )
     if (/FROM reports/i.test(sql))
       return reporters.map((r) => ({ post_id: POST_A, reporter_pub: r, reason: 'spam', created_at: 1714000000 }))
-    if (/FROM ots_anchors/i.test(sql)) return reporters.map((r) => ({ author_pub: r, t: YEAR_AGO }))
+    if (/FROM ots_anchors/i.test(sql)) return [...reporters, ...vouchers].map((r) => ({ author_pub: r, t: YEAR_AGO }))
     return []
   }
+  // Só os posts do AUTHOR interessam aqui (os dos denunciantes ganham spreads).
   const postUpdates = () =>
     dbMock.batch.mock.calls
       .flatMap((c) => c[0] as Array<{ sql: string; params: unknown[] }>)
       .filter((op) => /UPDATE posts SET score/i.test(op.sql))
+      .filter((op) => op.params.at(-1) === POST_A || op.params.at(-1) === POST_B)
 
   it('lê posts, votos, comentários, reports, users e âncoras OTS', async () => {
     dbMock.exec.mockImplementation(fixture(false))

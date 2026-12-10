@@ -27,7 +27,7 @@
  *   w(x)      = min(100, antiq(x) + clamp(0, 60,
  *                 10 · Σ_spreads w(spreader)/100
  *               +  1 · Σ_comments w(commenter)/100
- *               − 15 · posts moderados de x
+ *               − 15 · max(0, posts moderados de x − 1)   (carência, RS-04)
  *               −  1 · dias inativo))
  *
  * `w` aparece dos dois lados: é o MENOR ponto fixo ≥ antiq, obtido por
@@ -57,7 +57,13 @@ import {
   calculateEffectiveReportWeight,
   getReportThreshold,
   getReportWeight,
+  MODERATION_PENALTY_GRACE,
+  REPORT_MIN_INDEPENDENT_ENDORSEMENT,
+  REPORT_MIN_WEIGHT,
+  REPORT_MIN_INDEPENDENT_ENDORSERS,
 } from './moderation'
+import { REPORT_MIN_ANTIQUITY_WEEKS, VOTE_MIN_ANTIQUITY_WEEKS, VOTE_MIN_WEIGHT } from './vote-rules'
+export { REPORT_MIN_ANTIQUITY_WEEKS, VOTE_MIN_ANTIQUITY_WEEKS, VOTE_MIN_WEIGHT }
 
 // ─── Tipos ───────────────────────────────────────────────────────────
 
@@ -122,7 +128,13 @@ export interface RankedPost {
   scoreBase: number
   /** Score com decay no instante `nowMs`, ou `MODERATED_SCORE` se moderado. */
   score: number
-  /** Pessoas cuja ação líquida é spread (UI). */
+  /**
+   * Pessoas cuja ação líquida é spread E cujo DRIFT conta no score
+   * (`countsAsSupport`). É o número que o card mostra ("N espalharam"):
+   * apoio sem peso (conta nova, fazenda de chaves) não entra — senão o
+   * card exibia "200 espalharam" num post de score 0 (QA RS-02, prova
+   * social falsa).
+   */
   spreads: number
   /** Pessoas cuja ação líquida é bury (UI). */
   buries: number
@@ -168,7 +180,6 @@ const ACTIVE_FULL_WEIGHT = 20
  * "cada chave × semanas reais". 4 ≈ 1 mês de âncora, ou endosso de quem
  * já tem peso. (Reports têm mínimo próprio, maior: `moderation.ts`.)
  */
-export const VOTE_MIN_WEIGHT = 4
 /**
  * Antiguidade mínima (semanas de âncora) pra votar/endossar e pra
  * denunciar (revisão pré-merge, A18). Os pisos de PESO sozinhos eram
@@ -177,11 +188,43 @@ export const VOTE_MIN_WEIGHT = 4
  * concentradores com tempo real 1 dia moderavam posts. Exigir também
  * antiguidade própria faz cada identidade que age pagar semanas reais.
  */
-export const VOTE_MIN_ANTIQUITY_WEEKS = 2
-export const REPORT_MIN_ANTIQUITY_WEEKS = 8
 
 function canVote(w: number, antiquityWeeks: number): boolean {
   return w >= VOTE_MIN_WEIGHT && antiquityWeeks >= VOTE_MIN_ANTIQUITY_WEEKS
+}
+
+/**
+ * O DRIFT desta identidade conta (peso E antiguidade mínimos)? Mesma regra
+ * do score; usada também pelo contador "N espalharam" do card (QA RS-02).
+ */
+export function countsAsSupport(w: number, antiquityWeeks: number): boolean {
+  return canVote(w, antiquityWeeks)
+}
+
+/**
+ * A denúncia desta identidade PODE contar na moderação? Só condições
+ * necessárias, lidas de `users` (peso, antiguidade, engajamento recebido):
+ * o aval exato depende de quem mais denunciou o mesmo post (ver
+ * `pointsWith` em `computeRanking`). Usado pelo aviso "ainda não conta"
+ * da tela de denúncia (QA RS-08).
+ */
+export function reportMayCount(u: { weight: number; antiquity: number; engagement: number }): boolean {
+  return (
+    u.weight >= REPORT_MIN_WEIGHT &&
+    u.antiquity >= REPORT_MIN_ANTIQUITY_WEEKS &&
+    u.engagement >= REPORT_MIN_INDEPENDENT_ENDORSEMENT
+  )
+}
+
+/**
+ * Pontos de engajamento que uma aresta de endosso `from → to` entrega,
+ * com teto por aresta (valor de 1 spread/comentário) e orçamento
+ * conservado (`ENDORSE_BUDGET`). Fonte única pro ponto fixo e pro aval
+ * independente das denúncias.
+ */
+function edgePoints(wFrom: number, e: number, share: number): number {
+  const cap = (e === SPREAD_EDGE ? ENGAGEMENT_POINTS.POST_SPREAD : ENGAGEMENT_POINTS.COMMENT_RECEIVED) * (wFrom / 100)
+  return Math.min(cap, ENDORSE_BUDGET * wFrom * share)
 }
 /**
  * Score materializado de post NÃO moderado nunca chega ao sentinela.
@@ -312,6 +355,16 @@ export function computeRanking(input: RankingInput): RankingOutput {
     )
   }
 
+  // Endossos RECEBIDOS por identidade (pro aval independente das denúncias).
+  const inEdges = new Map<string, { from: string; e: number; share: number }[]>()
+  for (const [from, edges] of outEdges) {
+    for (const { to, e, share } of edges) {
+      let arr = inEdges.get(to)
+      if (!arr) inEdges.set(to, (arr = []))
+      arr.push({ from, e, share })
+    }
+  }
+
   const postsByAuthor = new Map<string, string[]>()
   for (const p of input.posts) {
     let arr = postsByAuthor.get(p.author_pub)
@@ -361,8 +414,33 @@ export function computeRanking(input: RankingInput): RankingOutput {
   //    (dois lados se denunciando) o resultado é "ninguém moderado" — erra
   //    pra menos moderação, nunca pra moderar o honesto (§17/§26).
   const base = solveWeights(npubs, input.anchors, lastActive, outEdges, postsByAuthor, new Set(), epochMs)
-  const pointsWith = (w: ReadonlyMap<string, number>, ant: ReadonlyMap<string, number>) => (npub: string) =>
-    (ant.get(npub) ?? 0) >= REPORT_MIN_ANTIQUITY_WEEKS ? getReportWeight(w.get(npub) ?? 0) : 0
+  // Pontos de uma denúncia (QA RS-03b). Além de peso ≥ 20 e 8 semanas de
+  // âncora, quem denuncia precisa de AVAL INDEPENDENTE: endosso recebido
+  // (DRIFT/comentário de quem pode votar) de pelo menos
+  // REPORT_MIN_INDEPENDENT_ENDORSERS pessoas que NÃO denunciaram o mesmo
+  // post, somando ≥ REPORT_MIN_INDEPENDENT_ENDORSEMENT pontos. Tempo
+  // sozinho (chaves pré-envelhecidas, baratas e paralelas — §5h) não
+  // modera mais; e um anel que se endossa e denuncia junto não se avaliza.
+  const pointsWith = (w: ReadonlyMap<string, number>, ant: ReadonlyMap<string, number>) =>
+    (npub: string, coReporters: ReadonlySet<string>): number => {
+      if ((ant.get(npub) ?? 0) < REPORT_MIN_ANTIQUITY_WEEKS) return 0
+      const pts = getReportWeight(w.get(npub) ?? 0)
+      if (pts <= 0) return 0
+      let endorsement = 0
+      let endorsers = 0
+      for (const { from, e, share } of inEdges.get(npub) ?? []) {
+        if (coReporters.has(from)) continue
+        const wf = w.get(from) ?? 0
+        if (!canVote(wf, ant.get(from) ?? 0)) continue
+        const got = edgePoints(wf, e, share)
+        if (got <= 0) continue
+        endorsement += got
+        endorsers++
+      }
+      return endorsement >= REPORT_MIN_INDEPENDENT_ENDORSEMENT && endorsers >= REPORT_MIN_INDEPENDENT_ENDORSERS
+        ? pts
+        : 0
+    }
   // Threshold sempre com a base ativa SEM penalidade (a maior possível):
   // pesos finais ≥ pesos de pior caso, então a base final poderia subir o
   // threshold em 1 e deixar um moderado abaixo dele (revisão rodada 4).
@@ -403,7 +481,12 @@ export function computeRanking(input: RankingInput): RankingOutput {
       const w = weights.get(u) ?? 0
       return canVote(w, antiquity.get(u) ?? 0) ? w : 0
     }
-    for (const u of net?.spreaders ?? []) spreadWeight += vote(u)
+    let counted = 0
+    for (const u of net?.spreaders ?? []) {
+      const v = vote(u)
+      spreadWeight += v
+      if (v > 0) counted++
+    }
     for (const u of net?.buriers ?? []) buryWeight += vote(u)
     let commentWeight = 0
     for (const u of commentersByPost.get(p.id) ?? []) commentWeight += vote(u)
@@ -415,7 +498,7 @@ export function computeRanking(input: RankingInput): RankingOutput {
     posts.set(p.id, {
       scoreBase,
       score: isModerated ? MODERATED_SCORE : Math.max(UNMODERATED_SCORE_FLOOR, decayed),
-      spreads: net?.spreaders.length ?? 0,
+      spreads: counted,
       buries: net?.buriers.length ?? 0,
       moderated: isModerated,
     })
@@ -474,9 +557,7 @@ function solveWeights(
       // Só endossa quem pode votar (peso E antiguidade mínimos) — A18.
       if (!canVote(wf, antiquity.get(from) ?? 0)) continue
       for (const { to, e, share } of edges) {
-        const cap = (e === SPREAD_EDGE ? ENGAGEMENT_POINTS.POST_SPREAD : ENGAGEMENT_POINTS.COMMENT_RECEIVED) * (wf / 100)
-        const pts = Math.min(cap, ENDORSE_BUDGET * wf * share)
-        inflow.set(to, (inflow.get(to) ?? 0) + pts)
+        inflow.set(to, (inflow.get(to) ?? 0) + edgePoints(wf, e, share))
       }
     }
     return inflow
@@ -489,7 +570,9 @@ function solveWeights(
       // `inflow` já está em PONTOS (ponderado, com teto e orçamento);
       // calculateWeight multiplica por POST_SPREAD, então dividimos aqui.
       spreadsReceived: (inflow.get(npub) ?? 0) / ENGAGEMENT_POINTS.POST_SPREAD,
-      reportsConfirmed: f.reports,
+      // Carência (QA RS-04): o 1º post moderado não tira peso do autor. Um
+      // caso isolado pode ser difamação; o −15 vale a partir da repetição.
+      reportsConfirmed: Math.max(0, f.reports - MODERATION_PENALTY_GRACE),
       lastActive: f.lastActive,
       now: epochMs,
     })
@@ -519,7 +602,7 @@ function solveWeights(
 
 function isAboveThreshold(
   reports: readonly RankingReport[],
-  points: (npub: string) => number,
+  pointsOf: (npub: string, coReporters: ReadonlySet<string>) => number,
   activeUsers: number,
   opts: RankingInput['moderation'],
 ): boolean {
@@ -529,6 +612,13 @@ function isAboveThreshold(
   // não contra "agora": denúncias espalhadas no tempo pesam menos, mas a
   // moderação não se desfaz sozinha na virada do dia (revisão Ted #2) — e
   // um report de peso 0 chegando agora não "envelhece" os antigos (A9).
+  const coReporters = new Set(reports.map((r) => r.reporter_pub))
+  const memo = new Map<string, number>()
+  const points = (npub: string): number => {
+    let v = memo.get(npub)
+    if (v === undefined) memo.set(npub, (v = pointsOf(npub, coReporters)))
+    return v
+  }
   let latest = 0
   for (const r of reports) if (points(r.reporter_pub) > 0 && r.created_at > latest) latest = r.created_at
   for (const r of reports) {

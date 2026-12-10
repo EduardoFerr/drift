@@ -121,6 +121,8 @@ describe('r2 · atribuição — prova', () => {
     H.conn!.prepare(`INSERT INTO posts (id, author_pub, content, created_at, location) VALUES (?, ?, '{}', ?, ?)`).run(POST, ANA, T0, loc(P.belem))
     H.conn!.prepare(`INSERT INTO spreads (post_id, spreader_pub, created_at, location, event_id) VALUES (?, ?, ?, ?, 'e1')`).run(POST, CAIO, T0 + HR, loc(P.saoPaulo))
     H.conn!.prepare(`INSERT INTO spreads (post_id, spreader_pub, created_at, location, event_id) VALUES (?, ?, ?, ?, 'e2')`).run(POST, DUDA, T0 + 2 * HR, loc(P.belem))
+    // RS-02: quem espalha tem Drift que conta (peso 40 = 40 semanas de âncora).
+    for (const who of [CAIO, DUDA]) H.conn!.prepare(`INSERT INTO users (npub, created_at, weight, engagement) VALUES (?, 0, 40, 0)`).run(who)
     for (const [a, b] of LINKS!) H.conn!.prepare(`INSERT INTO follows VALUES (?, ?, ?)`).run(a, b, T0 - 10)
     // Laço que não importa (ninguém do post): não pode atrapalhar.
     H.conn!.prepare(`INSERT INTO follows VALUES (?, ?, ?)`).run(DUDA, pk('zz'), T0 - 10)

@@ -9,9 +9,13 @@
  * worker no meio e o próximo boot refazia tudo (laço; o user viu
  * SQLITE_IOERR). Aqui o perfil é persistente para o OPFS ir ao disco.
  */
-import { test, expect, chromium, type BrowserContext, type Page } from '@playwright/test'
+import { test, expect, chromium, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
 
-const URL = 'http://localhost:5173/?dev-seed=lite'
+/** Endereço do servidor da config em uso (o padrão é a porta 5173). */
+function bootUrl(info: TestInfo): string {
+  const base = (info.project.use.baseURL as string | undefined) ?? 'http://localhost:5173'
+  return new URL('/?dev-seed=lite', base).toString()
+}
 
 async function persistent(dir: string): Promise<{ ctx: BrowserContext; page: Page; logs: string[] }> {
   const ctx = await chromium.launchPersistentContext(dir, { headless: true })
@@ -52,7 +56,7 @@ test.describe('boot com OPFS em disco', () => {
       page.on('console', (m) => {
         if (!schemaAt && m.text().includes('schema aplicado com sucesso')) schemaAt = Date.now() - t0
       })
-      await page.goto(URL)
+      await page.goto(bootUrl(info))
       expect(await bootResult(page)).toBe('ok')
       expect(schemaAt, 'schema aplicado').toBeGreaterThan(0)
       // Antes: 5–8 s só no schema, mais 8–10 s de reconstrução. Folga larga
@@ -68,7 +72,7 @@ test.describe('boot com OPFS em disco', () => {
   test('2. atualização: banco no schema anterior ganha tabelas, índices e coluna novos', async ({}, info) => {
     const { ctx, page } = await persistent(info.outputPath('perfil'))
     try {
-      await page.goto(URL)
+      await page.goto(bootUrl(info))
       expect(await bootResult(page)).toBe('ok')
       // rebaixa para o schema de main (09b98f2)
       await page.evaluate(async () => {
@@ -112,7 +116,7 @@ test.describe('boot com OPFS em disco', () => {
     const { ctx, page } = await persistent(info.outputPath('perfil'))
     try {
       const opened = page.waitForEvent('console', { predicate: (m) => m.text().includes('banco aberto'), timeout: 60_000 })
-      await page.goto(URL)
+      await page.goto(bootUrl(info))
       await opened
       await page.reload() // mata o worker com o schema em andamento
       expect(await bootResult(page)).toBe('ok')
@@ -126,7 +130,7 @@ test.describe('boot com OPFS em disco', () => {
     // morto no prazo, celular lento com banco grande entraria em laço
     const { ctx, page, logs } = await persistent(info.outputPath('perfil'))
     try {
-      await page.goto(URL)
+      await page.goto(bootUrl(info))
       expect(await bootResult(page)).toBe('ok')
       await page.evaluate(async () => {
         const db = (window as unknown as { __driftDb: { run: (s: string) => Promise<void> } }).__driftDb
@@ -162,10 +166,10 @@ test.describe('boot com OPFS em disco', () => {
   test('4. vizinho: segunda aba no mesmo perfil abre normalmente', async ({}, info) => {
     const { ctx, page } = await persistent(info.outputPath('perfil'))
     try {
-      await page.goto(URL)
+      await page.goto(bootUrl(info))
       expect(await bootResult(page)).toBe('ok')
       const second = await ctx.newPage()
-      await second.goto(URL)
+      await second.goto(bootUrl(info))
       expect(await bootResult(second)).toBe('ok')
     } finally {
       await ctx.close()

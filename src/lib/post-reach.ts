@@ -9,16 +9,42 @@
  *     origem e quem espalhou, mostrado só quando alguém espalhou.
  * O app grava `city` vazia no local (geolocation.ts), então nada aqui lê
  * o nome da cidade do evento: o lugar vem de lat/lng pelo gazetteer local.
- * Sink nunca entra aqui.
+ * Sink nunca entra aqui. Só conta quem tem Drift que vale (RS-02).
  */
 import { db } from './db'
-import { derivePostPath, reachFromPath } from './post-path'
+import type { PostPath } from './post-path'
+import { VOTE_MIN_ANTIQUITY_WEEKS, VOTE_MIN_WEIGHT } from './vote-rules'
 
-export { reachFromPath }
+/**
+ * QA RS-02 (2026-12): o "N espalharam" que os OUTROS veem conta só quem
+ * tem DRIFT que vale no score (`ranking.ts:countsAsSupport` — peso ≥ 4 e
+ * 2 semanas de âncora). Sem isto, 200 chaves novas faziam um golpe de
+ * score 0 exibir "200 espalharam": prova social fabricada, de graça.
+ *
+ * Condição SQL sobre uma linha de `spreads` com alias `alias`; os dois
+ * parâmetros vêm de `countedSpreaderParams`. `users.weight − engagement`
+ * é a antiguidade (ver `events.ts:recomputeRankingOnce`).
+ */
+export function countedSpreaderSql(alias: string): string {
+  return `EXISTS (SELECT 1 FROM users u WHERE u.npub = ${alias}.spreader_pub
+    AND u.weight >= ? AND u.weight - u.engagement >= ? - 1e-9)`
+}
+export const countedSpreaderParams: readonly number[] = [VOTE_MIN_WEIGHT, VOTE_MIN_ANTIQUITY_WEEKS]
 
 export interface PostReach {
   people: number
   cities: number
+}
+
+/**
+ * A regra única do alcance (pessoas = quem espalhou; cidades = lugares
+ * exibidos, só quando alguém espalhou). Mora aqui — e post-path a
+ * re-exporta — para que o card (ReachPill, chunk de entrada) não puxe
+ * post-path + gazetteer (map-places) estaticamente: `loadPostReach`
+ * carrega a derivação sob demanda (perf: entry ≤ 250 KB).
+ */
+export function reachFromPath(p: Pick<PostPath, 'spreaderCount' | 'placeCount'>): PostReach {
+  return { people: p.spreaderCount, cities: p.spreaderCount > 0 ? p.placeCount : 0 }
 }
 
 type Loc = { lat: number; lng: number }
@@ -91,8 +117,10 @@ export async function loadPostReach(postId: string): Promise<PostReach> {
       [postId],
     ),
     db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
-      'SELECT spreader_pub, created_at, location FROM spreads WHERE post_id = ? ORDER BY created_at ASC, spreader_pub ASC',
-      [postId],
+      `SELECT s.spreader_pub, s.created_at, s.location FROM spreads s
+        WHERE s.post_id = ? AND ${countedSpreaderSql('s')}
+        ORDER BY s.created_at ASC, s.spreader_pub ASC`,
+      [postId, ...countedSpreaderParams],
     ),
   ])
   // Assinatura barata (texto) do que entra na conta; a parte cara é casar
@@ -105,6 +133,8 @@ export async function loadPostReach(postId: string): Promise<PostReach> {
   ].join('|')
   const hit = cache.get(postId)
   if (hit && hit.sig === sig) return hit.reach
+  // Derivação + gazetteer em chunk próprio (cacheado após o 1º card).
+  const { derivePostPath } = await import('./post-path')
   const firstAt = spreads.reduce((m, s) => Math.min(m, s.created_at), Number.POSITIVE_INFINITY)
   const path = derivePostPath({
     post: {

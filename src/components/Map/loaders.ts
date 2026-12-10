@@ -11,8 +11,9 @@ import { db } from '../../lib/db'
 import { parseSubposts } from '../../lib/feed'
 import type { GeoPoint } from '../../types/drift'
 import type { ActivityEvent } from '../../lib/activity'
-import type { AreaPostInput } from '../../lib/map-view'
+import type { AreaPostInput, AreaSpreadInput } from '../../lib/map-view'
 import type { FollowLink, PathInput } from '../../lib/post-path'
+import { countedSpreaderParams, countedSpreaderSql } from '../../lib/post-reach'
 
 type Loc = Pick<GeoPoint, 'lat' | 'lng'>
 
@@ -71,6 +72,36 @@ export async function loadAreaPosts(since: number, followerPub?: string): Promis
 }
 
 /**
+ * Malha do Mapa (Global / Sua rede): Drifts desde `since` com local dos
+ * dois lados — do post (autor) e de quem espalhou. Com `followerPub`,
+ * só a sua rede: Drifts de quem você segue ou em posts de quem você segue.
+ */
+export async function loadAreaSpreads(since: number, followerPub?: string): Promise<AreaSpreadInput[]> {
+  type Row = { post_id: string; author_pub: string; from_loc: string | null; spreader_pub: string; to_loc: string | null; created_at: number }
+  const base = `SELECT s.post_id, p.author_pub, p.location AS from_loc, s.spreader_pub, s.location AS to_loc, s.created_at
+       FROM spreads s JOIN posts p ON p.id = s.post_id
+       WHERE s.created_at >= ? AND s.location IS NOT NULL AND p.location IS NOT NULL AND p.score > -999
+         AND ${countedSpreaderSql('s')}`
+  const rows = followerPub
+    ? await db.exec<Row>(
+        `${base}
+           AND (s.spreader_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?)
+             OR p.author_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?))
+         ORDER BY s.created_at ASC LIMIT 3000`,
+        [since, ...countedSpreaderParams, followerPub, followerPub],
+      )
+    : await db.exec<Row>(`${base} ORDER BY s.created_at ASC LIMIT 3000`, [since, ...countedSpreaderParams])
+  return rows.map((r) => ({
+    postId: r.post_id,
+    authorPub: r.author_pub,
+    from: parseLoc(r.from_loc),
+    spreaderPub: r.spreader_pub,
+    to: parseLoc(r.to_loc),
+    createdAt: r.created_at,
+  }))
+}
+
+/**
  * Laços "quem segue quem" entre as pessoas dadas (os dois lados no
  * conjunto), da tabela `follows` (kind 3 público, já local). Base do
  * "quem passou para quem" do Caminho e da Atividade.
@@ -123,8 +154,10 @@ export async function loadPostPath(postId: string): Promise<LoadedPost | null> {
   if (!post) return null
   const [spreads, comments] = await Promise.all([
     db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
-      `SELECT spreader_pub, created_at, location FROM spreads WHERE post_id = ? ORDER BY created_at ASC`,
-      [postId],
+      // RS-02: o Caminho e "Este post" contam só quem tem Drift que vale.
+      `SELECT s.spreader_pub, s.created_at, s.location FROM spreads s
+        WHERE s.post_id = ? AND ${countedSpreaderSql('s')} ORDER BY s.created_at ASC`,
+      [postId, ...countedSpreaderParams],
     ),
     db.exec<{ author_pub: string; created_at: number }>(
       `SELECT author_pub, created_at FROM comments WHERE post_id = ? AND score > -999 ORDER BY created_at ASC`,

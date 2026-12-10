@@ -135,6 +135,12 @@ audits só por feio. Defer documentado > silence.
 - **Issue original:** 5 veteranos (weight≥75, 2pts cada) coordenados
   atingem threshold em comunidade média (~10k users → threshold 10pts)
   sem precisar Sybil farming.
+- **Atualização 2026-12 (QA RS-03b/RS-04):** a denúncia só conta com
+  aval independente (endosso de ≥ 2 pessoas que não denunciaram o mesmo
+  post, ≥ 4 pontos). Chaves com tempo e sem engajamento não moderam, e o
+  endosso entre co-denunciantes não serve de aval. O autor tem carência
+  de 1 post moderado antes do −15. Continua aberto: dois grupos que se
+  avalizam em cruz (custo dobrado, rastro público).
 - **Mitigation parcial shipada:**
   - Função pura `calculateEffectiveReportWeight(reportWeight, ageMs,
     halfLifeMs)` em `moderation.ts`
@@ -488,13 +494,19 @@ audits só por feio. Defer documentado > silence.
 
 ## Distribuição
 
-### 7. Tauri binary distribution não shipped
+### 7. Tauri: binários na GitHub Release, sem loja nem build reproduzível verificado
 
+- **Atualização (2026-12, QA Redes Sociais RS-13):** este item dizia
+  "binary distribution não shipped", o que contradizia
+  `install-censored-country.md` §3.3. Desde a v0.6.0-alpha.x a GitHub
+  Release traz binários Tauri (macOS `.dmg`, Windows `.exe`, Linux
+  `.AppImage`/`.deb`) com `SHA256SUMS`. O que continua aberto: nenhuma
+  loja, F-Droid não publicado, e quem baixa confia no CI que compilou.
 - **Issue:** Manifesto §15 (anti-censura por país) + §17 (sem chave
   mestra na distribuição) + §21 (anonimato) dependem de cliente nativo
   Tauri com Tor embedded. PWA browser não cobre Tor.
 - **Risk:** MEDIUM. Users que precisam Tor (jornalistas, dissidentes)
-  não têm acesso ao Drift hoje.
+  só têm a Release do GitHub ou o build a partir do código.
 - **Mitigation:** Roadmap explícito (Fase 6 + Fase 7); F-Droid
   manifest planejado; TWA Android antecipado via Bubblewrap.
 - **Reopener:** É o trabalho ativo — não fechável até Fase 6/7

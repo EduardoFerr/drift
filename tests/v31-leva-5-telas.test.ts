@@ -59,7 +59,8 @@ function installDb() {
     }
     if (sql.includes('FROM follows WHERE following_pub')) return [{ follower_pub: LIA, created_at: T0 + 3 * H }] as never
     if (sql.includes('FROM posts WHERE author_pub')) return [{ id: POST_ID, created_at: T0, location: loc(PLACES.belem) }] as never
-    if (sql.includes('FROM spreads WHERE post_id')) {
+    // RS-02: o Caminho lê `FROM spreads s WHERE s.post_id = ? AND <conta>`.
+    if (sql.includes('FROM spreads WHERE post_id') || /FROM spreads s\s+WHERE s\.post_id/.test(sql)) {
       return SPREADS.map((s) => ({ spreader_pub: s.pub, created_at: s.createdAt, location: s.location ? loc(s.location) : null })) as never
     }
     if (sql.includes('FROM comments WHERE post_id')) return COMMENTS.map((c) => ({ author_pub: c.pub, created_at: c.createdAt })) as never
@@ -193,15 +194,22 @@ describe('leva 5 · Mapa — contraprova', () => {
     expect((screen.getByRole('tab', { name: 'Sua rede' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('nenhum tile/recurso externo: só SVG local, sem MapLibre nem URL', async () => {
+  // Rodada 3: o mapa de fundo (MapLibre + deck.gl) voltou, em chunk
+  // preguiçoso. Sem WebGL (jsdom), o Mapa fica no SVG local: nenhum tile,
+  // nenhuma URL. MapLibre/deck.gl só nos arquivos do chunk do mapa.
+  it('sem WebGL: só SVG local, sem tile nem URL; MapLibre só no chunk do mapa', async () => {
     const { container } = render(createElement(MapScreen, { postId: POST_ID }))
     await screen.findByTestId('city-map')
     expect(container.querySelectorAll('img, image, iframe, script, link, canvas').length).toBe(0)
     expect(container.innerHTML).not.toMatch(/https?:\/\//)
+    const GL = new Set(['SpreadMap.tsx', 'useMapDeps.ts', 'spreadMapLayers.ts', 'useMapInstance.ts'])
     for (const d of ['Map', 'Path', 'Activity']) {
       for (const f of readdirSync(`src/components/${d}`)) {
+        if (d === 'Map' && GL.has(f)) continue
         const src = readFileSync(`src/components/${d}/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
-        expect(src, f).not.toMatch(/maplibre|deck\.gl|cartocdn|openstreetmap|https?:\/\//i)
+        expect(src, f).not.toMatch(/maplibre|deck\.gl|cartocdn|openstreetmap\.org/i)
+        // O exemplo do campo "Seu servidor de tiles" é o único https:// literal.
+        if (f !== 'MapBaseSettings.tsx') expect(src, f).not.toMatch(/https?:\/\//i)
       }
     }
   })

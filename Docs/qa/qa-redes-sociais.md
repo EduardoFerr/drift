@@ -38,11 +38,35 @@ semanas (mesma técnica do dev-seed: linha em `ots_anchors`). Uma chave sem
 graça. A contraprova de "não vaza para os outros" usa um segundo
 `BrowserContext` (outro aparelho, com storage próprio).
 
-Os specs usam `expect.soft` nos pontos em que o produto **não** cumpre o que
-promete. A suíte fica vermelha de propósito: cada falha soft é um achado
-desta tabela, com a mensagem do achado.
+Na rodada original os specs usavam `expect.soft` (e depois `test.fail`)
+nos pontos em que o produto **não** cumpria o que promete. Desde
+2026-12-10 todos viraram asserts normais: RS-02, RS-03b, RS-04, RS-05,
+RS-06 e RS-07 passam, cada um com contraprova.
 
-## Resumo
+## Status em 2026-12-10 (rodada de moderação)
+
+Decisões tomadas e implementadas a pedido do PO ("resolva tudo"). Os
+antigos `test.fail` de RS-02 e RS-03b viraram testes normais, com
+contraprova. Testes unitários das regras novas: `tests/qa-rs-moderacao.test.ts`
+e `tests/qa-rs-08-denuncia.test.ts`.
+
+| # | Status | Decisão |
+|---|---|---|
+| RS-01 | aberto (proposta) | partida a frio: precisa de superfície "recentes"; é mudança de tela |
+| RS-02 | ✅ resolvido | o "N espalharam" conta só quem tem DRIFT que vale no score (peso ≥ 4 e 2 semanas de âncora). Card, pílula, miniaturas do perfil, Caminho e Mapa |
+| RS-03b | ✅ resolvido | denúncia exige aval independente: endosso de ≥ 2 pessoas que não denunciaram o mesmo post, somando ≥ 4 pontos |
+| RS-04 | ✅ mitigado | carência: o 1º post moderado não tira peso; −15 a partir do 2º |
+| RS-05 | ✅ já estava resolvido | o autor silenciado sai do feed na hora (`feed.ts` assina a lista local) |
+| RS-06 | ✅ já estava resolvido | idem; bloqueado não tem "Mostrar" e o aviso diz "Você bloqueou esta pessoa" |
+| RS-07 | ✅ já estava resolvido | spoiler/ads com filtro ficam fechados até abrir (inclusive para leitor de tela) |
+| RS-08 | ✅ resolvido | sem conselho de identidade separada; aviso "ainda não conta" para quem não tem peso; "Nudez sem aviso" e "Outro motivo" já existiam |
+| RS-09 | ⚠ parcial | "por que está aqui" (folha de ordem) existe no Global; decompor quem espalhou com que peso é mudança de tela |
+| RS-10 | ⚠ mitigado | o cartel precisa de aval de fora do cartel (RS-03b); aviso ao autor e recurso pedem tela nova |
+| RS-11 | aberto (proposta) | atrito "você já denunciou N posts desta pessoa" pede tela nova; risco baixo |
+| RS-12 | ⚠ parcial | texto do onboarding corrigido (ordem igual só no Global); ensinar moderação no onboarding pede tela nova |
+| RS-13 | ⚠ parcial | `known-limitations.md` §7 corrigido (a Release tem binários Tauri); guia de país com censura ainda não cita OTS/tiles/upload |
+
+## Resumo (rodada original, 2026-12-07)
 
 | # | Cenário | Persona | Resultado | Risco |
 |---|---|---|---|---|
@@ -102,6 +126,22 @@ desta tabela, com a mensagem do achado.
   vendem nas outras redes. O ranking resiste, mas o humano que lê o card
   não. Sugestão para o PO: exibir só os apoios com voto válido
   (`canVote`) ou diferenciar "200 · 0 com peso".
+- **Status 2026-12-10: ✅ resolvido.** Decisão: o contador exibido conta
+  pessoas, mas só as que têm DRIFT que vale no score
+  (`ranking.ts:countsAsSupport`, a mesma regra do voto). Não mostramos o
+  valor ponderado: seria um número de placar, e a regra de produto é
+  "quantas pessoas espalharam". `posts.spreads` passa a ser esse número
+  (a folha "por que está aqui" também usa ele) e a pílula do card
+  (`loadPostReach`) e as miniaturas do perfil filtram com
+  `countedSpreaderSql`. Medido: fazenda de 200 → `spreads 0`, pílula 0;
+  3 veteranos → 3. Efeito colateral aceito: o DRIFT de uma conta nova não
+  aumenta o contador até ela ter 2 semanas de âncora.
+- **Caminho e Mapa (rodada 3):** `loadPostPath` e `loadAreaSpreads`
+  (`src/components/Map/loaders.ts`) também filtram com
+  `countedSpreaderSql('s')`, inclusive no recorte "Sua rede". Prova em
+  `tests/v31-r2-alcance.test.ts` ("r3 · RS-02 também no Caminho e no
+  Mapa"): a fazenda fica fora do card, do Caminho e da malha; com peso 40
+  as 6 contas passam a contar.
 
 ## RS-03 — Denúncia em massa por contas novas não silencia inocente
 
@@ -130,6 +170,31 @@ desta tabela, com a mensagem do achado.
   barato e paralelo. Em base pequena (< 6.000 ativos ponderados) o limiar
   para `illegal` é fixo em 3 pt: a categoria mais grave é a mais barata de
   abusar. Combinado com RS-04, vira ferramenta de difamação.
+- **Status 2026-12-10: ✅ resolvido.** Decisão: **aval independente**. A
+  denúncia só conta (além de peso ≥ 20 e 8 semanas de âncora) se quem
+  denuncia recebeu endosso (DRIFT ou comentário de quem pode votar) de
+  pelo menos **2 pessoas que não denunciaram o mesmo post**, somando
+  **≥ 4 pontos** (≈ 1 DRIFT de alguém com peso 40)
+  (`moderation.ts:REPORT_MIN_INDEPENDENT_*`, aplicado em `ranking.ts`).
+- **Por que esta regra e não as outras:**
+  - *Escalar o limiar com a base* não resolve base pequena, que é
+    justamente onde o ataque é barato, e atrasa a moderação legítima.
+  - *Só exigir engajamento* não basta: um anel de veteranos se espalha
+    entre si e fabrica engajamento (o orçamento conservado limita, não
+    impede). Por isso o endosso de quem co-denuncia não conta.
+  - *Exigir N reportadores* troca o custo de 4 chaves por 6: continua
+    sendo só tempo.
+  - O aval independente transforma "tempo" (barato e paralelo, §5h) em
+    "confiança de terceiros gasta em público". Para contornar, a brigada
+    precisa de **outro** grupo, também com tempo real, gastando orçamento
+    de endosso (conservado e público) nos denunciantes. Custo pelo menos
+    dobrado, e rastreável.
+- **Medido (e2e):** 6 veteranos sem engajamento → nada escondido
+  (`escondidoCom -1`); os mesmos 6 em anel (peso 80 cada) → nada;
+  4 veteranos com aval de 2 pessoas de fora (peso 48) → escondido com 4.
+- **Limite conhecido:** dois anéis que se avalizam em cruz passam. É o
+  limite de todo sistema sem identidade real; o custo dobra e o rastro é
+  público.
 
 ## RS-04 — Post moderado pune o autor
 
@@ -150,6 +215,15 @@ desta tabela, com a mensagem do achado.
   comunitária. O guia diz que a denúncia "não pune individualmente fora da
   fórmula de peso", mas a fórmula **é** a punição, e o autor não é
   avisado.
+- **Status 2026-12-10: ✅ mitigado.** Decisão: **carência de 1 post**
+  (`moderation.ts:MODERATION_PENALTY_GRACE`). O 1º post moderado esconde
+  o post mas não tira peso; do 2º em diante, −15 por post. Um caso
+  isolado pode ser difamação; reincidência continua pagando (o spammer
+  com peso ainda perde poder no 2º). Junto com RS-03b, difamar exige
+  duas moderações com aval independente. Medido: Alice 72,8 → 72,8 após
+  o 1º, 57,2 após o 2º.
+- **Proposta (tela nova, não implementada):** avisar o autor quando um
+  post dele for escondido e mostrar quantas pessoas denunciaram.
 
 ## RS-05 — Silenciar
 
@@ -167,6 +241,9 @@ desta tabela, com a mensagem do achado.
 - **Evidência:** annotation `silenciar` (`imediato.texto=true,
   overlay=false`; `aposTrocarAba.overlay=true`), screenshot
   `rs05-depois-silenciar.png`.
+- **Status 2026-12-10: ✅ já estava resolvido** (commit `713c26a`): a
+  store local é assinada pelo feed (`feed.ts`), o autor sai da fila na
+  hora e o aviso diz "Você silenciou esta pessoa". O e2e RS-05 confere.
 - **Causa provável (para o dev, sem corrigir):** `applyContentFilters` lê
   `hiddenReason()` via `getState()` sem se inscrever no store, então o
   card não re-renderiza. E nenhuma lista do feed filtra autores
@@ -190,6 +267,9 @@ desta tabela, com a mensagem do achado.
 - **Evidência:** annotations `bloquear` e `bloqueado-revelavel`
   (`overlayLabel "⚠ CONTEÚDO MARCADO", conteudoApareceComUmToque: true`),
   screenshot `rs06-depois-bloquear.png`.
+- **Status 2026-12-10: ✅ já estava resolvido:** o bloqueado sai do
+  feed na hora; quando aparece em outra superfície, o aviso diz "Você
+  bloqueou esta pessoa" e não tem "Mostrar" (`ContentWarningGate`).
 - **Risco para o produto (alto):** o diálogo de bloqueio promete "Posts e
   interações deste autor somem do SEU feed". Hoje o feed só borra, e o
   desbloqueio acidental fica a um toque. Para vítima de perseguição, é a
@@ -235,6 +315,14 @@ desta tabela, com a mensagem do achado.
   3. Os motivos `nsfw-unmarked` e `other`, prometidos no manifesto §26/§27
      ("não-marcar NSFW pode ser reportado como nsfw-unmarked"), não
      existem na UI.
+- **Status 2026-12-10: ✅ resolvido.**
+  1. O aviso de privacidade não sugere mais identidade separada. Diz que
+     a chave vai junto e que silenciar ou bloquear resolve só para você,
+     sem aviso a ninguém.
+  2. Em 13b, quem ainda não tem peso vê: "Sua conta ainda é nova aqui: a
+     denúncia vai para os relays, mas ainda não ajuda a esconder o post"
+     (`ranking.ts:reportMayCount`).
+  3. "Nudez sem aviso" e "Outro motivo" já existem na tela 13a.
 - **Risco (médio):** vítimas novas, as mais expostas a assédio, não têm
   voz na moderação e não sabem disso. Pode gerar frustração ("denunciei e
   nada aconteceu") e desconfiança no modelo comunitário.
@@ -276,6 +364,11 @@ desta tabela, com a mensagem do achado.
   contestação, recurso nem aviso ao autor. Vale o PO decidir se
   `illegal` deveria exigir diversidade (ex.: denunciantes que não se
   seguem entre si) ou se a vítima deveria ser avisada.
+- **Status 2026-12-10: ⚠ mitigado.** O aval independente (RS-03b) vale
+  para o cartel: o endosso que os membros dão uns aos outros não serve de
+  aval quando denunciam juntos. Contas de maior peso com apoio real de
+  fora continuam podendo moderar: é o desenho (§5c). Aviso ao autor e
+  recurso continuam como proposta (tela nova).
 
 ## RS-11 — Denunciante em massa (uma pessoa)
 
@@ -312,6 +405,10 @@ desta tabela, com a mensagem do achado.
   - observação de teste: com o painel do navegador escondido, as animações
     do onboarding ficam lentas (rAF estrangulado). Não é bug do app.
 - **Risco (baixo).**
+- **Status 2026-12-10: ⚠ parcial.** O texto "a ordem é a mesma em
+  qualquer cliente" agora diz que isso vale no Global e que Seguindo e
+  Boca a boca dependem de quem você segue. Ensinar silenciar, bloquear e
+  denunciar no onboarding é um passo novo (proposta).
 
 ## RS-13 — Usuário em país com censura (PWA)
 
@@ -334,6 +431,12 @@ desta tabela, com a mensagem do achado.
     `known-limitations.md` §9 (identidades da mesma sessão correlacionáveis
     no fio).
 - **Risco (médio).**
+- **Status 2026-12-10: ⚠ parcial.** Conferido na GitHub Release: a
+  v0.6.0-alpha.4 tem binários Tauri (`.dmg`, `.exe`, `.AppImage`, `.deb`)
+  e `SHA256SUMS`. Quem estava errado era `known-limitations.md` §7, agora
+  corrigido. O conselho de identidade descartável saiu da denúncia
+  (RS-08). Ainda falta: o guia de país com censura citar os terceiros
+  contatados por padrão (calendários OTS, tiles CARTO, nostr.build).
 
 ---
 

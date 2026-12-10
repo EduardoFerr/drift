@@ -24,7 +24,7 @@
  * dos indicadores 📍🌐 do header pré-V8.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { setPref, usePrefsStore } from '../../lib/prefs'
 import { dialog } from '../../lib/dialog'
 import { db } from '../../lib/db'
@@ -44,6 +44,10 @@ import { SettingExplainer } from '../UI/SettingExplainer'
 import { AccordionGroup } from '../UI/AccordionGroup'
 import { RadioGroupButton } from '../UI/RadioGroupButton'
 import { Btn, Callout, FOCUS, Group, Note, Segmented, ToggleRow } from './v31-ui'
+
+// "Mapa de fundo" (tiles próprios / Sem mapa externo) mora no chunk do
+// MapScreen: o mesmo código que decide o mapa, sem chunk compartilhado novo.
+const MapBaseSettings = lazy(() => import('../Map/MapScreen').then((m) => ({ default: m.MapBaseSettings })))
 // Collapse + SectionHeader removidos (refactor 2026-05-18): após todos
 // os cards adotarem SettingExplainer, accordion não é mais usado.
 
@@ -274,6 +278,10 @@ export function MapViewCard({ onClose }: CardProps) {
         <p className="mx-4 mt-3 min-h-[40px] text-[13px] leading-[1.45] text-drift-body" aria-live="polite">
           {current.hint}
         </p>
+
+        <Suspense fallback={<div className="min-h-[220px]" aria-busy="true" />}>
+          <MapBaseSettings />
+        </Suspense>
       </div>
     </FullPageCard>
   )

@@ -95,10 +95,10 @@ test.describe('RS filtros locais', () => {
       note('silenciar', { ...st, postNoStore: ids.includes(post.id) })
       expect(st.gravado).toBe(1)
       // PROVA: o texto do troll não aparece mais pra Alice (logo após o gesto)
-      expect.soft(st.imediato.texto && !st.imediato.overlay, 'post silenciado continua legível logo após o gesto').toBe(false)
+      expect(st.imediato.texto && !st.imediato.overlay, 'post silenciado continua legível logo após o gesto').toBe(false)
       expect(st.aposTrocarAba.texto && !st.aposTrocarAba.overlay).toBe(false)
       // PROMESSA do guia ("posts somem do seu feed"): o card não deveria nem existir
-      expect.soft(ids.includes(post.id), 'post silenciado continua ocupando card no feed (só borrado)').toBe(false)
+      expect(ids.includes(post.id), 'post silenciado continua ocupando card no feed (só borrado)').toBe(false)
 
       // CONTRAPROVA: Bob (outro aparelho) continua vendo normalmente
       await goTop(bob.page)
@@ -141,9 +141,9 @@ test.describe('RS filtros locais', () => {
       const ids = await storeIds(page)
       note('bloquear', { ...st, postNoStore: ids.includes(post.id) })
       expect(st.gravado).toBe(1)
-      expect.soft(st.imediato.texto && !st.imediato.overlay, 'post bloqueado continua legível logo após o gesto').toBe(false)
+      expect(st.imediato.texto && !st.imediato.overlay, 'post bloqueado continua legível logo após o gesto').toBe(false)
       expect(st.aposTrocarAba.texto && !st.aposTrocarAba.overlay).toBe(false)
-      expect.soft(ids.includes(post.id), 'post bloqueado continua ocupando card no feed (só borrado)').toBe(false)
+      expect(ids.includes(post.id), 'post bloqueado continua ocupando card no feed (só borrado)').toBe(false)
 
       // "Mostrar" (aviso 01d) num post de BLOQUEADO mostra o conteúdo?
       const reveal = page.getByRole('button', { name: 'Mostrar', exact: true })
@@ -153,7 +153,7 @@ test.describe('RS filtros locais', () => {
         await page.waitForTimeout(300)
         const shown = await page.getByText(text, { exact: true }).isVisible().catch(() => false)
         note('bloqueado-revelavel', { overlayLabel, conteudoApareceComUmToque: shown })
-        expect.soft(shown, 'um toque revela o post de quem foi BLOQUEADO').toBe(false)
+        expect(shown, 'um toque revela o post de quem foi BLOQUEADO').toBe(false)
       }
 
       // desbloquear restaura
@@ -201,7 +201,7 @@ test.describe('RS filtros locais', () => {
       const freeShown = await page.getByText(tFree + ' v2', { exact: true }).isVisible().catch(() => false)
       const freeLabel = await page.getByText(/política/i).first().isVisible().catch(() => false)
       note('cw-livre', { conteudoSemAviso: freeShown, rotuloPoliticaVisivel: freeLabel })
-      expect.soft(freeLabel, 'aviso livre do autor ("política") não aparece em lugar nenhum do card').toBe(true)
+      expect(freeLabel, 'aviso livre do autor ("política") não aparece em lugar nenhum do card').toBe(true)
 
       // SPOILER com hide_spoilers=true → fica FECHADO até abrir (v3.1, Avisos
       // de conteúdo: "O post fica fechado até você abrir")

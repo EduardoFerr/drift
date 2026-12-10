@@ -17,7 +17,7 @@
  * diferente de `false` (o PostViewer devolve true no sucesso).
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReportReason, Post } from '../../types/drift'
 import { Icon } from '../Brand/Brand'
 import { PeopleNames } from './ContagionViaChip'
@@ -27,6 +27,30 @@ import { block, mute, useModLocalStore } from '../../lib/moderation-local'
 import { Btn, Callout, FOCUS, Group, Row, ToggleRow } from '../Settings/v31-ui'
 import { HeaderIconButton, V31Page } from '../Settings/v31-page'
 import { profileName } from '../Profile/profile-utils'
+import { useIdentitiesStore } from '../../lib/identities'
+import { calculateUserWeight } from '../../lib/weight'
+import { reportMayCount } from '../../lib/ranking'
+
+/**
+ * QA RS-08: a denúncia de quem ainda não tem peso vai para os relays,
+ * mas não ajuda a esconder o post. Antes a tela não dizia isso (e ainda
+ * sugeria uma identidade separada, que vale 0). `null` = ainda lendo.
+ */
+function useReportMayCount(): boolean | null {
+  const me = useIdentitiesStore((s) => s.activeNpub)
+  const [may, setMay] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!me) return
+    let alive = true
+    calculateUserWeight(me, Date.now())
+      .then((w) => alive && setMay(reportMayCount(w)))
+      .catch(() => alive && setMay(null))
+    return () => {
+      alive = false
+    }
+  }, [me])
+  return me ? may : null
+}
 
 export type ReportCategory = 'spam' | 'harassment' | 'violence' | 'nudity' | 'illegal' | 'other'
 
@@ -95,6 +119,7 @@ export function ReportModal({ post, vias = [], pending, onSubmit, onClose }: Rep
   const meta = useUserMetadata(post.authorPub)
   const name = profileName(meta, post.authorPub)
   const option = REPORT_CATEGORIES.find((c) => c.value === category) ?? null
+  const mayCount = useReportMayCount()
 
   async function handleSend() {
     if (!option || pending) return
@@ -182,11 +207,19 @@ export function ReportModal({ post, vias = [], pending, onSubmit, onClose }: Rep
             )}
             Denúncia é para spam, golpe ou abuso. Para o que só não te agrada, use Sink.
           </p>
-          {/* Reporter vai PÚBLICO nos dois eventos (9081 + 1984). */}
+          {mayCount === false && (
+            <p role="note" data-testid="report-weight-note" className="mx-[18px] mt-3 text-[12px] leading-[1.5] text-drift-muted">
+              Sua conta ainda é nova aqui: a denúncia vai para os relays, mas ainda não ajuda a esconder o post. Isso vem
+              com tempo na rede e com o apoio de outras pessoas.
+            </p>
+          )}
+          {/* Reporter vai PÚBLICO nos dois eventos (9081 + 1984). Sem sugerir
+              identidade separada: ela não tem peso e a denúncia dela vale 0
+              (QA RS-08); quem corre risco tem os canais oficiais e o bloqueio. */}
           <Callout className="mx-4 mt-3">
             <span role="note" aria-label="aviso de privacidade de quem denuncia">
-              Sua chave pública vai junto: {name} pode ver quem denunciou. Para algo sensível, use uma identidade
-              separada. A denúncia não pode ser desfeita.
+              Sua chave pública vai junto: {name} pode ver quem denunciou. Se isso te expõe, silenciar ou bloquear
+              resolve só para você, sem aviso a ninguém. A denúncia não pode ser desfeita.
             </span>
           </Callout>
 

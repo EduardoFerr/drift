@@ -42,7 +42,7 @@ import * as reachMod from '../src/lib/post-reach'
 import { loadPostReach } from '../src/lib/post-reach'
 import { derivePostPath, pathHeadline } from '../src/lib/post-path'
 import { deriveActivity } from '../src/lib/activity'
-import { loadActivityEvents, loadPostPath } from '../src/components/Map/loaders'
+import { loadActivityEvents, loadAreaSpreads, loadPostPath } from '../src/components/Map/loaders'
 import { loadAuthorPosts, loadOwnStats } from '../src/components/Profile/profile-data'
 
 const SCHEMA = readFileSync(join(__dirname, '..', 'src/lib/schema.sql'), 'utf8')
@@ -69,7 +69,9 @@ function insertPost(id: string, author: string, at: number, where: { lat: number
     .run(id, author, JSON.stringify({ subposts: [{ id: 's0', order: 0, type: 'text', text: 'oi', imageUrl: null }] }), at, where ? loc(where) : null)
 }
 let seq = 0
-function insertSpread(postId: string, who: string, at: number, where: { lat: number; lng: number } | null) {
+/** Quem espalha aqui tem DRIFT que conta (peso 40 = 40 semanas de âncora): QA RS-02. */
+function insertSpread(postId: string, who: string, at: number, where: { lat: number; lng: number } | null, weight = 40) {
+  H.conn!.prepare(`INSERT OR IGNORE INTO users (npub, created_at, weight, engagement) VALUES (?, 0, ?, 0)`).run(who, weight)
   H.conn!.prepare(`INSERT INTO spreads (post_id, spreader_pub, created_at, location, event_id) VALUES (?, ?, ?, ?, ?)`)
     .run(postId, who, at, where ? loc(where) : null, `ev${++seq}`)
   H.conn!.prepare(`UPDATE posts SET spreads = spreads + 1 WHERE id = ?`).run(postId)
@@ -132,6 +134,16 @@ describe('r2 · alcance — prova (uma regra só)', () => {
 describe('r2 · alcance — contraprova', () => {
   beforeEach(openDb)
 
+  it('QA RS-02: quem espalha sem peso (conta nova, fazenda) não entra no "N espalharam" do card nem do Perfil', async () => {
+    insertPost(POST, ANA, T0, P.belem)
+    insertSpread(POST, pk('s1'), T0 + HR, P.salvador)
+    for (let i = 0; i < 50; i++) insertSpread(POST, pk(`f${i}x`), T0 + 2 * HR, P.recife, 0)
+    // conta de 3 semanas (peso 3): ainda abaixo do mínimo de voto (4)
+    insertSpread(POST, pk('quase'), T0 + 3 * HR, P.recife, 3)
+    expect(await loadPostReach(POST)).toEqual({ people: 1, cities: 2 })
+    expect((await loadAuthorPosts(ANA))[0]!.spreads).toBe(1)
+  })
+
   it('0 espalhadores → 0 cidades em todas as telas (a origem sozinha não conta)', async () => {
     insertPost(POST, ANA, T0, P.belem)
     const reach = await loadPostReach(POST)
@@ -178,5 +190,30 @@ describe('r2 · alcance — contraprova', () => {
     walk(join(__dirname, '..', 'src'))
     const hits = files.filter((f) => /json_extract\([^)]*'\$\.city'\)/.test(readFileSync(f, 'utf8')))
     expect(hits.map((f) => f.slice(f.indexOf('src')))).toEqual([])
+  })
+})
+
+describe('r3 · RS-02 também no Caminho e no Mapa', () => {
+  beforeEach(async () => {
+    await openDb()
+    insertPost(POST, ANA, T0, P.belem)
+    // 1 pessoa com Drift que vale + 5 contas de fazenda (peso 0).
+    insertSpread(POST, pk('s1'), T0 + HR, P.salvador)
+    for (let i = 0; i < 5; i++) insertSpread(POST, pk(`f${i}`), T0 + 2 * HR + i, P.recife, 0)
+  })
+
+  it('prova: a fazenda não entra no card, no Caminho nem na malha do Mapa', async () => {
+    expect((await loadPostReach(POST)).people).toBe(1)
+    const path = derivePostPath((await loadPostPath(POST))!.input)
+    expect(path.spreaderCount).toBe(1)
+    const mesh = await loadAreaSpreads(T0 - 1)
+    expect(mesh.map((m) => m.spreaderPub)).toEqual([pk('s1')])
+  })
+
+  it('contraprova: com peso real, as mesmas contas entram nos três', async () => {
+    H.conn!.prepare(`UPDATE users SET weight = 40 WHERE npub LIKE ?`).run('f%')
+    expect((await loadPostReach(POST)).people).toBe(6)
+    expect(derivePostPath((await loadPostPath(POST))!.input).spreaderCount).toBe(6)
+    expect((await loadAreaSpreads(T0 - 1)).length).toBe(6)
   })
 })

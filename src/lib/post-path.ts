@@ -17,7 +17,7 @@
  */
 
 import type { GeoPoint } from '../types/drift'
-import type { PostReach } from './post-reach'
+import { reachFromPath } from './post-reach'
 import { approxKm, assignDisplayPlaces, type Place } from './map-places'
 
 export interface PathPostInput {
@@ -286,9 +286,9 @@ function parentByFollow(
  * exibidos (k-anonimato K = 3) entre a origem e quem espalhou — e só
  * quando alguém espalhou (a origem sozinha não é alcance).
  */
-export function reachFromPath(p: Pick<PostPath, 'spreaderCount' | 'placeCount'>): PostReach {
-  return { people: p.spreaderCount, cities: p.spreaderCount > 0 ? p.placeCount : 0 }
-}
+// A regra mora em post-reach (ver lá o porquê); re-exportada aqui para
+// as telas que já importam de post-path.
+export { reachFromPath }
 
 // ─── Textos ───────────────────────────────────────────────────────────
 

@@ -436,8 +436,8 @@ describe('QA-A (b) DRIFT/SINK e integridade dos eventos', () => {
       await ingest(a)
       for (let i = 0; i < 200; i++) await ingest(spread(`sybil${i}`, a.id, NOW))
       await settle()
-      expect(row(a.id)!.spreads).toBe(200) // contam como pessoas na UI…
-      expect(row(a.id)!.score_base).toBe(0) // …mas não no score
+      expect(row(a.id)!.score_base).toBe(0) // não contam no score…
+      expect(row(a.id)!.spreads).toBe(0) // …nem no "N espalharam" do card (QA RS-02)
     }, 60_000)
 
     it('PROVA/CONTRAPROVA na fronteira VOTE_MIN: âncora de 27 dias (peso 3,86) vale 0; 29 dias (peso 4,14) vale o peso', async () => {

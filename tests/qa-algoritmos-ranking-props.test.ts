@@ -296,7 +296,8 @@ describe('QA-R (e) ataques Sybil em escala', () => {
         anchors,
       }),
     )
-    expect(out.posts.get('alvo')!.spreads).toBe(12_000)
+    // RS-02: o "N espalharam" do card conta só DRIFT que vale → 0
+    expect(out.posts.get('alvo')!.spreads).toBe(0)
     expect(out.posts.get('alvo')!.scoreBase).toBe(0)
     expect(out.weights.get(npub('dono'))).toBe(0)
   })
@@ -368,13 +369,18 @@ describe('QA-R (e) ataques Sybil em escala', () => {
   it('OBSERVAÇÃO: o motor puro NÃO deduplica denúncias repetidas do mesmo reporter — quem garante é o UNIQUE(post_id, reporter_pub) do SQLite', () => {
     const alvo = { id: 'alvo', author_pub: npub('honesto'), created_at: NOW - HOUR }
     const vet = npub('vet_rep')
-    const anchors = new Map([[vet, NOW - 300 * DAY] as [string, number]])
+    // Aval independente (QA RS-03b): 2 pessoas de fora (~21 semanas)
+    // espalham 1 post do veterano (36 semanas) → peso ≈ 40, 0,8 pt.
+    const avals = [npub('aval_a'), npub('aval_b')]
+    const anchors = new Map<string, number>([[vet, NOW - 252 * DAY], ...avals.map((a) => [a, NOW - 150 * DAY] as [string, number])])
+    const own = { id: 'do-vet', author_pub: vet, created_at: NOW - DAY }
+    const spreads = avals.map((a) => ({ post_id: own.id, user_pub: a, created_at: NOW - DAY, event_id: evId() }))
     const reps = Array.from({ length: 3 }, () => ({ post_id: 'alvo', reporter_pub: vet, reason: 'illegal' as const, created_at: NOW }))
-    const um = computeRanking(base({ posts: [alvo], reports: reps.slice(0, 1), anchors, users: [{ npub: vet, last_active: NOW }] }))
-    const tres = computeRanking(base({ posts: [alvo], reports: reps, anchors, users: [{ npub: vet, last_active: NOW }] }))
+    const um = computeRanking(base({ posts: [alvo, own], spreads, reports: reps.slice(0, 1), anchors, users: [{ npub: vet, last_active: NOW }] }))
+    const tres = computeRanking(base({ posts: [alvo, own], spreads, reports: reps, anchors, users: [{ npub: vet, last_active: NOW }] }))
     expect(um.posts.get('alvo')!.moderated).toBe(false) // 1 × 0,8 < 3
     expect(tres.posts.get('alvo')!.moderated).toBe(false) // 3 × 0,8 = 2,4 < 3 — ainda não…
-    const quatro = computeRanking(base({ posts: [alvo], reports: [...reps, reps[0]!], anchors, users: [{ npub: vet, last_active: NOW }] }))
+    const quatro = computeRanking(base({ posts: [alvo, own], spreads, reports: [...reps, reps[0]!], anchors, users: [{ npub: vet, last_active: NOW }] }))
     expect(quatro.posts.get('alvo')!.moderated).toBe(true) // …mas 4 cópias (3,2) moderam com UMA pessoa
   })
 })

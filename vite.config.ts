@@ -100,9 +100,11 @@ export default defineConfig(async (): Promise<UserConfig> => ({
         // 2026-12-07: antes só `index-*`, e os chunks `vendor-*`,
         // `nostr-extras-*`, os imports dinâmicos do boot e o
         // `assets/sqlite3-*.wasm` ficavam de fora → tela preta offline).
-        // Ficam fora só os chunks lazy grandes e opt-in — Track B
-        // (helia/libp2p) — cacheados ao primeiro uso via runtimeCaching.
-        // (v3.1 leva 2: o mapa MapLibre/deck.gl saiu; o Mapa é SVG local.)
+        // Ficam fora só os chunks lazy grandes e opt-in — mapa de fundo
+        // (MapLibre + deck.gl: maplibre-gl, spreadMapLayers, webgl-device,
+        // SpreadMap) e Track B (helia/libp2p) — cacheados ao primeiro uso
+        // via runtimeCaching. Offline, o Mapa usa o desenho local (SVG),
+        // que está no chunk MapScreen (precache).
         globPatterns: [
           'index.html',
           'manifest.webmanifest',
@@ -112,6 +114,10 @@ export default defineConfig(async (): Promise<UserConfig> => ({
         ],
         globIgnores: [
           '**/assets/helia-*.js',
+          '**/assets/maplibre-gl-*.js',
+          '**/assets/webgl-device-*.js',
+          '**/assets/spreadMapLayers-*.js',
+          '**/assets/SpreadMap-*.{js,css}',
           '**/assets/*-latin-ext-*.woff2',
         ],
         // Defesa: SQLite WASM ainda é grande (~860KB). Mantém limite generoso.
@@ -151,9 +157,9 @@ export default defineConfig(async (): Promise<UserConfig> => ({
             },
           },
           {
-            // Lazy chunks do Track B (helia/libp2p): cacheia ao primeiro
-            // uso, mantém indefinidamente.
-            urlPattern: /\/assets\/(helia|helia-deps)-[^.]+\.js$/,
+            // Lazy chunks do mapa de fundo e do Track B (helia/libp2p):
+            // cacheia ao primeiro uso, mantém indefinidamente.
+            urlPattern: /\/assets\/(maplibre-gl|webgl-device|spreadMapLayers|SpreadMap|helia|helia-deps)-[^.]+\.(?:js|css)$/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'lazy-chunks',
@@ -264,6 +270,12 @@ export default defineConfig(async (): Promise<UserConfig> => ({
   optimizeDeps: {
     // SQLite WASM não pode ser bundled
     exclude: ['@sqlite.org/sqlite-wasm'],
+    // Mapa de fundo (só em dev): pré-empacota MapLibre e deck.gl já no
+    // início. Sem isso, o Vite os descobre ao abrir o Mapa e recarrega a
+    // página ("optimized dependencies changed"). No build não muda nada.
+    // workbox-window: importado só depois do boot (registro do SW); sem
+    // ele aqui o servidor frio recarregava a página no meio dos e2e.
+    include: ['maplibre-gl', '@deck.gl/layers', '@deck.gl/mapbox', 'workbox-window'],
   },
   build: {
     // Round CWV-2 (2026-05-09): sourcemaps em prod 'hidden' — gera .map
@@ -294,7 +306,9 @@ export default defineConfig(async (): Promise<UserConfig> => ({
         //     `new Worker(url)` emite chunk separado; modulepreload do
         //     main NÃO deve baixá-lo (worker carrega seu próprio módulo
         //     ao spawnar — pre-loading antecipa custo sem necessidade).
-        const lazyChunks = /^(?:helia-deps|rebroadcast|vendor-identity|nostr-extras|verify\.worker|verify-worker)/
+        //   - maplibre-gl / spreadMapLayers / webgl-device / SpreadMap
+        //     mapa de fundo (MapLibre + deck.gl, ~1.5 MB), só ao abrir o Mapa
+        const lazyChunks = /^(?:helia-deps|rebroadcast|vendor-identity|nostr-extras|verify\.worker|verify-worker|maplibre-gl|webgl-device|spreadMapLayers|SpreadMap)/
         return deps.filter((d: string) => !lazyChunks.test(d))
       },
     },
@@ -316,6 +330,19 @@ export default defineConfig(async (): Promise<UserConfig> => ({
             /[\\/]node_modules[\\/](qrcode|@scure[\\/]bip39|@scure[\\/]bip32)[\\/]/.test(id)
           ) {
             return 'vendor-identity'
+          }
+          // @noble/curves de topo (bip32 da identidade + cripto do libp2p).
+          // Sem regra, o Rollup o anexa ao 1º manual chunk que o alcança —
+          // e isso oscila com o grafo: já morou em helia-deps (o
+          // IdentityPanel puxava 1 MB de Helia) e, depois do split do
+          // entry (perf ≤ 250 KB), pulou para vendor-identity (+28 KB).
+          // Chunk próprio, lazy, compartilhado pelos dois. A cópia
+          // aninhada em nostr-tools/node_modules segue em vendor-nostr.
+          if (
+            /[\\/]node_modules[\\/]@noble[\\/]curves[\\/]/.test(id) &&
+            !/[\\/]nostr-tools[\\/]node_modules[\\/]/.test(id)
+          ) {
+            return 'noble-curves'
           }
           // V9.34c — pull nip44/nip98 + @noble/ciphers OUT of
           // vendor-nostr (eager). Only used by lazy code (webrtc
@@ -357,6 +384,13 @@ export default defineConfig(async (): Promise<UserConfig> => ({
           ) {
             return 'helia-deps'
           }
+          // Mapa de fundo (deck.gl/luma.gl): SEM manualChunk de propósito.
+          // Um chunk manual "map-deck" absorve o helper de preload do Vite
+          // (o luma.gl usa import()) e o entry passa a importá-lo — o mapa
+          // inteiro viraria modulepreload. Deixando o Rollup decidir, tudo
+          // fica atrás do import() de src/components/Map/useMapDeps.ts:
+          // maplibre-gl-*, spreadMapLayers-* (deck core/layers/mapbox) e
+          // webgl-device-* (luma.gl WebGL).
           return undefined
         },
       },
