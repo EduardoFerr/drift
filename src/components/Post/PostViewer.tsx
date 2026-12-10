@@ -23,9 +23,23 @@
 import { lazy, useEffect, useRef, useState } from 'react'
 import { LazyBoundary } from '../UI/LazyBoundary'
 import { DriftSkeleton } from '../UI/DriftSkeleton'
-import { OrderSheet } from './OrderSheet'
-import { PostMenuSheet } from './PostMenuSheet'
-import { WhyHereSheet } from './WhyHereSheet'
+import { lazyWithPreload, preloadWhenIdle } from '../../lib/lazy-preload'
+// Perf (entry ≤ 250 KB): as folhas do post só abrem por toque. Saem do
+// chunk de entrada e são pré-carregadas em ocioso depois da 1ª pintura
+// (e de novo na intenção: hover/pointerdown no "mais"), então o toque
+// encontra o chunk pronto e o Suspense não mostra fallback.
+const OrderSheet = lazyWithPreload(() =>
+  import('./OrderSheet').then((m) => ({ default: m.OrderSheet })),
+)
+const PostMenuSheet = lazyWithPreload(() =>
+  import('./PostMenuSheet').then((m) => ({ default: m.PostMenuSheet })),
+)
+const WhyHereSheet = lazyWithPreload(() =>
+  import('./WhyHereSheet').then((m) => ({ default: m.WhyHereSheet })),
+)
+const preloadPostSheets = () =>
+  Promise.all([PostMenuSheet.preload(), WhyHereSheet.preload(), OrderSheet.preload()])
+preloadWhenIdle(preloadPostSheets)
 import { ContentWarningGate } from './ContentWarningGate'
 import { openPostPath } from './ReachPill'
 import { buildPostMenu, firstName, reachMenuLine, DELETE_POST_CONSEQUENCE } from '../../lib/post-menu'
@@ -569,59 +583,61 @@ export function PostViewer({
     const first = post.subposts[0]
     const snippet = (first?.text || '').replace(/\s+/g, ' ').trim()
     return (
-      <PostMenuSheet
-        heading={isMine ? 'Seu post' : authorName}
-        initials={initials}
-        snippet={snippet}
-        tiles={tiles}
-        rows={rows}
-        onClose={close}
-        onTile={(key) => {
-          if (key === 'copy-link') {
-            void handleCopyLink()
-            return // fica aberto: o bloco vira "Link copiado"
-          }
-          close()
-          if (key === 'share') void handleSharePost()
-          else if (key === 'pin') void handleTogglePin()
-          else if (key === 'follow') void handleFollowToggle()
-        }}
-        onRow={(key) => {
-          close()
-          switch (key) {
-            case 'path':
-              openPostPath(post.id)
-              break
-            case 'share-image':
-              void handleShareImage()
-              break
-            case 'why':
-              setWhyOpen(true)
-              break
-            case 'order':
-              setOrderOpen(true)
-              break
-            case 'no-bring':
-              void handleNoBring()
-              break
-            case 'mute':
-              void handleMute()
-              break
-            case 'block':
-              void handleBlock()
-              break
-            case 'report':
-              // retrato de quem a pílula mostra AGORA: é quem o modal cita e
-              // quem a denúncia pune, mesmo se a aba recalcular no meio
-              setReportVias(post.arrivedVia ?? [])
-              setShowReport(true)
-              break
-            case 'delete':
-              void handleDelete()
-              break
-          }
-        }}
-      />
+      <LazyBoundary fallback={null}>
+        <PostMenuSheet
+          heading={isMine ? 'Seu post' : authorName}
+          initials={initials}
+          snippet={snippet}
+          tiles={tiles}
+          rows={rows}
+          onClose={close}
+          onTile={(key) => {
+            if (key === 'copy-link') {
+              void handleCopyLink()
+              return // fica aberto: o bloco vira "Link copiado"
+            }
+            close()
+            if (key === 'share') void handleSharePost()
+            else if (key === 'pin') void handleTogglePin()
+            else if (key === 'follow') void handleFollowToggle()
+          }}
+          onRow={(key) => {
+            close()
+            switch (key) {
+              case 'path':
+                openPostPath(post.id)
+                break
+              case 'share-image':
+                void handleShareImage()
+                break
+              case 'why':
+                setWhyOpen(true)
+                break
+              case 'order':
+                setOrderOpen(true)
+                break
+              case 'no-bring':
+                void handleNoBring()
+                break
+              case 'mute':
+                void handleMute()
+                break
+              case 'block':
+                void handleBlock()
+                break
+              case 'report':
+                // retrato de quem a pílula mostra AGORA: é quem o modal cita e
+                // quem a denúncia pune, mesmo se a aba recalcular no meio
+                setReportVias(post.arrivedVia ?? [])
+                setShowReport(true)
+                break
+              case 'delete':
+                void handleDelete()
+                break
+            }
+          }}
+        />
+      </LazyBoundary>
     )
   }
 
@@ -676,6 +692,8 @@ export function PostViewer({
                 if (preview) return
                 setShowActionsMenu((v) => !v)
               }}
+              onPointerEnter={preloadPostSheets}
+              onFocus={preloadPostSheets}
               {...inert}
               className={`absolute right-2.5 ${bandShown ? 'top-[56px]' : 'top-2.5'} z-30 flex h-11 w-11 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text ${
                 overImage ? 'bg-black/40 text-white backdrop-blur-md' : 'text-drift-muted hover:text-drift-text'
@@ -687,15 +705,17 @@ export function PostViewer({
               {showActionsMenu ? <Icon name="fechar" size={20} /> : <Icon name="mais" size={22} />}
             </button>
             {orderOpen && (
-              <OrderSheet
-                terms={{
-                  spreads: post.spreads,
-                  comments: commentCount,
-                  createdAt: post.createdAt,
-                  now: Math.floor(Date.now() / 1000),
-                }}
-                onClose={() => setOrderOpen(false)}
-              />
+              <LazyBoundary fallback={null}>
+                <OrderSheet
+                  terms={{
+                    spreads: post.spreads,
+                    comments: commentCount,
+                    createdAt: post.createdAt,
+                    now: Math.floor(Date.now() / 1000),
+                  }}
+                  onClose={() => setOrderOpen(false)}
+                />
+              </LazyBoundary>
             )}
             {/* v3.1 (01a/01b): trilho à direita — Drift (vermelho, a única
                 ação cheia), Sink e Conversa, 50 px com rótulo. O toque em
@@ -843,22 +863,24 @@ export function PostViewer({
       {/* v3.1 · 02c — Por que está aqui */}
       <AnimatePresence>
         {whyOpen && (
-          <WhyHereSheet
-            postId={post.id}
-            authorPub={post.authorPub}
-            authorFirst={authorFirst}
-            viaPub={viaPub}
-            viaName={viaFirst}
-            onOpenLens={() => {
-              setWhyOpen(false)
-              openLens()
-            }}
-            onNoBring={() => {
-              setWhyOpen(false)
-              void handleNoBring()
-            }}
-            onClose={() => setWhyOpen(false)}
-          />
+          <LazyBoundary fallback={null}>
+            <WhyHereSheet
+              postId={post.id}
+              authorPub={post.authorPub}
+              authorFirst={authorFirst}
+              viaPub={viaPub}
+              viaName={viaFirst}
+              onOpenLens={() => {
+                setWhyOpen(false)
+                openLens()
+              }}
+              onNoBring={() => {
+                setWhyOpen(false)
+                void handleNoBring()
+              }}
+              onClose={() => setWhyOpen(false)}
+            />
+          </LazyBoundary>
         )}
       </AnimatePresence>
 

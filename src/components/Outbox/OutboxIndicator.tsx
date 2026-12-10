@@ -5,13 +5,18 @@
  * quantidade. Tocar abre a tela Fila (OutboxScreen, v3.1 12). Com N = 0
  * não renderiza nada.
  */
+import { useEffect } from 'react'
 import { useOutboxStore } from '../../lib/outbox'
 import { Icon } from '../Brand/Brand'
-import { openOutboxScreen } from './OutboxScreen'
+import { openOutboxScreen, preloadOutboxScreen } from './outbox-layer'
 
 export function OutboxIndicator() {
   const n = useOutboxStore((s) => s.items.length)
   const flushing = useOutboxStore((s) => s.flushing)
+  // Fila com itens = a entrada para a tela existe: deixa o chunk pronto.
+  useEffect(() => {
+    if (n > 0) preloadOutboxScreen()
+  }, [n])
   if (n === 0) return null
 
   const label = `${n} ${n === 1 ? 'item' : 'itens'} na fila de reenvio`

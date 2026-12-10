@@ -13,7 +13,6 @@
 import { useEffect, useState } from 'react'
 import { discard, flushOutbox, useOutboxStore, type OutboxItem } from '../../lib/outbox'
 import { DRIFT_KIND } from '../../config/constants'
-import { pushLayer } from '../../lib/layer-stack'
 import { dialog } from '../../lib/dialog'
 import { FullPageCard } from '../UI/FullPageCard'
 import { Icon, type IconName } from '../Brand/Brand'
@@ -51,12 +50,9 @@ export function outboxBannerText(n: number, online: boolean): string {
   return online ? fila : `Sem conexão · ${fila}`
 }
 
-export const OUTBOX_LAYER_ID = 'outbox'
-
-/** Abre a tela Fila como camada (Esc e voltar fecham). */
-export function openOutboxScreen(): void {
-  pushLayer({ id: OUTBOX_LAYER_ID, component: OutboxScreen })
-}
+// Abrir a tela mora em outbox-layer.ts (leve, no chunk de entrada); a
+// tela em si é carregada sob demanda. Re-exportado por compatibilidade.
+export { OUTBOX_LAYER_ID, openOutboxScreen } from './outbox-layer'
 
 function useOnline(): boolean {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))

@@ -88,7 +88,7 @@ const InstallSheet = lazy(() =>
   })),
 )
 import { BootScreen } from './components/Boot/BootScreen'
-import { openOutboxScreen } from './components/Outbox/OutboxScreen'
+import { openOutboxScreen } from './components/Outbox/outbox-layer'
 import { OPEN_PATH_EVENT } from './components/Post/ReachPill'
 import { useOutboxStore } from './lib/outbox'
 import { listenForTabTakeover } from './components/Boot/tab-takeover'
@@ -97,7 +97,7 @@ import { pushLayer, popLayer, replaceLayer, useLayerStack } from './lib/layer-st
 import { activeSection, goHome, openSection } from './lib/nav-sections'
 import { NavBar } from './components/UI/NavBar'
 import { HintChip } from './components/UI/HintChip'
-import { getHintRule } from './lib/guidance'
+import { getHintRule } from './lib/guidance-hints'
 import { LayerRenderer } from './components/UI/LayerRenderer'
 import { LazyBoundary } from './components/UI/LazyBoundary'
 import { DriftSkeleton } from './components/UI/DriftSkeleton'
@@ -146,11 +146,17 @@ const ActivityScreen = lazy(() =>
 const PostPathScreen = lazy(() =>
   import('./components/Path/PostPathScreen').then((m) => ({ default: m.PostPathScreen })),
 )
-// V_2026-05-22 — MapExplainerCard via long-press 3s no botão MAPA da NavBar
-// E no toggle de modos do SpreadMap. NOT lazy: pesa ~3KB e abre rápido
-// (UX: long-press já demanda 3s de espera; load chunk dropframe seria ruim).
-import { MapExplainerCard } from './components/Feed/MapExplainerCard'
+// V_2026-05-22 — MapExplainerCard via long-press 3s no botão MAPA da NavBar.
+// Perf (entry ≤ 250 KB): virou lazy — cresceu para ~11 KB com a legenda
+// da leva 5. Pré-carregado em ocioso após a 1ª pintura, então os 3 s do
+// long-press encontram o chunk pronto (a camada ainda tem esqueleto fixo
+// no LayerRenderer como reserva, sem CLS).
+const MapExplainerCard = lazyWithPreload(() =>
+  import('./components/Feed/MapExplainerCard').then((m) => ({ default: m.MapExplainerCard })),
+)
+preloadWhenIdle(MapExplainerCard.preload)
 import type { MapExplainerContext } from './components/Feed/MapExplainerCard'
+import { lazyWithPreload, preloadWhenIdle } from './lib/lazy-preload'
 import type {
   DriftIdentity,
   LocationGranularity,
