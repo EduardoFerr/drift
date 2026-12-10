@@ -45,6 +45,7 @@ import { openPostPath } from './ReachPill'
 import { buildPostMenu, firstName, reachMenuLine, DELETE_POST_CONSEQUENCE } from '../../lib/post-menu'
 import { loadPostReach } from '../../lib/post-reach'
 import { useUserMetadata } from '../../lib/profiles'
+import { initialsOf } from '../Profile/profile-utils'
 import { pushLayer } from '../../lib/layer-stack'
 import { createHold, HOLD_CANCEL_FADE_MS, type Hold } from '../../lib/hold-gesture'
 import { HoldRing, type HoldRingPhase } from './HoldRing'
@@ -578,8 +579,11 @@ export function PostViewer({
       currentHasImage: !!post.subposts[subpostIdx]?.imageUrl,
       linkCopied,
     })
-    const words = authorName.split(/\s+/).filter(Boolean)
-    const initials = ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase() || 'A'
+    // Sem nome de perfil: '' → ícone de pessoa (não "A" de "anon…").
+    const initials = initialsOf(
+      authorMeta ?? (post.authorAlias?.trim() ? { displayName: post.authorAlias.trim(), name: null } : null),
+      post.authorPub,
+    )
     const first = post.subposts[0]
     const snippet = (first?.text || '').replace(/\s+/g, ' ').trim()
     return (

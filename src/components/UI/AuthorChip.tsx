@@ -30,6 +30,7 @@ import { useUserMetadata } from '../../lib/profiles'
 import { initialsOf } from '../Profile/profile-utils'
 import { openProfile } from '../../lib/open-profile'
 import { useCardMode } from '../Post/card-mode'
+import { Icon } from '../Brand/Brand'
 
 export interface AuthorChipProps {
   /** Hex pubkey 64 chars OU npub bech32 — usado pro fallback identicon. */
@@ -188,8 +189,9 @@ function Avatar({
       style={{ ...style, background: `hsl(${hue}, 50%, 60%)` }}
       className="grid shrink-0 place-items-center rounded-full border border-drift-border/40 font-display text-[10px] font-bold text-drift-bg"
       aria-hidden="true"
+      data-testid={initials ? undefined : 'avatar-sem-nome'}
     >
-      {initials}
+      {initials || <Icon name="perfil" size={Math.round(px * 0.6)} strokeWidth={2.25} />}
     </span>
   )
 }
