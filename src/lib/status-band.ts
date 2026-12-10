@@ -29,6 +29,18 @@ export interface StatusBandState {
 
 /** Tempo que o sync pode ficar inativo antes de a faixa avisar. */
 export const SYNC_GRACE_MS = 8000
+/**
+ * Na abertura, até o PRIMEIRO relay responder, a tolerância é maior: no
+ * primeiro uso (rede lenta, relay fora do ar) a faixa "Relays sem
+ * resposta" aparecia logo de cara, antes de qualquer coisa dar errado de
+ * verdade. Depois de ter conectado uma vez, volta a SYNC_GRACE_MS.
+ */
+export const BOOT_SYNC_GRACE_MS = 20_000
+
+/** Tolerância da vez: maior enquanto o sync nunca ficou ativo nesta sessão. */
+export function syncGraceMs(everActive: boolean): number {
+  return everActive ? SYNC_GRACE_MS : BOOT_SYNC_GRACE_MS
+}
 
 export function statusBandState(i: StatusBandInput): StatusBandState | null {
   const fila = i.queued > 0 ? ` · ${i.queued} na fila` : ''

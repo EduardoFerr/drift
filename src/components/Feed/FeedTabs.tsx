@@ -111,7 +111,7 @@ function FeedTabBtn({
       // Nome explícito "Global, 2 novos": com o sr-only absoluto o Chromium
       // montava "Global , 2 novos" (espaço antes da vírgula).
       aria-label={unseen > 0 && !active ? `${label}, ${unseen} ${unseen === 1 ? 'novo' : 'novos'}` : undefined}
-      className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drift-text ${
+      className={`relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drift-text ${
         active ? 'text-drift-text' : 'text-drift-muted hover:text-drift-text'
       }`}
     >
