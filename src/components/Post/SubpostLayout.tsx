@@ -49,6 +49,7 @@ import { imageShapeFromDim, imageShapeFromSize, parseDim, type ImageShape } from
 import { ReachPill } from './ReachPill'
 import { AuthorChip } from '../UI/AuthorChip'
 import { ContagionViaChip } from './ContagionViaChip'
+import { contentWarningLabel } from '../Create/ContentWarningChips'
 
 export interface SubpostLayoutProps {
   subpost: Subpost
@@ -95,7 +96,7 @@ function assertNever(x: never): never {
 /**
  * Synthesize tag row do post. Determinístico.
  * Ex.: "DERIVA · SÃO PAULO" (location), "PENSAMENTO · INTERIOR" (category),
- *      "⚠ NSFW" (contentWarning), "DERIVA" (fallback).
+ *      "⚠ Sensível" (contentWarning, rótulo em português), "Deriva" (fallback).
  */
 export function synthesizeTag(post: Post): string {
   // v3.1: "Notícias · Recife" — sem caixa alta, primeira letra maiúscula.
@@ -104,7 +105,7 @@ export function synthesizeTag(post: Post): string {
   if (post.category) parts.push(cap(post.category))
   if (post.location?.city) parts.push(cap(post.location.city))
   if (parts.length === 0 && post.contentWarning) {
-    return `⚠ ${cap(String(post.contentWarning))}`
+    return `⚠ ${cap(contentWarningLabel(String(post.contentWarning)))}`
   }
   if (parts.length === 0) return 'Deriva'
   return parts.join(' · ')

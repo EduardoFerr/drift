@@ -116,6 +116,9 @@ export function V31Page({
     return () => window.removeEventListener('keydown', onKey)
   }, [onEscape])
 
+  // Sem título visível (perfil de outra pessoa), o h2 não fica vazio para
+  // o leitor de tela: leva o mesmo rótulo da tela, só para ele.
+  const heading = title ?? <span className="sr-only">{ariaLabel}</span>
   const header = (
     <header
       className={
@@ -127,7 +130,7 @@ export function V31Page({
       {centered ? (
         <>
           <span className="justify-self-start">{left}</span>
-          <h2 className="tracking-head font-display text-[18px] font-bold leading-none">{title}</h2>
+          <h2 className="tracking-head font-display text-[18px] font-bold leading-none">{heading}</h2>
           <span className="justify-self-end">{right}</span>
         </>
       ) : (
@@ -138,7 +141,7 @@ export function V31Page({
               big ? 'text-[28px]' : 'text-[20px]'
             }`}
           >
-            {title}
+            {heading}
           </h2>
           {right}
         </>

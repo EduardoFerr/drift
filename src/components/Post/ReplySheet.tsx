@@ -19,7 +19,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SlideUpOverlay } from '../UI/SlideUpOverlay'
-import * as nip19 from 'nostr-tools/nip19'
 import {
   commentOnPost,
   COMMENT_MAX_CHARS,
@@ -29,7 +28,8 @@ import { uploadBlob, BlobError } from '../../lib/blobs'
 import { UploadError } from '../../lib/upload'
 import type { BlobMeta } from '../../lib/nip94'
 import { useUserMetadata } from '../../lib/profiles'
-import type { ContentWarning } from '../../types/drift'
+import type { ContentWarning, UserMetadata } from '../../types/drift'
+import { profileName } from '../Profile/profile-utils'
 import { Image } from '../UI/Image'
 import { Icon } from '../Brand/Brand'
 import { ContentWarningChips } from '../Create/ContentWarningChips'
@@ -117,19 +117,12 @@ export interface ReplySheetProps {
   onPublished?: () => void
 }
 
-function shortNpub(pubHex: string): string {
-  try {
-    const npub = nip19.npubEncode(pubHex)
-    return `${npub.slice(0, 12)}…${npub.slice(-5)}`
-  } catch {
-    return pubHex.slice(0, 8) + '…' + pubHex.slice(-4)
-  }
-}
-
-/** Primeiro nome do perfil (opt-in) ou npub curto: "Respondendo a Carla". */
-export function replyTargetName(pubHex: string, displayName?: string | null): string {
-  const first = displayName?.trim().split(/\s+/)[0]
-  return first || shortNpub(pubHex)
+/**
+ * Nome de quem recebe a resposta: o MESMO do card (`profileName`), para a
+ * pessoa reconhecer quem é ("Respondendo a anon…76fa13", não um npub).
+ */
+export function replyTargetName(pubHex: string, meta?: Pick<UserMetadata, 'displayName' | 'name'> | null): string {
+  return profileName(meta, pubHex)
 }
 
 const HEADER_ID = 'drift-reply-sheet-header'
@@ -171,7 +164,7 @@ function ReplySheetOpen({
   }))
   const target = resolveReplyTarget(targetSnapshot, { replyTo, replyToKind, replyToAuthorPub })
   const targetMeta = useUserMetadata(target.replyToAuthorPub)
-  const targetName = replyTargetName(target.replyToAuthorPub, targetMeta?.displayName ?? targetMeta?.name)
+  const targetName = replyTargetName(target.replyToAuthorPub, targetMeta)
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)

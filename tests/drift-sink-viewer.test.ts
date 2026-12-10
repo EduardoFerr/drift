@@ -24,7 +24,8 @@ describe('Drift e Sink — prova', () => {
     expect(bar).toMatch(/'Drift'/)
     expect(bar).toMatch(/'Sink'/)
     // v3.1: trilho de círculos de 50 px (≥ 44 px), com rótulo visível
-    expect(bar).toMatch(/label="Drift"/)
+    // Drift dado troca o rótulo visível (item 1 da revisão de UX)
+    expect(bar).toMatch(/label=\{myAction === 'spread' \? 'Drift dado' : 'Drift'\}/)
     expect(bar).toMatch(/label="Sink"/)
     expect(VIEWER).toMatch(/h-\[50px\] w-\[50px\]/)
   })

@@ -31,6 +31,7 @@ import { DriftSymbol } from '../Brand/Brand'
 import { Btn, Callout, Card, FOCUS, Group, Initials, Row, Segmented, fmtDec, fmtInt } from '../Settings/v31-ui'
 import { HeaderIconButton, V31Page } from '../Settings/v31-page'
 import { initialsOf, profileName, shortNpub } from './profile-utils'
+import { NEW_ACCOUNT_DRIFT_NOTE, driftCountsInReach } from '../../lib/vote-rules'
 import { plural } from '../../lib/post-path'
 import {
   loadAuthorPosts,
@@ -274,7 +275,7 @@ function OwnProfile({
                 type="button"
                 onClick={() => void copyNpub()}
                 aria-label={copied ? 'chave pública copiada' : 'copiar chave pública'}
-                className={`flex h-9 w-11 items-center justify-center rounded-lg ${FOCUS}`}
+                className={`flex h-11 w-11 items-center justify-center rounded-lg ${FOCUS}`}
               >
                 <Icon name={copied ? 'check' : 'copiar'} size={16} />
               </button>
@@ -311,18 +312,34 @@ function OwnProfile({
         </button>
 
         <Card className="mx-3 mt-3 px-3.5 py-3">
-          <div className="flex items-baseline justify-between">
-            <span className="text-[14px] font-semibold text-drift-text">Seu peso na rede</span>
-            <b className="font-mono text-[18px] font-semibold text-drift-text" data-testid="profile-weight">
-              {fmtDec(weight.weight)}
-            </b>
-          </div>
-          <p className="mt-1.5 text-[12px] leading-[1.5] text-drift-muted">
-            antiguidade <b className="font-mono font-semibold text-drift-text">{fmtDec(weight.antiquity)}</b> de 40 ·
-            engajamento <b className="font-mono font-semibold text-drift-text">{fmtDec(weight.engagement)}</b> de 60 ·
-            até <b className="font-mono font-semibold text-drift-text">{weight.maxSubposts}</b>{' '}
-            {weight.maxSubposts === 1 ? 'parte' : 'partes'} por post. Só você vê.
-          </p>
+          {weight.weight > 0 ? (
+            <>
+              <div className="flex items-baseline justify-between">
+                <span className="text-[14px] font-semibold text-drift-text">Seu peso na rede</span>
+                <b className="font-mono text-[18px] font-semibold text-drift-text" data-testid="profile-weight">
+                  {fmtDec(weight.weight)}
+                </b>
+              </div>
+              <p className="mt-1.5 text-[12px] leading-[1.5] text-drift-muted">
+                antiguidade <b className="font-mono font-semibold text-drift-text">{fmtDec(weight.antiquity)}</b> de 40 ·
+                engajamento <b className="font-mono font-semibold text-drift-text">{fmtDec(weight.engagement)}</b> de 60 ·
+                até <b className="font-mono font-semibold text-drift-text">{weight.maxSubposts}</b>{' '}
+                {weight.maxSubposts === 1 ? 'parte' : 'partes'} por post. Só você vê.
+              </p>
+              {!driftCountsInReach(weight) && (
+                <p className="mt-1.5 text-[13px] leading-[1.5] text-drift-body">{NEW_ACCOUNT_DRIFT_NOTE}</p>
+              )}
+            </>
+          ) : (
+            <>
+              {/* Peso zero (conta nova): sem "0,0" — o que a pessoa já pode fazer. */}
+              <span className="text-[14px] font-semibold text-drift-text">Seu peso na rede</span>
+              <p className="mt-1.5 text-[13px] leading-[1.5] text-drift-body" data-testid="profile-weight-new">
+                Você já pode postar, dar Drift e conversar. Seu Drift leva o post a quem segue você.
+              </p>
+              <p className="mt-1 text-[13px] leading-[1.5] text-drift-body">{NEW_ACCOUNT_DRIFT_NOTE}</p>
+            </>
+          )}
           <button
             type="button"
             onClick={() => open('guia', GuideCard, { initialSection: 'algos' })}

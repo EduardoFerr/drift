@@ -111,6 +111,11 @@ describe('Card do post (01a/01b) — prova', () => {
     expect(synthesizeTag(post)).toBe('Notícias · Recife')
     expect(timeAgoCompact(1000, 1000 + 6 * 3600)).toBe('6 h')
   })
+  it('aviso de conteúdo no rótulo do post usa o nome em português ("⚠ Sensível", não "⚠ Nsfw")', () => {
+    const post = { category: null, location: null, contentWarning: 'nsfw' } as unknown as Post
+    expect(synthesizeTag(post)).toBe('⚠ Sensível')
+    expect(synthesizeTag({ ...post, contentWarning: 'violence' } as Post)).toBe('⚠ Violência')
+  })
 })
 
 describe('Card do post — contraprova', () => {

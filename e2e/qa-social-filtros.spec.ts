@@ -182,7 +182,7 @@ test.describe('RS filtros locais', () => {
       await goTop(page)
       const overlay = page.getByRole('button', { name: 'Mostrar', exact: true })
       await expect(overlay).toBeVisible()
-      await expect(page.getByText(/⚠ nsfw/i).first()).toBeVisible()
+      await expect(page.getByText(/⚠ sensível/i).first()).toBeVisible()
       await page.screenshot({ path: test.info().outputPath('rs07-nsfw.png') })
       await overlay.click()
       await expect(page.getByText(tNsfw, { exact: true })).toBeVisible()

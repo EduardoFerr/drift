@@ -96,9 +96,9 @@ export function driftButtonSizeClass(size: DriftButtonSize): string {
       return 'px-2 py-1 text-[12px]'
     case 'md':
       // Default: alinhado ao FECHAR original (.btn-x mockup v0.7).
-      return 'px-3 py-[5px] text-[12px] uppercase tracking-[2px]'
+      return 'px-3 py-[5px] text-[12px] first-letter:uppercase'
     case 'lg':
-      return 'px-4 py-2 text-xs uppercase tracking-widest'
+      return 'px-4 py-2 text-xs first-letter:uppercase'
   }
 }
 

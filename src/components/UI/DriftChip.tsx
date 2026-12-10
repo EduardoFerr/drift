@@ -100,11 +100,11 @@ export function driftChipVariantClass(
 export function driftChipSizeClass(size: DriftChipSize): string {
   switch (size) {
     case 'xs':
-      return 'px-1.5 py-0.5 text-[12px] tracking-meta'
+      return 'px-1.5 py-0.5 text-[12px]'
     case 'sm':
-      return 'px-2 py-1 text-[12px] tracking-meta'
+      return 'px-2 py-1 text-[12px]'
     case 'md':
-      return 'px-3 py-1.5 text-[12px] tracking-meta'
+      return 'px-3 py-1.5 text-[12px]'
   }
 }
 
@@ -113,7 +113,7 @@ export function driftChipSizeClass(size: DriftChipSize): string {
  * focus-visible. Pure.
  */
 export const DRIFT_CHIP_BASE_CLASS =
-  'inline-flex items-center gap-1 rounded-sm border font-sans uppercase transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 focus-visible:ring-offset-1 focus-visible:ring-offset-drift-bg'
+  'inline-flex items-center gap-1 rounded-sm border font-sans first-letter:uppercase transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-drift-accent2 focus-visible:ring-offset-1 focus-visible:ring-offset-drift-bg'
 
 /**
  * Compõe className final. Pure helper pra testes.

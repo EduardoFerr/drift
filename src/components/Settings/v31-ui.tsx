@@ -280,15 +280,19 @@ export function Btn({
   )
 }
 
-/** Avatar de iniciais (fundo surf2, fio). */
+/**
+ * Avatar de iniciais (fundo surf2, fio). Sem iniciais (pessoa sem nome),
+ * o ícone de pessoa no lugar de letras soltas.
+ */
 export function Initials({ text, size = 36 }: { text: string; size?: number }) {
   return (
     <span
       aria-hidden="true"
+      data-testid={text ? undefined : 'avatar-sem-nome'}
       className="flex shrink-0 items-center justify-center rounded-full bg-drift-surf2 font-sans font-semibold text-drift-text ring-1 ring-inset ring-drift-line"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}
     >
-      {text}
+      {text || <Icon name="perfil" size={Math.round(size * 0.55)} />}
     </span>
   )
 }

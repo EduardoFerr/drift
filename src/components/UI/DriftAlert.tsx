@@ -94,7 +94,7 @@ export function DriftAlert({
     >
       {title && (
         <div
-          className={`mb-1 font-display text-[12px] font-bold uppercase tracking-tag ${v.title}`}
+          className={`mb-1 font-display text-[12px] font-bold first-letter:uppercase ${v.title}`}
         >
           {title}
         </div>

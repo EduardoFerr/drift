@@ -45,7 +45,7 @@ export function ModalHeader({ title, subtitle, onClose, tone = 'default', hideCl
   return (
     <header className="mb-4 flex items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
-        <h2 className={`font-display text-xs font-bold uppercase tracking-[0.2em] ${titleColor}`}>
+        <h2 className={`font-display text-xs font-bold first-letter:uppercase ${titleColor}`}>
           {title}
         </h2>
         {subtitle && (

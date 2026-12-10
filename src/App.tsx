@@ -35,7 +35,8 @@ import {
   type PendingDeferred,
 } from './lib/deferred-action'
 import { decideShortcut, isTextField } from './lib/drift-shortcuts'
-import { UndoToast, ShortcutConfirmPopover } from './components/Feed/UndoToast'
+import { UndoToast, ShortcutConfirmPopover, DriftSentToast, type DriftSent } from './components/Feed/UndoToast'
+import { driftCountsInReach } from './lib/vote-rules'
 import { StatusBand } from './components/Feed/StatusBand'
 import { Icon, Wordmark } from './components/Brand/Brand'
 import {
@@ -243,6 +244,8 @@ function App() {
   const deferredPostsRef = useRef(new Map<string, Post>())
   const deferredRunRef = useRef<(kind: DeferredKind, postId: string) => void>(() => {})
   const [pendingDeferred, setPendingDeferred] = useState<PendingDeferred | null>(null)
+  // Item 1 da revisão de UX: "Drift enviado" depois da janela de Desfazer.
+  const [driftSent, setDriftSent] = useState<DriftSent | null>(null)
   const deferredRef = useRef<DeferredAction | null>(null)
   if (!deferredRef.current) {
     deferredRef.current = createDeferredAction({
@@ -302,6 +305,8 @@ function App() {
   // mecanismo via key especial '__publish__' (não colide com event.id hex).
   const [gpsCapturing, setGpsCapturing] = useState<Set<string>>(new Set())
   const [showCreate, setShowCreate] = useState(false)
+  // Algum painel cobre o feed: camada (seção, folha, tela cheia) ou o Novo drift.
+  const feedCovered = layerCount > 0 || showCreate
 
   // v3.1 leva 3 (14d): "Usar aqui" em outra aba pede para esta parar.
   useEffect(() => {
@@ -1070,6 +1075,9 @@ function App() {
         authorPub: post.authorPub,
         ...(location ? { location } : {}),
       })
+      // Saiu: confirma como um "Repostado". Conta nova é avisada de que o
+      // "espalharam" ainda não sobe com o Drift dela (mesma regra do card).
+      setDriftSent({ key: Date.now(), newAccount: !driftCountsInReach(userWeight) })
     } catch (err) {
       clearTimeout(safetyTimeout)
       console.error('spread failed', err)
@@ -1141,6 +1149,7 @@ function App() {
     const cur = deferredRef.current!.pending
     if (cur && cur.postId === post.id && cur.kind === kind) return
     deferredPostsRef.current.set(post.id, post)
+    setDriftSent(null)
     deferredRef.current!.schedule(kind, post.id)
   }
 
@@ -1165,6 +1174,7 @@ function App() {
     // User feedback 2026-05-08.
     <div className="mx-auto flex h-[100dvh] max-w-md flex-col border-drift-border font-sans text-sm sm:border-x">
       <HomeHeader
+        covered={feedCovered}
         identity={boot.identity}
         userWeight={userWeight}
         devSeedActive={boot.devSeedActive}
@@ -1244,6 +1254,11 @@ function App() {
         className={`relative min-h-0 flex-1 overflow-hidden ${
           slimMode ? 'p-0' : 'px-4 pt-3 pb-[88px]'
         }`}
+        // Painel por cima (Mapa, Atividade, Perfil, folhas, Novo drift):
+        // o feed sai da árvore de acessibilidade e do Tab (a11y N3).
+        aria-hidden={feedCovered || undefined}
+        // @ts-expect-error -- inert é atributo HTML válido; React 18 não tipa
+        inert={feedCovered ? '' : undefined}
       >
         {/* V-6 (2026-05-29, Lily): GPS-error banner FLUTUANTE. Overlay
             absolute (não reflow) ancorado ao topo de <main> — como <main>
@@ -1358,9 +1373,12 @@ function App() {
                     next: nextHomePost,
                   }}
                   myAction={
+                    // Janela de Desfazer → enviando → confirmado: o botão
+                    // fica "dado" o tempo todo (sem piscar de volta enquanto
+                    // o evento não volta dos relays).
                     pendingDeferred?.postId === currentPost.id
                       ? pendingDeferred.kind
-                      : (myActions[currentPost.id] ?? null)
+                      : (pending[currentPost.id] ?? myActions[currentPost.id] ?? null)
                   }
                   onSpread={() => requestDriftAction('spread', currentPost)}
                   onBury={() => requestDriftAction('bury', currentPost)}
@@ -1377,6 +1395,14 @@ function App() {
       </main>
       <UndoToast pending={pendingDeferred} onUndo={() => deferredRef.current?.undo()} />
       <QueuedNotice reason={queuedReason} onOpenQueue={openOutboxScreen} onDone={clearQueuedNotice} />
+      <DriftSentToast
+        sent={pendingDeferred ? null : driftSent}
+        onDone={() => setDriftSent(null)}
+        onExplain={() => {
+          setDriftSent(null)
+          pushLayer({ id: 'guia', component: GuideCard, props: { initialSection: 'algos' } })
+        }}
+      />
       <ShortcutConfirmPopover kind={shortcutConfirm} />
 
       {/* V9 — Compose overlay full-page (substitui o modal V7).
@@ -1509,6 +1535,7 @@ function App() {
  * Em V8, esses callbacks NÃO são consumidos — apenas tipados.
  */
 function HomeHeader({
+  covered = false,
   identity,
   userWeight,
   devSeedActive,
@@ -1518,6 +1545,8 @@ function HomeHeader({
   onOpenProfile,
   onActiveTabTap,
 }: {
+  /** Um painel cobre o feed: o cabeçalho sai do leitor de tela e do Tab. */
+  covered?: boolean
   identity: DriftIdentity | null
   userWeight: { weight: number; engagement: number; antiquity: number; maxSubposts: number }
   /** Dev-seed ativo (Sprint N+5): mostra badge "DEV SEED" pra distinguir
@@ -1558,9 +1587,9 @@ function HomeHeader({
       className="relative z-20 shrink-0 pt-2"
       animate={{ y: slim ? '-110%' : '0%', opacity: slim ? 0 : 1 }}
       transition={{ type: 'spring', stiffness: 260, damping: 30, mass: 0.8 }}
-      aria-hidden={slim || undefined}
+      aria-hidden={slim || covered || undefined}
       // @ts-expect-error -- inert é HTML attribute valid mas React 18 não tipa
-      inert={slim ? '' : undefined}
+      inert={slim || covered ? '' : undefined}
       style={{
         // Slim: header sai do layout flow (position: fixed-like) pra card
         // expandir realmente. Sem isso, header `shrink-0` mantém o slot
@@ -1630,7 +1659,7 @@ function FeedSnapshotAgeBadge() {
       : `${Math.floor(ageMin / 1440)}d`
   return (
     <div
-      className="font-sans text-[10px] uppercase tracking-meta text-drift-warning/70"
+      className="font-sans text-[10px] text-drift-warning/70"
       title="snapshot do feed; toque ↻ atualizar pra refresh"
       aria-live="polite"
     >
