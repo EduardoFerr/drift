@@ -317,6 +317,19 @@ export default defineConfig(async (): Promise<UserConfig> => ({
           ) {
             return 'vendor-identity'
           }
+          // @noble/curves de topo (bip32 da identidade + cripto do libp2p).
+          // Sem regra, o Rollup o anexa ao 1º manual chunk que o alcança —
+          // e isso oscila com o grafo: já morou em helia-deps (o
+          // IdentityPanel puxava 1 MB de Helia) e, depois do split do
+          // entry (perf ≤ 250 KB), pulou para vendor-identity (+28 KB).
+          // Chunk próprio, lazy, compartilhado pelos dois. A cópia
+          // aninhada em nostr-tools/node_modules segue em vendor-nostr.
+          if (
+            /[\\/]node_modules[\\/]@noble[\\/]curves[\\/]/.test(id) &&
+            !/[\\/]nostr-tools[\\/]node_modules[\\/]/.test(id)
+          ) {
+            return 'noble-curves'
+          }
           // V9.34c — pull nip44/nip98 + @noble/ciphers OUT of
           // vendor-nostr (eager). Only used by lazy code (webrtc
           // signaling + upload). With source already importing from

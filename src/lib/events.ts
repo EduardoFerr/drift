@@ -47,22 +47,10 @@ import { bumpProfileVersion } from './profiles'
 import { yieldToMain } from './scheduler'
 import type { CommentRecord, ContentWarning, ReportReason } from '../types/drift'
 
-/**
- * Kind 1111 — NIP-22 comments. Não vive em DRIFT_KIND porque não é
- * proprietário; Drift reusa pra threads (Track C, manifesto §29).
- */
-export const NIP22_COMMENT_KIND = 1111
-
-/**
- * NIP-03 — prova OpenTimestamps de um evento (content = arquivo .ots em
- * base64, tag `e` = evento carimbado, tag `k` = kind dele). É a âncora de
- * antiguidade das identidades (`ranking.ts`): Bitcoin prova que o evento
- * existia no bloco H, então a chave existia desde então.
- */
-export const OTS_ATTESTATION_KIND = 1040
-
-/** Kinds cujas provas OTS interessam ao Drift (filtro `#k` do sync). */
-export const OTS_TARGET_KINDS: string[] = ['9078', '9079', '9080', '9081', '1111']
+// Kinds 1111 / 1040 e o filtro OTS moram em event-kinds.ts (o sync
+// importa só os números, sem puxar este módulo para o chunk de entrada).
+import { NIP22_COMMENT_KIND, OTS_ATTESTATION_KIND } from './event-kinds'
+export { NIP22_COMMENT_KIND, OTS_ATTESTATION_KIND, OTS_TARGET_KINDS } from './event-kinds'
 
 /** Teto do content base64 de uma prova (provas reais têm ~1-5 KB). */
 const OTS_PROOF_MAX_B64 = 16_384

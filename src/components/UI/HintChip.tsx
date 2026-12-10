@@ -23,7 +23,7 @@
 // `m` é o primitive leve do framer-motion (LazyMotion). Features via main.tsx.
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { useCapabilitiesStore, dismissRule } from '../../lib/capabilities'
-import type { GuidanceRule } from '../../lib/guidance'
+import type { GuidanceRule } from '../../lib/guidance-hints'
 import { MOTION } from '../../lib/motion'
 import { DriftChip } from './DriftChip'
 

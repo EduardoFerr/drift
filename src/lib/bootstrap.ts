@@ -36,7 +36,7 @@ import { loadModLocal } from './moderation-local'
 // import { isPasskeyEnabled, verifyPasskey } from './passkey'
 import { startProbe } from './probe'
 import { evictOldPosts } from './cache'
-import { recalcAllScores } from './events'
+import { loadEvents } from './events-lazy'
 import { loadCommentCounts } from './comment-counts'
 import { wssTransport } from './transport/wss'
 import { registerTransport } from './transport/orchestrator'
@@ -693,7 +693,7 @@ async function doBootstrap(): Promise<void> {
     // Em idle porque o boot já é pesado. Dev-seed faz a própria passada.
     if (!wantsDevSeed) {
       scheduleIdle(() => {
-        void recalcAllScores().catch((err) => {
+        void loadEvents().then(({ recalcAllScores }) => recalcAllScores()).catch((err) => {
           console.warn('[bootstrap] recomputação do ranking falhou:', err)
         })
       })
