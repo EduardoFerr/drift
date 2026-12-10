@@ -12,13 +12,22 @@
  * Sink nunca entra aqui.
  */
 import { db } from './db'
-import { derivePostPath, reachFromPath } from './post-path'
-
-export { reachFromPath }
+import type { PostPath } from './post-path'
 
 export interface PostReach {
   people: number
   cities: number
+}
+
+/**
+ * A regra única do alcance (pessoas = quem espalhou; cidades = lugares
+ * exibidos, só quando alguém espalhou). Mora aqui — e post-path a
+ * re-exporta — para que o card (ReachPill, chunk de entrada) não puxe
+ * post-path + gazetteer (map-places) estaticamente: `loadPostReach`
+ * carrega a derivação sob demanda (perf: entry ≤ 250 KB).
+ */
+export function reachFromPath(p: Pick<PostPath, 'spreaderCount' | 'placeCount'>): PostReach {
+  return { people: p.spreaderCount, cities: p.spreaderCount > 0 ? p.placeCount : 0 }
 }
 
 type Loc = { lat: number; lng: number }
@@ -105,6 +114,8 @@ export async function loadPostReach(postId: string): Promise<PostReach> {
   ].join('|')
   const hit = cache.get(postId)
   if (hit && hit.sig === sig) return hit.reach
+  // Derivação + gazetteer em chunk próprio (cacheado após o 1º card).
+  const { derivePostPath } = await import('./post-path')
   const firstAt = spreads.reduce((m, s) => Math.min(m, s.created_at), Number.POSITIVE_INFINITY)
   const path = derivePostPath({
     post: {
