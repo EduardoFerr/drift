@@ -2,16 +2,23 @@
  * Mapa v3.1 (telas 05a, 05b, 17d, 17e) — substitui o overlay "mapa · global"
  * (MapOverlay + SpreadMap/MapLibre).
  *
- * Três modos: Global · Este post · Sua rede. Cidades por lat/lon sobre uma
- * grade em SVG, tudo local (nenhum tile/recurso externo). Cidade com menos
- * de 3 pessoas com local aparece como o estado (k-anonimato, K ≥ 3).
+ * Três modos: Global · Este post · Sua rede. A vista "mapa" é o mapa de
+ * verdade (MapLibre GL + deck.gl, em SpreadMap.tsx, carregado sob demanda)
+ * com a malha: arcos de quem espalhou, de onde para onde, que se desenham
+ * pela linha do tempo. Cidade com menos de 3 pessoas com local aparece como
+ * o estado (k-anonimato, K ≥ 3) — nos pontos e nas pontas dos arcos.
+ *
+ * O desenho local em SVG (CityMap) fica como alternativa, sem pedir nada a
+ * servidor nenhum: quando o aparelho não tem WebGL, quando os tiles não
+ * chegam (offline, servidor fora) ou quando a pessoa escolhe "Sem mapa
+ * externo" em Ajustes › Mapa.
  *
  * Abrir como layer:
  *   pushLayer({ id: 'map', component: MapScreen, props: { postId } })
  * `postId` (opcional) é o post em foco, para o modo "Este post".
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../Brand/Brand'
 import { useBootStore } from '../../lib/bootstrap'
 import { pushLayer } from '../../lib/layer-stack'
@@ -20,11 +27,85 @@ import { DAY_SEC, deriveAreaMap, hhmm, postMapModel, type MapMode, type MapModel
 import { derivePostPath, plural, reachFromPath, type PostPath } from '../../lib/post-path'
 import { useFeedStore } from '../../lib/feed'
 import { rolledUpNote } from '../../lib/map-places'
-import { countFollows, fallbackName, loadAreaPosts, loadNames, loadPostPath } from './loaders'
+import { usePrefsStore } from '../../lib/prefs'
+import { useMapExternalOff } from '../../lib/map-base-pref'
+import { buildMapStyle, CARTO_ATTRIBUTION_URL, hasWebGL, OSM_COPYRIGHT_URL, usesCartoTiles, type RasterStyle } from '../../lib/map-tiles'
+import { countFollows, fallbackName, loadAreaPosts, loadAreaSpreads, loadNames, loadPostPath } from './loaders'
 import { CityMap } from './CityMap'
 import { MapTimeline, usePlayCursor } from './MapTimeline'
 import { FOCUS_RING, ScreenShell, Segmented, type SegmentedOption } from './ScreenShell'
 import { PostPathScreen } from '../Path/PostPathScreen'
+import type { MapFailReason } from './useMapInstance'
+
+// Ajustes › Mapa › "Mapa de fundo" (SettingsCards carrega daqui, sob demanda).
+export { MapBaseSettings } from './MapBaseSettings'
+
+// MapLibre + deck.gl: chunk próprio, baixado só quando a vista mapa abre
+// com mapa de fundo ligado. Nada deles é importado estaticamente aqui.
+const SpreadMap = lazy(() => import('./SpreadMap').then((m) => ({ default: m.SpreadMap })))
+const MapViewCard = lazy(() => import('../Settings/SettingsCards').then((m) => ({ default: m.MapViewCard })))
+
+/** Por que o Mapa está no desenho local, e não no mapa de fundo. */
+export type MapBaseState = 'gl' | 'pending' | 'off' | 'no-webgl' | 'offline' | MapFailReason
+
+/** Decide entre o mapa de fundo (MapLibre) e o desenho local (CityMap). */
+export function mapBaseState(opts: { externalOff: boolean; prefLoaded: boolean; webgl: boolean; online: boolean; failed: MapFailReason | null }): MapBaseState {
+  // Antes de saber a escolha, nenhum tile é pedido.
+  if (!opts.prefLoaded) return 'pending'
+  if (opts.externalOff) return 'off'
+  if (!opts.webgl) return 'no-webgl'
+  if (!opts.online) return 'offline'
+  if (opts.failed) return opts.failed
+  return 'gl'
+}
+
+/** Aviso discreto quando o desenho local entrou no lugar do mapa de fundo. */
+export function fallbackNote(state: MapBaseState): string | null {
+  switch (state) {
+    case 'no-webgl': return 'Este aparelho não desenha o mapa de fundo. Mostrando o desenho local.'
+    case 'offline': return 'Sem conexão: mostrando o desenho local, sem mapa de fundo.'
+    case 'tiles': return 'O mapa de fundo não carregou. Mostrando o desenho local.'
+    case 'webgl': return 'O mapa de fundo parou de desenhar. Mostrando o desenho local.'
+    case 'init': return 'O mapa de fundo não baixou. Mostrando o desenho local.'
+    default: return null
+  }
+}
+
+/**
+ * Tema resolvido, lido do `data-theme` que applyTheme põe no <html>
+ * (acompanha "Sistema" quando o aparelho troca). Sem atributo: escuro.
+ */
+function useDarkTheme(): boolean {
+  const read = () => typeof document === 'undefined' || document.documentElement.getAttribute('data-theme') !== 'claro'
+  const [dark, setDark] = useState(read)
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return
+    const mo = new MutationObserver(() => setDark(read()))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => mo.disconnect()
+  }, [])
+  return dark
+}
+
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false))
+  useEffect(() => {
+    const up = () => setOnline(true)
+    const down = () => setOnline(false)
+    window.addEventListener('online', up)
+    window.addEventListener('offline', down)
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down) }
+  }, [])
+  return online
+}
+
+/** Se o chunk do mapa falhar ao baixar/montar, avisa e some (o CityMap entra). */
+class MapChunkBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch() { this.props.onError() }
+  render() { return this.state.failed ? null : this.props.children }
+}
 
 export interface MapScreenProps {
   onClose?: () => void
@@ -83,12 +164,19 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
         }
         if (mode === 'network') {
           if (!me) { if (!cancelled) setState({ status: 'none', reason: 'no-identity' }); return }
-          const [follows, posts] = await Promise.all([countFollows(me), loadAreaPosts(now - DAY_SEC, me)])
-          if (!cancelled) setState({ status: 'ready', model: deriveAreaMap(posts, now), follows })
+          const [follows, posts, spreads] = await Promise.all([
+            countFollows(me),
+            loadAreaPosts(now - DAY_SEC, me),
+            loadAreaSpreads(now - DAY_SEC, me).catch(() => []),
+          ])
+          if (!cancelled) setState({ status: 'ready', model: deriveAreaMap(posts, now, DAY_SEC, spreads), follows })
           return
         }
-        const posts = await loadAreaPosts(now - DAY_SEC)
-        if (!cancelled) setState({ status: 'ready', model: deriveAreaMap(posts, now) })
+        const [posts, spreads] = await Promise.all([
+          loadAreaPosts(now - DAY_SEC),
+          loadAreaSpreads(now - DAY_SEC).catch(() => []),
+        ])
+        if (!cancelled) setState({ status: 'ready', model: deriveAreaMap(posts, now, DAY_SEC, spreads) })
       } catch {
         if (cancelled) return
         // Erro passageiro numa recarga não apaga o mapa já desenhado; na
@@ -100,6 +188,27 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
     })()
     return () => { cancelled = true }
   }, [mode, postId, me, feedTs])
+
+  // Mapa de fundo (MapLibre) ou desenho local (CityMap).
+  const { externalOff, loaded: prefLoaded } = useMapExternalOff()
+  const tileTemplate = usePrefsStore((s) => s.map_tile_url_template)
+  const framing = usePrefsStore((s) => s.map_view)
+  const dark = useDarkTheme()
+  const online = useOnline()
+  const [webgl] = useState(hasWebGL)
+  const [failed, setFailed] = useState<MapFailReason | null>(null)
+  // Trocar de servidor de tiles (ou religar o mapa externo) tenta de novo.
+  useEffect(() => { setFailed(null) }, [tileTemplate, externalOff])
+  const mapStyle = useMemo(() => buildMapStyle(tileTemplate, dark), [tileTemplate, dark])
+  const base: MapBaseInfo = {
+    state: mapBaseState({ externalOff, prefLoaded, webgl, online, failed }),
+    tileTemplate: tileTemplate ?? null,
+    mapStyle,
+    dark,
+    framing,
+    onFail: setFailed,
+    onOpenTileSettings: () => pushLayer({ id: 'mapview', component: MapViewCard }),
+  }
 
   // Ao trocar de modo, o mapa começa completo (cursor no fim).
   const { setCursor } = clock
@@ -141,6 +250,7 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
         state={state}
         view={view}
         clock={clock}
+        base={base}
         caption={legend.caption}
         note={legend.note}
         onShowList={() => setView('list')}
@@ -151,13 +261,24 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
   )
 }
 
+interface MapBaseInfo {
+  state: MapBaseState
+  tileTemplate: string | null
+  mapStyle: RasterStyle
+  dark: boolean
+  framing: 'fit-bounds' | 'open'
+  onFail: (reason: MapFailReason) => void
+  onOpenTileSettings: () => void
+}
+
 function MapBody({
-  mode, state, view, clock, caption, note, onShowList, onSeeGlobal, onOpenPath,
+  mode, state, view, clock, base, caption, note, onShowList, onSeeGlobal, onOpenPath,
 }: {
   mode: MapMode
   state: Loaded
   view: 'map' | 'list'
   clock: ReturnType<typeof usePlayCursor>
+  base: MapBaseInfo
   caption: string
   note: string
   onShowList: () => void
@@ -202,8 +323,28 @@ function MapBody({
   return (
     <>
       <div className="mx-3 mt-2.5 overflow-hidden rounded-2xl bg-drift-surface shadow-[inset_0_0_0_1px_var(--drift-line,var(--drift-border))]">
-        <CityMap model={model} mode={mode} cursor={clock.cursor} label={summary} />
+        {base.state === 'gl' ? (
+          <MapChunkBoundary onError={() => base.onFail('init')}>
+            {/* Enquanto o código do mapa baixa, o desenho local segura o lugar. */}
+            <Suspense fallback={<CityMap model={model} mode={mode} cursor={clock.cursor} label={summary} />}>
+              <SpreadMap
+                model={model}
+                mode={mode}
+                cursor={clock.cursor}
+                reduced={clock.reduced}
+                label={summary}
+                mapStyle={base.mapStyle}
+                dark={base.dark}
+                framing={base.framing}
+                onFail={base.onFail}
+              />
+            </Suspense>
+          </MapChunkBoundary>
+        ) : (
+          <CityMap model={model} mode={mode} cursor={clock.cursor} label={summary} />
+        )}
       </div>
+      <MapBaseNote base={base} />
       <MapTimeline
         cursor={clock.cursor}
         onCursor={clock.setCursor}
@@ -294,5 +435,47 @@ export function MapList({ mode, model, path }: { mode: MapMode; model: MapModel;
         })}
       </ul>
     </section>
+  )
+}
+
+/**
+ * Créditos do mapa de fundo (OSM/CARTO) e o aviso "tiles externos", que
+ * leva a Ajustes › Mapa (servidor próprio ou "Sem mapa externo"). No
+ * desenho local, diz por que o mapa de fundo não está ali.
+ */
+function MapBaseNote({ base }: { base: MapBaseInfo }) {
+  if (base.state === 'off' || base.state === 'pending') return null
+  const note = fallbackNote(base.state)
+  if (note) {
+    return (
+      <p className="mx-4 mt-1.5 text-[12px] leading-[1.45] text-drift-muted" data-testid="map-fallback-note" role="status">
+        {note}
+      </p>
+    )
+  }
+  const carto = usesCartoTiles(base.tileTemplate)
+  return (
+    <p className="mx-4 mt-0.5 flex flex-wrap items-center gap-x-1 text-[12px] leading-[1.45] text-drift-muted" data-testid="map-attribution">
+      <a href={OSM_COPYRIGHT_URL} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 items-center rounded underline-offset-2 hover:underline ${FOCUS_RING}`}>
+        © OpenStreetMap
+      </a>
+      {carto && (
+        <>
+          <span aria-hidden="true">·</span>
+          <a href={CARTO_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 items-center rounded underline-offset-2 hover:underline ${FOCUS_RING}`}>
+            © CARTO
+          </a>
+        </>
+      )}
+      <span aria-hidden="true">·</span>
+      <button
+        type="button"
+        onClick={base.onOpenTileSettings}
+        className={`inline-flex min-h-11 items-center rounded underline underline-offset-2 ${FOCUS_RING}`}
+        aria-label={carto ? 'Tiles externos: o mapa de fundo vem do CARTO. Abrir ajustes do mapa' : 'Tiles do seu servidor. Abrir ajustes do mapa'}
+      >
+        {carto ? 'tiles externos' : 'tiles do seu servidor'}
+      </button>
+    </p>
   )
 }

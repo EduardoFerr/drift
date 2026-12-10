@@ -237,16 +237,33 @@ describe('Marshall finding: sovereignty endpoints customizáveis via UserPrefs',
     expect(src).toMatch(/fetchWithProgress\(getUploadEndpoint\(\)/)
   })
 
-  // v3.1 leva 2: o mini-mapa MapLibre saiu e, com ele, o único pedido de
-  // tile a servidor de mapa (CARTO). O Mapa e o Caminho são SVG local.
-  it('nenhum código do app pede tile de mapa a servidor externo', () => {
+  // v3.1 rodada 3: o mapa de fundo (MapLibre + deck.gl) voltou à tela Mapa.
+  // O único pedido de tile a servidor de mapa sai de lá — URLs só em
+  // src/lib/map-tiles.ts (CARTO ou o servidor próprio da pessoa), MapLibre
+  // e deck.gl só nos arquivos do chunk preguiçoso do mapa. Com "Sem mapa
+  // externo", nada é pedido (CityMap, SVG local).
+  it('tile de mapa só é pedido pelo mapa de fundo (arquivos conhecidos)', () => {
+    const TILE_URLS = new Set(['src/lib/map-tiles.ts'])
+    const MAP_LIBS = new Set([
+      'src/components/Map/SpreadMap.tsx',
+      'src/components/Map/useMapDeps.ts',
+      'src/components/Map/spreadMapLayers.ts',
+    ])
     const files = [
       ...readdirSyncRec('src').filter((f) => /\.(ts|tsx)$/.test(f)),
     ]
     for (const f of files) {
       const src = readFileSync(f, 'utf8')
-      expect(src, f).not.toMatch(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org|maplibre-gl|@deck\.gl\//)
+      const rel = f.replace(/\\/g, '/')
+      if (!TILE_URLS.has(rel)) expect(src, f).not.toMatch(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org/)
+      if (!MAP_LIBS.has(rel)) expect(src, f).not.toMatch(/['"]maplibre-gl['"/]|['"]@deck\.gl\//)
     }
+  })
+
+  it('tiles: servidor próprio só https com {z}{x}{y}; sem ele, CARTO', () => {
+    const src = readFileSync('src/lib/map-tiles.ts', 'utf8')
+    expect(src).toMatch(/startsWith\('https:\/\/'\)/)
+    expect(src).toMatch(/\{z\}[\s\S]*\{x\}[\s\S]*\{y\}/)
   })
 
   it('moderation.ts getReportThreshold aceita override (UserPrefs.report_threshold_override)', () => {
