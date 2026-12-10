@@ -1,9 +1,8 @@
 # Rodar seu próprio relay Nostr (e usá-lo no Drift)
 
 > **Por quê:** manifesto §16 (disponibilidade distribuída) — "o que a
-> comunidade espalhou, a comunidade guarda". Os 4 seeds clearnet do
-> Drift hoje (`relay.damus.io`, `nos.lol`, `relay.nostr.band`,
-> `nostr.wine`) cobrem o caso comum, mas você não precisa confiar
+> comunidade espalhou, a comunidade guarda". Os 3 seeds clearnet do
+> Drift hoje (`relay.damus.io`, `nos.lol`, `relay.primal.net`) cobrem o caso comum, mas você não precisa confiar
 > neles. Subir seu próprio relay leva ~30min e custa ~$5/mês.
 >
 > **Esse guia é operacional, não acadêmico.** Comandos prontos, copy-paste,

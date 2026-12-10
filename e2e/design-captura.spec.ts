@@ -24,7 +24,7 @@ const IMG = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'conteudo'
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, actionTimeout: 8000 })
 
 async function prepare(page: Page) {
-  const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'honest' })
+  const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.primal.net': 'honest' })
   const { events } = buildContent()
   for (const s of SEEDS) for (const e of events) net.cores[s].store.set(e.id, e)
   // Registrada depois do fakeNet: a última rota vence.

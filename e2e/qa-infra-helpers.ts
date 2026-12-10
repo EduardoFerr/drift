@@ -6,7 +6,7 @@ import { expect, type Page, type WebSocketRoute } from '@playwright/test'
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure'
 import { attachToRoute, createRelayCore, type RelayCore, type RelayMode } from './qa-infra-relay'
 
-export const SEEDS = ['relay.damus.io', 'nos.lol', 'relay.nostr.band'] as const
+export const SEEDS = ['relay.damus.io', 'nos.lol', 'relay.primal.net'] as const
 export type Seed = (typeof SEEDS)[number]
 
 export interface Net {

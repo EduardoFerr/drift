@@ -19,7 +19,7 @@ test.describe('QA-Infra · build estático local (sem Vercel)', () => {
       const u = new URL(r.url())
       if (u.protocol.startsWith('http')) hosts.add(u.host)
     })
-    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'down' })
+    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.primal.net': 'down' })
     const p = post('QA-INFRA-STATIC-LEITURA')
     net.cores['relay.damus.io'].store.set(p.id, p)
     await boot(page)
@@ -47,7 +47,7 @@ test.describe('QA-Infra · build estático local (sem Vercel)', () => {
       test.info().annotations.push({ type: 'logs', description: '' })
       const flush = () => { test.info().annotations[test.info().annotations.length - 1]!.description = logs.slice(-25).join(' || ') }
       page.on('close', flush)
-      const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'honest' })
+      const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.primal.net': 'honest' })
       const p = post('QA-INFRA-ANTES-DO-OFFLINE')
       net.cores['relay.damus.io'].store.set(p.id, p)
       try {
@@ -73,7 +73,7 @@ test.describe('QA-Infra · build estático local (sem Vercel)', () => {
   })
 
   test('CONTRAPROVA: sem Service Worker, recarregar offline não abre o app', async ({ page, context }) => {
-    await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'honest' })
+    await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.primal.net': 'honest' })
     await boot(page)
     await context.setOffline(true)
     const err = await page.reload().then(() => null, (e: Error) => e.message)

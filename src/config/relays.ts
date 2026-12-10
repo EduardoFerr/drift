@@ -33,11 +33,24 @@ export interface RelayConfig {
 // requer assinatura, retorna erro de permissão em cada publishToRelays
 // poluindo console + criando ruído de network. User pode adicionar
 // manualmente em Settings → relays se tiver assinatura.
+// relay.nostr.band trocado por relay.primal.net (2026-12, UX v3.1 item 5):
+// o nostr.band parou de responder, e um seed morto faz cada publicação
+// esperar o timeout dele.
 export const SEED_RELAY_CONFIGS: readonly RelayConfig[] = [
   { url: 'wss://relay.damus.io' },
   { url: 'wss://nos.lol' },
-  { url: 'wss://relay.nostr.band' },
+  { url: 'wss://relay.primal.net' },
 ] as const
+
+/**
+ * Seeds aposentados → substituto. Quem instalou antes ainda tem o seed
+ * antigo gravado em `relays_user` (source 'seed'); `lib/relays.ts` troca
+ * na abertura. Relays que a pessoa adicionou à mão (source 'user') não
+ * são tocados.
+ */
+export const RETIRED_SEED_RELAYS: Readonly<Record<string, string>> = {
+  'wss://relay.nostr.band': 'wss://relay.primal.net',
+}
 
 /**
  * Lista plana de URLs clearnet — mantida pra compat com `lib/relays.ts`
