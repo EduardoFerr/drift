@@ -7,13 +7,14 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createElement } from 'react'
-import { render, cleanup, act } from '@testing-library/react'
+import { render, cleanup, act, screen, fireEvent } from '@testing-library/react'
 
 vi.mock('../src/lib/db', () => ({
   db: { get: vi.fn(async () => null), exec: vi.fn(async () => []), run: vi.fn(async () => {}) },
 }))
 
 import { SettingsHome } from '../src/components/Settings/SettingsHome'
+import { usePrefsStore } from '../src/lib/prefs'
 import { ProfileScreen } from '../src/components/Profile/ProfileModal'
 import { NetworkScreen } from '../src/components/Settings/NetworkScreen'
 import { LocalListsSettings } from '../src/components/Settings/LocalListsSettings'
@@ -43,6 +44,20 @@ describe('leva 6 · telas montam — prova', () => {
     const t = await mount(createElement(SettingsHome, { identity, onClose: () => {} }))
     for (const s of ['Chave e backup', 'Lente', 'Pessoas e listas', 'Limpar posts salvos', 'Atalhos de teclado'])
       expect(t).toContain(s)
+  })
+
+  it('Ajustes › Privacidade: local padrão e a chave do registro no Bitcoin, explicada (UX v3.1 item 6)', async () => {
+    const t = await mount(createElement(SettingsHome, { identity, onClose: () => {} }))
+    expect(t).toContain('Privacidade')
+    expect(t).toContain('Local padrão')
+    expect(t).toMatch(/veem seu\s+IP/)
+    expect(t).toContain('mempool.space')
+    const sw = screen.getByRole('switch', { name: 'Registrar a data no Bitcoin' })
+    const was = usePrefsStore.getState().ots_stamping_enabled
+    await act(async () => {
+      fireEvent.click(sw)
+    })
+    expect(usePrefsStore.getState().ots_stamping_enabled).toBe(!was)
   })
 
   it('Perfil 07a e 07b', async () => {

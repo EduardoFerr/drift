@@ -1,8 +1,10 @@
 /**
  * Ajustes (v3.1 · tela 09) — substitui o `SettingsRoot` de sanfonas.
  *
- * Grupos fixos, sem sanfona: Identidade · Rede · Conteúdo · Aparência e
- * teclado · Entender o drift · Sistema. Cada linha diz o estado atual
+ * Grupos fixos, sem sanfona: Identidade · Rede · Conteúdo · Privacidade ·
+ * Aparência e teclado · Entender o drift · Sistema. Privacidade (UX v3.1,
+ * item 6) junta o que sai do aparelho por escolha: o local padrão e o
+ * registro da data da conta no Bitcoin. Cada linha diz o estado atual
  * ("6 relays · tudo certo", "Levemente prioriza quem você segue · 30%")
  * e abre a tela própria como layer filha (`parent: layerId`), então fechar
  * Ajustes fecha o que estiver aberto em cima.
@@ -32,7 +34,7 @@ import { useLensRegistryStore } from '../../lib/lens/registry'
 import { useBootStore } from '../../lib/bootstrap'
 import { THEME_META, isThemeId } from '../../lib/theme'
 import { CLIENT_VERSION } from '../../config/constants'
-import { Group, Row, ToggleRow } from './v31-ui'
+import { Group, Note, Row, ToggleRow } from './v31-ui'
 import { lensSummary } from './lens-labels'
 import { contentWarningsSummary } from './ContentWarningsScreen'
 import { clearSavedPosts } from './clear-local'
@@ -175,18 +177,34 @@ export function SettingsHome({
             onClick={() => open('avisos', ContentWarningsScreen)}
           />
           <Row
-            icon="local"
-            label="Local padrão"
-            sub={LOCATION_LABEL[prefs.location_granularity] ?? 'Desligado'}
-            onClick={() => open('location', LocationCard)}
-          />
-          <Row
             icon="mapa"
             label="Mapa"
             sub="Enquadramento e mapa de fundo"
             onClick={() => open('mapview', MapViewCard)}
           />
         </Group>
+
+        <Group title="Privacidade">
+          <Row
+            icon="local"
+            label="Local padrão"
+            sub={LOCATION_LABEL[prefs.location_granularity] ?? 'Desligado'}
+            onClick={() => open('location', LocationCard)}
+          />
+          <ToggleRow
+            icon="chave"
+            label="Registrar a data no Bitcoin"
+            sub="Prova há quanto tempo sua conta existe. Sem isso, sua antiguidade fica zero."
+            checked={prefs.ots_stamping_enabled}
+            onChange={(v) => void setPref('ots_stamping_enabled', v)}
+          />
+        </Group>
+        <Note>
+          Ligado, o app manda um resumo do seu post mais antigo a serviços públicos de registro de data. Eles veem seu
+          IP e, depois que o registro sai, podem ligá-lo à sua chave. Um registro já publicado continua valendo se você
+          desligar. Para conferir a data de outras contas, o app consulta exploradores do Bitcoin (mempool.space,
+          blockstream.info), que também veem seu IP.
+        </Note>
 
         <Group title="Aparência e teclado">
           <Row
@@ -242,7 +260,7 @@ export function SettingsHome({
           <Row
             icon="rede"
             label="Servidores próprios"
-            sub="Envio de imagens, limite de denúncias e registro no Bitcoin"
+            sub="Envio de imagens e limite de denúncias"
             onClick={() => open('sovereignty', SovereigntyCard)}
           />
           <Row

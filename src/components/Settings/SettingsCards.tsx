@@ -1320,8 +1320,9 @@ export function PermissionsCard({ onClose }: CardProps) {
 // ─── SovereigntyCard ─────────────────────────────────────────────
 //
 // v3.1 (Rodada 2 · F5): "Servidores próprios". Endereço do servidor de
-// imagens, limite fixo de denúncias e o registro de data no Bitcoin
-// (OpenTimestamps). Campos com rótulo visível, Salvar/Limpar em Btn.
+// imagens e limite fixo de denúncias. O registro de data no Bitcoin
+// (OpenTimestamps) foi para Ajustes › Privacidade (UX v3.1, item 6).
+// Campos com rótulo visível, Salvar/Limpar em Btn.
 
 interface SovereigntyFieldProps {
   id: string
@@ -1441,17 +1442,8 @@ export function SovereigntyCard({ onClose }: CardProps) {
           />
         </Group>
 
-        <Group title="Data da identidade">
-          <ToggleRow
-            label="Registrar a data no Bitcoin"
-            sub="Prova há quanto tempo sua identidade existe. Sem isso, sua antiguidade fica zero."
-            checked={prefs.ots_stamping_enabled}
-            onChange={(v) => void setPref('ots_stamping_enabled', v)}
-          />
-        </Group>
         <Note>
-          Ligado, o app manda um resumo do seu post mais antigo a serviços públicos de registro de data, que veem
-          seu IP. Um registro já publicado continua valendo se você desligar.
+          O registro da data da conta no Bitcoin fica em Ajustes › Privacidade.
         </Note>
       </div>
     </FullPageCard>
