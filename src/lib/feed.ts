@@ -237,12 +237,15 @@ export async function getContagionFeed(limit = 50, now = Date.now()): Promise<Po
  * com o post linkado depois do onNostrEvent ter materializado o row.
  * Retorna null se id não existir (ainda) localmente.
  */
-export async function getPostById(id: string): Promise<Post | null> {
+export async function getPostById(id: string, now = Date.now()): Promise<Post | null> {
+  // O `POST_SELECT` carrega o `?` do relógio (SCORE_NOW) ANTES do WHERE.
+  // Passar só `[id]` punha o id no lugar do relógio e deixava `p.id = ?`
+  // sem valor: a busca voltava sempre vazia (UX v3.1, item 10).
   const row = await db.get<PostRow>(
     `${POST_SELECT}
      WHERE p.id = ?
      LIMIT 1`,
-    [id],
+    [nowSeconds(now), id],
   )
   return row ? rowToPost(row) : null
 }
