@@ -100,7 +100,7 @@ describe('aviso da fila', () => {
     const onDone = vi.fn()
     render(createElement(QueuedNotice, { reason: 'offline', onOpenQueue, onDone }))
     const status = screen.getByRole('status')
-    expect(status.textContent).toContain('Sem conexão. O post sai sozinho quando a rede voltar.')
+    expect(status.textContent).toContain('Sem conexão. O post ficou na fila de reenvio')
     expect(screen.queryByRole('dialog')).toBeNull()
     act(() => {
       vi.advanceTimersByTime(QUEUED_NOTICE_MS)

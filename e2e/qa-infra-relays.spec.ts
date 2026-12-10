@@ -79,7 +79,6 @@ test.describe('QA-Infra · relays no app real', () => {
     }
     // …o app avisa que o post ficou pendente (issue #5)…
     await expect(page.getByText(/ficou na fila de reenvio/i).first()).toBeVisible({ timeout: 20_000 })
-    await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
     // …e o indicador mostra 1 pendente; o post não finge estar no feed.
     await expect(outboxIndicator(page, 1)).toBeVisible()
     expect(await feedText(page)).not.toContain('QA-INFRA-PUB-REJEITADO')
@@ -92,7 +91,6 @@ test.describe('QA-Infra · relays no app real', () => {
     await net.cut()
     await publishViaUi(page, 'QA-INFRA-OFFLINE')
     await expect(page.getByText(/ficou na fila de reenvio/i).first()).toBeVisible({ timeout: 30_000 })
-    await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
     const indicator = outboxIndicator(page, 1)
     await expect(indicator).toBeVisible()
     // A fila mostra o post e o último erro.

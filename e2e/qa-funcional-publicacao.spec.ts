@@ -51,7 +51,6 @@ test('publicar com 0 relays alcançáveis avisa e põe o post na fila (não some
     test.info().annotations.push({ type: 'observado', description: `ws tentados=${tried.length}; ${JSON.stringify(inDb)}` })
     expect(inDb.posts, 'post não deveria fingir que está publicado').toBe(0)
     expect(inDb.queued, 'post deveria estar na fila').toBe(1)
-    await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
     await expect(outboxIndicator(page, 1)).toBeVisible()
 
     // A fila sobrevive ao reload (SQLite) e o indicador volta no boot.

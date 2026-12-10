@@ -13,9 +13,9 @@ export type QueuedReason = 'offline' | 'timeout' | 'rejected'
 export const QUEUED_NOTICE_MS = 6_000
 
 export function queuedNoticeText(reason: QueuedReason): string {
-  return reason === 'offline'
-    ? 'Sem conexão. O post sai sozinho quando a rede voltar.'
-    : 'A rede não respondeu. O post sai sozinho quando ela voltar.'
+  if (reason === 'offline') return 'Sem conexão. O post ficou na fila de reenvio e sai sozinho quando a rede voltar.'
+  if (reason === 'rejected') return 'Os relays não aceitaram o post. Ele ficou na fila de reenvio.'
+  return 'A rede não respondeu. O post ficou na fila de reenvio e sai sozinho quando ela voltar.'
 }
 
 export function QueuedNotice({
