@@ -53,7 +53,7 @@ e `tests/qa-rs-08-denuncia.test.ts`.
 | # | Status | Decisão |
 |---|---|---|
 | RS-01 | aberto (proposta) | partida a frio: precisa de superfície "recentes"; é mudança de tela |
-| RS-02 | ✅ resolvido | o "N espalharam" conta só quem tem DRIFT que vale no score (peso ≥ 4 e 2 semanas de âncora). Card, pílula e miniaturas do perfil. Caminho e Mapa: pendente (ver RS-02) |
+| RS-02 | ✅ resolvido | o "N espalharam" conta só quem tem DRIFT que vale no score (peso ≥ 4 e 2 semanas de âncora). Card, pílula, miniaturas do perfil, Caminho e Mapa |
 | RS-03b | ✅ resolvido | denúncia exige aval independente: endosso de ≥ 2 pessoas que não denunciaram o mesmo post, somando ≥ 4 pontos |
 | RS-04 | ✅ mitigado | carência: o 1º post moderado não tira peso; −15 a partir do 2º |
 | RS-05 | ✅ já estava resolvido | o autor silenciado sai do feed na hora (`feed.ts` assina a lista local) |
@@ -136,10 +136,12 @@ e `tests/qa-rs-08-denuncia.test.ts`.
   `countedSpreaderSql`. Medido: fazenda de 200 → `spreads 0`, pílula 0;
   3 veteranos → 3. Efeito colateral aceito: o DRIFT de uma conta nova não
   aumenta o contador até ela ter 2 semanas de âncora.
-- **Pendente:** o Caminho e o Mapa (`src/components/Map/loaders.ts`,
-  fora do escopo desta rodada) ainda contam todo mundo que espalhou. A
-  correção é a mesma: aplicar `countedSpreaderSql('s')` na consulta de
-  spreads de `loadPostPath`.
+- **Caminho e Mapa (rodada 3):** `loadPostPath` e `loadAreaSpreads`
+  (`src/components/Map/loaders.ts`) também filtram com
+  `countedSpreaderSql('s')`, inclusive no recorte "Sua rede". Prova em
+  `tests/v31-r2-alcance.test.ts` ("r3 · RS-02 também no Caminho e no
+  Mapa"): a fazenda fica fora do card, do Caminho e da malha; com peso 40
+  as 6 contas passam a contar.
 
 ## RS-03 — Denúncia em massa por contas novas não silencia inocente
 
