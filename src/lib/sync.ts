@@ -19,7 +19,8 @@
 
 import { create } from 'zustand'
 import { pool, getTag } from './nostr'
-import { onNostrEvent, NIP22_COMMENT_KIND, OTS_ATTESTATION_KIND, OTS_TARGET_KINDS } from './events'
+import { NIP22_COMMENT_KIND, OTS_ATTESTATION_KIND, OTS_TARGET_KINDS } from './event-kinds'
+import { loadEvents } from './events-lazy'
 import { db } from './db'
 import { DRIFT_KIND } from '../config/constants'
 import { activeReadRelays } from './relays'
@@ -163,6 +164,7 @@ async function drainEventQueue(): Promise<void> {
       const event = eventQueue.shift()
       if (!event) break
       try {
+        const { onNostrEvent } = await loadEvents()
         await onNostrEvent(event)
       } catch (err) {
         console.error('[sync] onNostrEvent failed:', err)
@@ -249,6 +251,9 @@ export async function startSync(): Promise<SyncStatus> {
   if (subscription) {
     return getSyncStatus()
   }
+  // Pipeline de eventos em chunk próprio: começa a baixar já, em paralelo
+  // à leitura do cursor e à conexão com os relays (ver events-lazy.ts).
+  void loadEvents().catch(() => undefined)
 
   const row = await db.get<{ since: number | null }>(
     `SELECT MAX(last_since) AS since FROM sync_log WHERE namespace = ?`,

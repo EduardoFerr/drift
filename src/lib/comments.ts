@@ -22,7 +22,8 @@
 
 import { create } from 'zustand'
 import { db } from './db'
-import { onNostrEvent, NIP22_COMMENT_KIND } from './events'
+import { NIP22_COMMENT_KIND } from './event-kinds'
+import { loadEvents } from './events-lazy'
 import { orchestrator } from './transport/orchestrator'
 import type { Unsubscribe } from './transport'
 import type { CommentRecord } from '../types/drift'
@@ -313,6 +314,7 @@ export function subscribeComments(postId: string): Unsubscribe {
   const unsubscribe = orchestrator.subscribe(filter, {
     onevent: async (event: SignedEvent) => {
       try {
+        const { onNostrEvent } = await loadEvents()
         await onNostrEvent(event)
       } catch (err) {
         console.error('[comments] onNostrEvent failed:', err)
