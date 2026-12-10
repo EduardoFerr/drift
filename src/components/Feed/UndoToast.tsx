@@ -96,11 +96,13 @@ export function DriftSentToast({
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[168px] z-50 flex justify-center px-4"
+      // À esquerda do trilho (Drift/Sink/Conversa, 50 px à direita): o
+      // aviso não cobre o próprio botão "Drift dado" que ele confirma.
+      className="pointer-events-none fixed inset-x-0 bottom-[150px] z-50 mx-auto flex max-w-md justify-start pl-4 pr-[84px]"
     >
       {sent && (
         <div
-          className="pointer-events-auto flex max-w-[360px] items-start gap-2.5 rounded-xl bg-drift-text py-2.5 pl-3.5 pr-1.5 text-drift-bg shadow-drift-lg"
+          className="pointer-events-auto flex max-w-[360px] items-start gap-2.5 rounded-xl bg-drift-text py-2.5 pl-3.5 pr-3.5 text-drift-bg shadow-drift-lg"
           data-testid="drift-sent-toast"
         >
           <span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-drift-red text-drift-on-red">
@@ -110,17 +112,19 @@ export function DriftSentToast({
           </span>
           <div className="min-w-0 flex-1 py-0.5 text-[14px] leading-[1.4]">
             <p className="font-semibold">{DRIFT_SENT_TEXT}</p>
-            {sent.newAccount && <p className="mt-1 text-[13px] opacity-90">{NEW_ACCOUNT_DRIFT_NOTE}</p>}
+            {sent.newAccount && (
+              <>
+                <p className="mt-1 text-[13px] opacity-90">{NEW_ACCOUNT_DRIFT_NOTE}</p>
+                <button
+                  type="button"
+                  onClick={onExplain}
+                  className="-mb-1.5 -ml-2 min-h-11 rounded-lg px-2 text-[14px] font-semibold underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-bg"
+                >
+                  Entender ›
+                </button>
+              </>
+            )}
           </div>
-          {sent.newAccount && (
-            <button
-              type="button"
-              onClick={onExplain}
-              className="min-h-11 shrink-0 self-center rounded-lg px-2.5 text-[14px] font-semibold underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-bg"
-            >
-              Entender ›
-            </button>
-          )}
         </div>
       )}
     </div>
