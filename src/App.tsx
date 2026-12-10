@@ -358,11 +358,12 @@ function App() {
       component: OnboardingOverlay,
       dismiss: [],
       props: {
-        onOpenIdentity: () => {
+        onOpenIdentity: (tab?: 'backup' | 'import') => {
           popLayer({ id: 'onboarding' })
           // O painel precisa da identidade (sem ela, quebra em nsecBech32).
+          // "Já tenho uma chave" abre direto a aba Importar (UX v3.1, item 9).
           const identity = useBootStore.getState().identity
-          if (identity) pushLayer({ id: 'identity', component: IdentityPanel, props: { identity } })
+          if (identity) pushLayer({ id: 'identity', component: IdentityPanel, props: { identity, initialTab: tab ?? 'backup' } })
         },
       },
     })

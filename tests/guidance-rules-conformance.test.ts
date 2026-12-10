@@ -27,16 +27,18 @@ const PANEL = readFileSync(
   'utf8',
 )
 
+// UX v3.1 itens 9 e 6: local e data da conta antes da chave.
 const EXPECTED_IDS = [
   'welcome',
   'swipes',
-  'identity',
   'location',
+  'stamp',
+  'identity',
   'manifest-rules',
 ] as const
 
 describe('ONBOARDING_RULES — shape canônica', () => {
-  it('tem exatamente 5 entries (5 telas pre-Phase 2)', () => {
+  it('tem exatamente 6 entries', () => {
     expect(ONBOARDING_RULES.length).toBe(EXPECTED_IDS.length)
   })
 
@@ -98,7 +100,7 @@ describe('OnboardingOverlay.tsx — consumer puro de ONBOARDING_RULES', () => {
   // é escolhida por `currentRule.id` (switch), nunca por lista própria.
   it('escolhe a tela por currentRule.id (regras continuam a fonte da ordem)', () => {
     expect(PANEL).toMatch(/switch\s*\(\s*currentRule\.id\s*\)/)
-    for (const id of ['welcome', 'swipes', 'identity', 'location']) {
+    for (const id of ['welcome', 'swipes', 'location', 'stamp', 'identity']) {
       expect(PANEL).toMatch(new RegExp(`case '${id}'`))
     }
   })

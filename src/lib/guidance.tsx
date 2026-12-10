@@ -44,10 +44,12 @@ export {
 } from './guidance-hints'
 
 /**
- * 5 regras canônicas do onboarding (ordem é a sequência de steps).
+ * 6 regras canônicas do onboarding (ordem é a sequência de steps).
  *
- * IDs estáveis (conformance trava): 'welcome' → 'swipes' → 'identity'
- * → 'location' → 'manifest-rules'.
+ * IDs estáveis (conformance trava): 'welcome' → 'swipes' → 'location'
+ * → 'stamp' → 'identity' → 'manifest-rules'. UX v3.1 item 9: as escolhas
+ * de privacidade (local, data da conta) vêm antes da chave, porque os
+ * botões da chave saem do fluxo (backup/importar).
  *
  * Tom: sóbrio, informativo, fácil de pular. Manifesto §27 (autor
  * declara) + §28 (privacy default) + §17 (sem chave mestra) refletidos
@@ -101,6 +103,35 @@ export const ONBOARDING_RULES: readonly GuidanceRule[] = [
     ),
   },
   {
+    id: 'location',
+    title: '📍 location é opcional',
+    body: () => (
+      <>
+        <p>
+          Se ativar em <code>Configurações → localização</code>, seus drifts aparecem no
+          mapa de outros posts. Padrão é <span className="text-drift-text">desligado</span>{' '}
+          por privacidade (manifesto §28).
+        </p>
+        <p className="text-drift-muted">
+          Pode ativar depois — granularidade é sua (país, cidade ou GPS).
+        </p>
+      </>
+    ),
+  },
+  {
+    // UX v3.1 item 6: o registro da data no Bitcoin (OTS) vem ligado por
+    // padrão; esta tela deixa a escolha visível e explica o que sai do
+    // aparelho. Antes da chave, porque os botões da chave saem do fluxo.
+    id: 'stamp',
+    title: 'registrar a data da conta',
+    body: () => (
+      <p>
+        O app registra no Bitcoin o dia em que sua conta nasceu. Serviços públicos de registro de data veem seu IP.
+        Dá para desligar depois, na seção Privacidade.
+      </p>
+    ),
+  },
+  {
     id: 'identity',
     title: 'sua identidade é uma chave',
     body: ({ onOpenIdentity }) => (
@@ -128,22 +159,6 @@ export const ONBOARDING_RULES: readonly GuidanceRule[] = [
     // [b76245b]). User que já clicou reveal/copy/download pula essa
     // tela — onboarding adapta ao estado real, não roteiro fixo.
     appliesIf: (caps) => !caps.hasBackup,
-  },
-  {
-    id: 'location',
-    title: '📍 location é opcional',
-    body: () => (
-      <>
-        <p>
-          Se ativar em <code>Configurações → localização</code>, seus drifts aparecem no
-          mapa de outros posts. Padrão é <span className="text-drift-text">desligado</span>{' '}
-          por privacidade (manifesto §28).
-        </p>
-        <p className="text-drift-muted">
-          Pode ativar depois — granularidade é sua (país, cidade ou GPS).
-        </p>
-      </>
-    ),
   },
   {
     id: 'manifest-rules',

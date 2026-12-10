@@ -2,16 +2,20 @@
  * OnboardingOverlay — primeiros passos v3.1 (de-para F87, design 11a–d).
  * Aparece UMA vez. Persiste `user_prefs.onboarding_done` ao concluir
  * ("Entrar no drift"), ao pular ("Pular", em todas as telas) ou ao ir
- * fazer o backup da chave.
+ * fazer o backup / importar a chave.
  *
- * Telas, na ordem, a partir de `lib/guidance.tsx:ONBOARDING_RULES`
- * (filtradas por capabilities — quem já tem backup não vê a da chave):
+ * Telas, na ordem (UX v3.1, item 9: as escolhas de privacidade vêm ANTES
+ * da chave, porque os botões da chave saem do fluxo — antes, quem ia
+ * fazer o backup nunca via a escolha de local):
  *   welcome  → 11a boas-vindas (sempre escura, como no design)
  *   swipes   → 11b gesto: arrastar só navega; Drift e Sink são botões
- *   identity → 11c chave (só sem backup)
  *   location → 11d local: desligado / país / cidade
- * A regra 'manifest-rules' não tem tela no v3.1: é registrada como
- * dispensada junto com as outras ao concluir.
+ *   stamp    → registro da data da conta no Bitcoin (item 6: a escolha
+ *              fica visível e explicada; o padrão continua ligado)
+ *   identity → 11c chave (só sem backup); é a última e conclui
+ * As telas e a ordem vêm de `lib/guidance.tsx:ONBOARDING_RULES` (filtradas
+ * por capabilities — quem já tem backup não vê a da chave). A regra 'manifest-rules' não tem tela no
+ * v3.1: é registrada como dispensada junto com as outras ao concluir.
  *
  * Tela cheia, foco preso. Não fecha com Esc nem com toque no fundo (a
  * camada é empurrada com `dismiss: []`); só "Pular" ou concluir.
@@ -24,15 +28,17 @@ import { dismissRules, useCapabilitiesStore } from '../../lib/capabilities'
 import type { LocationGranularity } from '../../types/drift'
 import { DriftSymbol, Icon, Wordmark } from '../Brand/Brand'
 import { BTN } from '../Boot/buttons'
+import { Switch } from '../Settings/v31-ui'
 import { useFocusTrap } from '../UI/useFocusTrap'
 
 export interface OnboardingOverlayProps {
   onClose: () => void
-  onOpenIdentity: () => void
+  /** Abre o painel da chave na aba pedida ('backup' ou 'import'). */
+  onOpenIdentity: (tab?: 'backup' | 'import') => void
 }
 
-/** Regras do guidance que têm tela no v3.1. */
-export const ONBOARDING_SCREEN_IDS = ['welcome', 'swipes', 'identity', 'location'] as const
+/** Regras do guidance que têm tela no v3.1 (a ordem vem das regras). */
+export const ONBOARDING_SCREEN_IDS = ['welcome', 'swipes', 'location', 'stamp', 'identity'] as const
 
 const LOCATION_OPTIONS: { value: LocationGranularity; label: string }[] = [
   { value: 'off', label: 'Desligado' },
@@ -64,6 +70,7 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
   const currentRule = applicableRules[step]
   const isLast = step === applicableRules.length - 1
   const granularity = usePrefsStore((s) => s.location_granularity)
+  const stampOn = usePrefsStore((s) => s.ots_stamping_enabled !== false)
 
   function persistDone() {
     // Store primeiro (síncrono) → persistência fire-and-forget. Esperar
@@ -89,10 +96,17 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
     else setStep((s) => s + 1)
   }
 
-  function goToIdentity() {
-    // Quem vai fazer o backup já viu o essencial: não volta no próximo boot.
+  function goToIdentity(tab: 'backup' | 'import') {
+    // A chave é a última tela: quem sai por aqui já fez todas as escolhas.
     persistDone()
-    onOpenIdentity()
+    onOpenIdentity(tab)
+  }
+
+  function chooseStamp(v: boolean) {
+    usePrefsStore.setState({ ots_stamping_enabled: v })
+    setPref('ots_stamping_enabled', v).catch((err) => {
+      console.warn('[OnboardingOverlay] setPref ots_stamping_enabled falhou:', err)
+    })
   }
 
   function chooseLocation(v: LocationGranularity) {
@@ -102,7 +116,7 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
     })
   }
 
-  // Todas as regras filtradas (backup feito etc.): conclui sem tela vazia.
+  // Todas as regras filtradas: conclui sem tela vazia.
   useEffect(() => {
     if (applicableRules.length === 0) finish()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,24 +193,14 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
           <h2 id="drift-onb-title" className={TITLE}>
             Sua chave é sua conta.
           </h2>
-          <p className={LEAD}>Ela foi criada neste aparelho. Sem e-mail, sem senha. Se perder, ninguém recupera.</p>
+          <p className={LEAD}>
+            Ela foi criada neste aparelho. Sem e-mail, sem senha. Se perder, ninguém recupera. Guarde um backup: arquivo
+            criptografado ou passkey.
+          </p>
           <button
             type="button"
-            onClick={goToIdentity}
-            className="mt-5 flex min-h-11 w-full items-center gap-3 rounded-2xl border border-drift-line bg-drift-surface p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
-          >
-            <span className="text-drift-text">
-              <Icon name="chave" size={28} />
-            </span>
-            <span>
-              <span className="block text-[15px] font-semibold text-drift-text">Guardar um backup</span>
-              <span className="block text-[13px] leading-[1.4] text-drift-muted">Arquivo criptografado ou passkey</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={goToIdentity}
-            className="mt-2.5 flex min-h-11 w-full items-center gap-3 rounded-2xl border border-drift-line p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+            onClick={() => goToIdentity('import')}
+            className="mt-5 flex min-h-11 w-full items-center gap-3 rounded-2xl border border-drift-line p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
           >
             <span className="text-drift-text">
               <Icon name="perfil" size={28} />
@@ -211,9 +215,9 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
       footer = (
         <>
           <button type="button" className={`${BTN.ghost} mb-1 w-full`} onClick={next}>
-            Depois, em Configurações
+            Depois, em Ajustes
           </button>
-          <button type="button" className={`${BTN.ink} w-full`} onClick={goToIdentity}>
+          <button type="button" className={`${BTN.ink} w-full`} onClick={() => goToIdentity('backup')}>
             Fazer backup agora
           </button>
         </>
@@ -226,7 +230,8 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
             Local fica desligado.
           </h2>
           <p className={LEAD}>
-            Você escolhe a cada post se diz de onde veio: país, cidade ou ponto exato. O padrão é não dizer.
+            Você escolhe a cada post se diz de onde veio. Aqui fica o padrão: desligado, país ou cidade. O ponto exato
+            só se escolhe no próprio post.
           </p>
           <div
             role="radiogroup"
@@ -263,13 +268,44 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
         </button>
       )
       break
+    case 'stamp':
+      body = (
+        <div className="flex-1 px-[22px] pt-5">
+          <h2 id="drift-onb-title" className={TITLE}>
+            Registrar a data da sua conta.
+          </h2>
+          <p className={LEAD}>
+            O app registra no Bitcoin o dia em que sua conta nasceu. Isso prova há quanto tempo ela existe. Sem o
+            registro, sua antiguidade fica zero e seus Drifts não entram no “espalharam”.
+          </p>
+          <div className="mt-5 flex min-h-16 items-center gap-3.5 rounded-2xl border border-drift-line bg-drift-surface px-4 py-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold text-drift-text">
+                Registrar a data no Bitcoin
+              </p>
+              <p className="mt-0.5 text-[13px] leading-[1.4] text-drift-muted">{stampOn ? 'Ligado' : 'Desligado'}</p>
+            </div>
+            <Switch checked={stampOn} onChange={chooseStamp} label="Registrar a data no Bitcoin" />
+          </div>
+          <p className="mt-[18px] text-[13px] leading-[1.45] text-drift-muted">
+            Ligado, o app manda um resumo do seu post mais antigo a serviços públicos de registro de data. Eles veem
+            seu IP e, depois que o registro sai, podem ligá-lo à sua chave. Dá para mudar em Ajustes › Privacidade.
+          </p>
+        </div>
+      )
+      footer = (
+        <button type="button" className={`${BTN.ink} w-full`} onClick={next}>
+          {isLast ? 'Entrar no drift' : 'Continuar'}
+        </button>
+      )
+      break
     default:
       body = null
       footer = null
   }
 
   // Última tela sempre conclui com "Entrar no drift", seja qual for.
-  if (isLast && currentRule.id !== 'location' && currentRule.id !== 'identity') {
+  if (isLast && currentRule.id !== 'location' && currentRule.id !== 'stamp' && currentRule.id !== 'identity') {
     footer = (
       <button type="button" className={`${BTN.ink} w-full`} onClick={next}>
         Entrar no drift
