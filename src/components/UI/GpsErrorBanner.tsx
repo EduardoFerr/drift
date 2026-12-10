@@ -104,7 +104,7 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
         </p>
 
         <section className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5">
-          <h3 className="mb-2 font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent">
+          <h3 className="mb-2 font-display text-[12px] font-bold first-letter:uppercase text-drift-accent">
             Chrome / Edge (desktop e Android)
           </h3>
           <ol className="ml-5 list-decimal space-y-1 font-sans text-[12px] text-drift-muted/50">
@@ -124,7 +124,7 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
         </section>
 
         <section className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5">
-          <h3 className="mb-2 font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent">
+          <h3 className="mb-2 font-display text-[12px] font-bold first-letter:uppercase text-drift-accent">
             Firefox
           </h3>
           <ol className="ml-5 list-decimal space-y-1 font-sans text-[12px] text-drift-muted/50">
@@ -141,7 +141,7 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
         </section>
 
         <section className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5">
-          <h3 className="mb-2 font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent">
+          <h3 className="mb-2 font-display text-[12px] font-bold first-letter:uppercase text-drift-accent">
             Safari (macOS)
           </h3>
           <ol className="ml-5 list-decimal space-y-1 font-sans text-[12px] text-drift-muted/50">
@@ -158,7 +158,7 @@ function GpsHelpModal({ onClose }: { onClose: () => void }) {
         </section>
 
         <section className="rounded-xl border border-drift-border/30 bg-drift-surface/30 px-4 py-3.5">
-          <h3 className="mb-2 font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent">
+          <h3 className="mb-2 font-display text-[12px] font-bold first-letter:uppercase text-drift-accent">
             Safari (iOS / iPadOS)
           </h3>
           <ol className="ml-5 list-decimal space-y-1 font-sans text-[12px] text-drift-muted/50">

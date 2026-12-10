@@ -166,7 +166,7 @@ export function SettingExplainer({
         <header className="mb-2 flex items-center justify-between gap-2">
           <h3
             id={headerId}
-            className="font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent"
+            className="font-display text-[12px] font-bold first-letter:uppercase text-drift-accent"
           >
             {label}
           </h3>
@@ -194,7 +194,7 @@ export function SettingExplainer({
           aria-controls={panelId}
           className="flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 text-left transition-colors hover:bg-drift-surface/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
         >
-          <span className="flex-1 font-display text-[12px] font-bold uppercase tracking-tag text-drift-accent">
+          <span className="flex-1 font-display text-[12px] font-bold first-letter:uppercase text-drift-accent">
             {label}
           </span>
           {level === 'advanced' && <AdvancedBadge />}
@@ -227,7 +227,7 @@ export function SettingExplainer({
 function AdvancedBadge() {
   return (
     <span
-      className="shrink-0 rounded border border-drift-accent2/40 px-2 py-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-accent2"
+      className="shrink-0 rounded border border-drift-accent2/40 px-2 py-0.5 font-sans text-[10px] first-letter:uppercase text-drift-accent2"
       aria-label="setting avançada"
     >
       avançado

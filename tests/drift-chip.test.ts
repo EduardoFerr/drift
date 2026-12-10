@@ -67,17 +67,17 @@ describe('driftChipSizeClass', () => {
     expect(new Set(classes).size).toBe(sizes.length)
   })
 
-  it('todas têm tracking-meta (uppercase chip pattern)', () => {
-    expect(driftChipSizeClass('xs')).toContain('tracking-meta')
-    expect(driftChipSizeClass('sm')).toContain('tracking-meta')
-    expect(driftChipSizeClass('md')).toContain('tracking-meta')
+  it('nenhuma tem espaçamento largo (regra de produto: sem caixa alta espaçada)', () => {
+    expect(driftChipSizeClass('xs')).not.toMatch(/tracking-/)
+    expect(driftChipSizeClass('sm')).not.toMatch(/tracking-/)
+    expect(driftChipSizeClass('md')).not.toMatch(/tracking-/)
   })
 })
 
 describe('DRIFT_CHIP_BASE_CLASS', () => {
-  it('inclui rounded + uppercase + font-sans', () => {
+  it('inclui rounded + font-sans, sem caixa alta forçada', () => {
     expect(DRIFT_CHIP_BASE_CLASS).toContain('rounded')
-    expect(DRIFT_CHIP_BASE_CLASS).toContain('uppercase')
+    expect(DRIFT_CHIP_BASE_CLASS).not.toMatch(/(^|\s)uppercase\b/)
     expect(DRIFT_CHIP_BASE_CLASS).toContain('font-sans')
   })
 

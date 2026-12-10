@@ -1625,7 +1625,7 @@ function FeedSnapshotAgeBadge() {
       : `${Math.floor(ageMin / 1440)}d`
   return (
     <div
-      className="font-sans text-[10px] uppercase tracking-meta text-drift-warning/70"
+      className="font-sans text-[10px] text-drift-warning/70"
       title="snapshot do feed; toque ↻ atualizar pra refresh"
       aria-live="polite"
     >
