@@ -166,6 +166,16 @@ export async function moderationContext(page: Page): Promise<{ active: number; s
   })
 }
 
+/**
+ * Aval independente (QA RS-03b): cada denunciante publica 1 post e
+ * `endorsers` (pessoas de fora, já ancoradas) dão DRIFT nele. Sem isto a
+ * denúncia de quem só tem tempo de âncora vale 0.
+ */
+export async function avalize(page: Page, reporters: Persona[], endorsers: Persona[]): Promise<void> {
+  const own = reporters.map((r) => postEv(r, `qa-social: post de ${r.name}`, { ageS: 3600 }))
+  await ingest(page, [...own, ...own.flatMap((p) => endorsers.map((e) => spreadEv(e, p, 1800)))])
+}
+
 /** Vai pra aba e devolve os ids na ordem que a UI tem no store. */
 export async function tabIds(page: Page, tab: 'global' | 'following' | 'trending' | 'contagio'): Promise<string[]> {
   return page.evaluate(async (tab) => {
