@@ -18,7 +18,8 @@
 
 import type { GeoPoint } from '../types/drift'
 import { reachFromPath } from './post-reach'
-import { approxKm, assignDisplayPlaces, type Place } from './map-places'
+import { assignDisplayPlaces, type Place } from './map-places'
+import { cascadeScale, nearestPredecessor } from './cascade-parent'
 
 export interface PathPostInput {
   id: string
@@ -102,10 +103,6 @@ export interface PostPath {
   edges: PathEdge[]
 }
 
-function planar(a: Pick<GeoPoint, 'lat' | 'lng'>, b: Pick<GeoPoint, 'lat' | 'lng'>): number {
-  return approxKm(a.lat, a.lng, b.lat, b.lng)
-}
-
 export function derivePostPath(input: PathInput): PostPath {
   const { post } = input
   // Quem espalhou: um por pessoa (o mais antigo), sem o próprio autor.
@@ -157,15 +154,12 @@ export function derivePostPath(input: PathInput): PostPath {
   //  - quem espalhou ANTES dela e que ela segue (o mais recente);
   //  - senão a origem, se ela segue o autor.
   //  Nunca alguém que espalhou depois.
-  // 2º sem laço, a regra de lugar e hora:
-  //  - quem só conversou, ou espalhou sem local → direto da origem (o único
-  //    vínculo que o evento afirma);
-  //  - a 1ª pessoa a chegar num lugar → a 1ª pessoa do lugar mais próximo
-  //    que já tinha o post antes dela, ou a origem (a origem ganha um
-  //    desconto: é o vínculo literal);
-  //  - as seguintes no mesmo lugar → a 1ª pessoa daquele lugar.
+  // 2º sem laço, tempo e lugar (cascade-parent): a predecessora de menor
+  //  custo 0,5·Δtempo + 0,5·distância entre a origem e TODAS que
+  //  espalharam antes — a corrente origem → A → B → C, não uma estrela.
+  //  Quem só conversou, ou espalhou sem local → direto da origem (o único
+  //  vínculo que o evento afirma).
   const spreadEnd = spreads.length // índices 1..spreadEnd são spreads
-  const ORIGIN_BIAS = 0.5
   const followsOf = new Map<string, Set<string>>()
   for (const [follower, following] of input.follows ?? []) {
     if (follower === following) continue
@@ -173,30 +167,13 @@ export function derivePostPath(input: PathInput): PostPath {
     if (!set) { set = new Set(); followsOf.set(follower, set) }
     set.add(following)
   }
-  const firstInPlace = new Map<string, number>()
-  if (people[0]!.place) firstInPlace.set(people[0]!.place.key, 0)
+  const nodes = people.map((p, i) => ({ at: p.at, loc: i <= spreadEnd ? locs[i] ?? null : null }))
+  const scale = cascadeScale(nodes.slice(0, spreadEnd + 1))
   for (let i = 1; i < people.length; i++) {
     const child = people[i]!
     let best = 0
-    const loc = locs[i]
-    const key = child.place?.key
-    if (child.role === 'spread' && loc && key) {
-      const local = firstInPlace.get(key)
-      if (local !== undefined) {
-        best = local
-      } else {
-        let bestD = post.location ? planar(loc, post.location) * ORIGIN_BIAS : Infinity
-        for (const j of firstInPlace.values()) {
-          if (j === 0) continue
-          const pl = locs[j]
-          if (!pl || people[j]!.at > child.at) continue
-          const d = planar(loc, pl)
-          if (d < bestD - 1e-9) { bestD = d; best = j }
-        }
-        firstInPlace.set(key, i)
-      }
-    }
     if (child.role === 'spread') {
+      best = nearestPredecessor(nodes, i, scale)
       const byFollow = parentByFollow(people, i, followsOf.get(child.pub), post.authorPub)
       if (byFollow !== null) best = byFollow
     }

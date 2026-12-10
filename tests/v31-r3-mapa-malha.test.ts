@@ -560,3 +560,55 @@ describe('r4 · rótulos do OpenFreeMap em português, sem caixa-alta', () => {
     expect(isPlaceLabelLayer(layers[4]!)).toBe(false)
   })
 })
+
+// ─── r4 · a malha mostra a corrente (quem passou para quem) ─────────────
+
+import { derivePostPath } from '../src/lib/post-path'
+
+describe('r4 · malha em corrente: origem → A → B → C, não estrela', () => {
+  const POA = { lat: -30.03, lng: -51.23 }
+  const CWB = { lat: -25.43, lng: -49.27 }
+  const SAO = { lat: -23.55, lng: -46.63 }
+  const RIO = { lat: -22.91, lng: -43.17 }
+
+  it('PROVA (Este post): cada um liga a quem já tinha o post perto e antes', () => {
+    const path = derivePostPath({
+      post: { id: 'p', authorPub: 'o', createdAt: NOW - 10 * HR, location: POA },
+      spreads: [
+        { pub: 'a', createdAt: NOW - 8 * HR, location: CWB },
+        { pub: 'b', createdAt: NOW - 6 * HR, location: SAO },
+        { pub: 'c', createdAt: NOW - 4 * HR, location: RIO },
+      ],
+    } as never)
+    const gen = Object.fromEntries(path.people.map((p) => [p.pub, p.generation]))
+    expect(gen).toMatchObject({ o: 0, a: 1, b: 2, c: 3 })
+    // Arcos encadeados: a origem dá só UM arco; os outros saem de quem espalhou.
+    const fromOrigin = path.edges.filter((e) => e.from.key === path.places[0]!.place.key)
+    expect(path.edges.length).toBe(3)
+    expect(fromOrigin.length).toBe(1)
+  })
+
+  it('PROVA (Global): a malha também encadeia dentro de cada post', () => {
+    const posts = [post('p1', 'o', POA, 10)]
+    const spreads = [
+      spread('p1', 'o', POA, 'a', CWB, 8),
+      spread('p1', 'o', POA, 'b', SAO, 6),
+      spread('p1', 'o', POA, 'c', RIO, 4),
+    ]
+    const m = deriveAreaMap(posts, NOW, DAY_SEC, spreads)
+    expect(m.arcs.length).toBe(3)
+    const starts = new Set(m.arcs.map((a) => a.from.key))
+    expect(starts.size).toBe(3) // não é estrela: cada arco sai de um lugar
+  })
+
+  it('CONTRAPROVA: quem espalhou ao lado da origem liga à origem, não a quem está longe', () => {
+    const path = derivePostPath({
+      post: { id: 'p', authorPub: 'o', createdAt: NOW - 10 * HR, location: POA },
+      spreads: [
+        { pub: 'a', createdAt: NOW - 9.9 * HR, location: RIO },
+        { pub: 'b', createdAt: NOW - 9.8 * HR, location: { lat: -30.0, lng: -51.2 } },
+      ],
+    } as never)
+    expect(path.people.find((p) => p.pub === 'b')!.parent).toBe(0)
+  })
+})
