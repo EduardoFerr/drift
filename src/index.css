@@ -196,3 +196,106 @@ body::after {
     word-spacing: 0.1em;
   }
 }
+
+/*
+ * v3.1 — barra de tempo/força (`input type=range`): Mapa, Anéis e Lente.
+ *
+ * Padrão de players de vídeo e do iOS: trilha fina (4 px), área de toque
+ * de 44 px, polegar de 22 px na cor do texto com anel na cor do card
+ * (visível nos dois temas) e que cresce um pouco ao arrastar.
+ *
+ * `--fill` (0..1, no style do input) pinta a parte já percorrida. A conta
+ * `11px + (100% - 22px) * fill` alinha o fim da cor ao centro do polegar.
+ *
+ * Os pseudo-elementos não recebem o preflight do Tailwind: borda, fundo e
+ * aparência são declarados aqui por inteiro (border-style incluso).
+ */
+@layer components {
+  .drift-v31-range {
+    --fill: 0;
+    --range-ink: var(--drift-text);
+    --range-rail: var(--drift-line, var(--drift-border));
+    --range-ring: var(--drift-surface);
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .drift-v31-range:focus {
+    outline: none;
+  }
+  .drift-v31-range::-webkit-slider-runnable-track {
+    height: 4px;
+    border: 0;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--range-ink) 0,
+      var(--range-ink) calc(11px + (100% - 22px) * var(--fill)),
+      var(--range-rail) calc(11px + (100% - 22px) * var(--fill)),
+      var(--range-rail) 100%
+    );
+  }
+  .drift-v31-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    margin-top: -9px;
+    border: 3px solid var(--range-ring);
+    border-radius: 9999px;
+    background: var(--range-ink);
+    box-shadow: 0 0 0 1px var(--range-ink), 0 1px 3px rgb(0 0 0 / 0.25);
+    transition: transform 120ms ease-out;
+  }
+  .drift-v31-range:active::-webkit-slider-thumb {
+    transform: scale(1.18);
+  }
+  .drift-v31-range:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 2px var(--range-ring), 0 0 0 4px var(--range-ink);
+  }
+  .drift-v31-range::-moz-range-track {
+    height: 4px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--range-rail);
+  }
+  .drift-v31-range::-moz-range-progress {
+    height: 4px;
+    border-radius: 9999px;
+    background: var(--range-ink);
+  }
+  .drift-v31-range::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    border: 3px solid var(--range-ring);
+    border-radius: 9999px;
+    background: var(--range-ink);
+    box-shadow: 0 0 0 1px var(--range-ink), 0 1px 3px rgb(0 0 0 / 0.25);
+    transition: transform 120ms ease-out;
+  }
+  .drift-v31-range:active::-moz-range-thumb {
+    transform: scale(1.18);
+  }
+  .drift-v31-range:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 2px var(--range-ring), 0 0 0 4px var(--range-ink);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* Seletores separados: uma lista com pseudo desconhecido invalida a regra. */
+    .drift-v31-range::-webkit-slider-thumb {
+      transition: none;
+    }
+    .drift-v31-range::-moz-range-thumb {
+      transition: none;
+    }
+  }
+}

@@ -120,9 +120,9 @@ export function MapTimeline({
             aria-label={sliderLabel}
             aria-valuetext={valueText}
             className="drift-v31-range"
-            style={{ ['--fill' as string]: `${cursor * 100}%` }}
+            style={{ ['--fill' as string]: String(cursor) }}
           />
-          <div className="mt-1 flex justify-between text-[12px] font-medium text-drift-muted">
+          <div className="-mt-1 flex justify-between gap-2 text-[12px] font-medium text-drift-muted">
             <span>{startLabel}</span>
             <span className="text-drift-text">{endLabel}</span>
           </div>

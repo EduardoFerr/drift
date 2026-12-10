@@ -19,6 +19,10 @@ const RED = 'var(--drift-red, var(--drift-accent))'
 const RED_TEXT = 'var(--drift-accent)'
 
 const RING_R = [46, 92, 140] as const
+/** Folga (unidades do viewBox) entre o rótulo de um anel e um nome de lugar. */
+const RING_LABEL_PAD = 8
+/** Largura do texto em Inter 600 12px (~7,4 por letra). */
+const textW = (t: string) => t.length * 7.4
 
 /** Raio para um tempo `dt` (s) dado o total `T`: anéis em T/9, T/3, T. */
 export function ringRadius(dt: number, T: number): number {
@@ -29,10 +33,35 @@ export function ringRadius(dt: number, T: number): number {
   return RING_R[1] + (Math.min(dt, T) - b) / (T - b) * (RING_R[2] - RING_R[1])
 }
 
-function shortDur(sec: number): string {
-  if (sec < 3600) return `${Math.max(1, Math.round(sec / 60))} min`
-  if (sec < 48 * 3600) return `${Math.round(sec / 3600)} h`
-  return `${Math.round(sec / 86400)} d`
+/**
+ * Duração curta para rótulos: "20 s", "3 min", "4 h", "3 d". Abaixo de 1 min
+ * usa segundos (como players e Strava), para não virar "1 min" três vezes.
+ */
+export function shortDur(sec: number): string {
+  const s = Math.max(0, Math.round(sec))
+  if (s < 60) return `${s} s`
+  const min = Math.round(s / 60)
+  if (min < 60) return `${min} min`
+  const h = Math.round(s / 3600)
+  if (h < 48) return `${h} h`
+  return `${Math.round(s / 86400)} d`
+}
+
+/**
+ * Rótulos dos anéis (T/9, T/3, T). Rótulo igual ao do anel de fora é
+ * escondido (string vazia): "1 min, 1 min, 3 min" vira "20 s, 1 min, 3 min",
+ * e o que ainda repetir some.
+ */
+export function ringLabelTexts(T: number): [string, string, string] {
+  const raw = [T / 9, T / 3, T].map(shortDur)
+  return [raw[0] === raw[1] ? '' : raw[0]!, raw[1] === raw[2] ? '' : raw[1]!, raw[2]!]
+}
+
+/** Unidade do total, usada nos dois extremos do eixo: "0 min … 3 min", "0 h … 35 h". */
+export function axisLabels(T: number): [string, string] {
+  const end = shortDur(T)
+  const unit = end.slice(end.indexOf(' ') + 1)
+  return [`0 ${unit}`, end]
 }
 
 export function PathRings({ path, cursorSec }: { path: PostPath; cursorSec: number }) {
@@ -63,16 +92,22 @@ export function PathRings({ path, cursorSec }: { path: PostPath; cursorSec: numb
     return [c + Math.cos(angle[i]!) * r, c + Math.sin(angle[i]!) * r] as const
   })
   const visible = (i: number) => path.people[i]!.at - path.startAt <= cursorSec + 1e-6
-  const ringLabels = [T / 9, T / 3, T].map(shortDur)
+  const ringLabels = ringLabelTexts(T)
   const ringLabelPos = RING_R.map((r, i) => {
     const a = ([300, 72, 72][i]! * Math.PI) / 180
     return [c + Math.cos(a) * r - 6, c + Math.sin(a) * r + 4] as const
   })
   // Nomes de lugar sem sobreposição: 1ª pessoa de cada lugar, maiores
   // primeiro; à direita, senão à esquerda, senão sem nome (a linha do tempo
-  // tem todos).
-  const boxes: Array<[number, number, number, number]> = ringLabelPos.map(([x, y], i) => [x - 2, y - 11, x + ringLabels[i]!.length * 7 + 2, y + 3])
-  if (path.people[0]!.place) boxes.push([c + 14, c - 9, c + 18 + path.people[0]!.place.label.length * 7, c + 7])
+  // tem todos). Medidas reais do texto (Inter 600 12px: ~7,4 por letra,
+  // 15 acima e 6 abaixo da linha de base, mais o contorno). Os rótulos dos
+  // anéis entram com folga de RING_LABEL_PAD, para um nome não encostar no
+  // "4 h" e os dois lerem como um só.
+  const boxes: Array<[number, number, number, number]> = ringLabelPos
+    .map(([x, y], i) => [x, y, ringLabels[i]!] as const)
+    .filter(([, , t]) => t !== '')
+    .map(([x, y, t]) => [x - 3 - RING_LABEL_PAD, y - 15 - RING_LABEL_PAD / 2, x + textW(t) + 3 + RING_LABEL_PAD, y + 6 + RING_LABEL_PAD / 2])
+  if (path.people[0]!.place) boxes.push([c + 13, c - 11, c + 19 + textW(path.people[0]!.place.label), c + 10])
   const labelAt = new Map<number, { x: number; anchor: 'start' | 'end' }>()
   const seenPlace = new Set<string>()
   const candidates = path.people
@@ -86,9 +121,10 @@ export function PathRings({ path, cursorSec }: { path: PostPath; cursorSec: numb
   for (const { p, i } of candidates) {
     const [x, y] = pos[i]!
     const r = 3.5 + Math.min(6, p.descendants) * 1.3
-    const w = p.place!.label.length * 7 + 4
-    for (const t of [{ x0: x + r + 5, lx: x + r + 5, anchor: 'start' as const }, { x0: x - r - 5 - w, lx: x - r - 5, anchor: 'end' as const }]) {
-      const box: [number, number, number, number] = [t.x0, y - 9, t.x0 + w, y + 7]
+    const w = textW(p.place!.label) + 6
+    for (const t of [{ x0: x + r + 2, lx: x + r + 5, anchor: 'start' as const }, { x0: x - r - 2 - w, lx: x - r - 5, anchor: 'end' as const }]) {
+      // texto em y + 4: caixa de y − 11 a y + 10 (com o contorno de 6).
+      const box: [number, number, number, number] = [t.x0, y - 11, t.x0 + w, y + 10]
       if (box[0] < 2 || box[2] > RINGS_W - 2) continue
       if (boxes.some((b) => b[0] < box[2] && box[0] < b[2] && b[1] < box[3] && box[1] < b[3])) continue
       boxes.push(box)
@@ -132,6 +168,7 @@ export function PathRings({ path, cursorSec }: { path: PostPath; cursorSec: numb
         })}
         {RING_R.map((r, i) => {
           const [lx, ly] = ringLabelPos[i]!
+          if (!ringLabels[i]) return null
           return (
             <text key={`l${r}`} x={lx} y={ly} fill={MUTED} stroke={BG} strokeWidth={5} paintOrder="stroke" className="font-sans text-[12px] font-semibold">
               {ringLabels[i]}
