@@ -159,19 +159,20 @@ describe('Bundle chunks conformance — ratchet por chunk', () => {
 
   describe('entry chunk (identificado via index.html)', () => {
     /**
-     * Entry chunk ratchet — 290 KB.
+     * Entry chunk ratchet — 230 KB.
      *
      * Histórico: 210 KB em 2026-05-15 (entry medido 194,695 bytes após
      * lazy ThreadView + nostr-extras split). As levas da v3.1 levaram o
-     * entry a 288,159 bytes (281.4 KB, medido 2026-12-09 na rodada 2) e
-     * o limite antigo ficou vermelho em todo build — ratchet que falha
-     * sempre não protege nada. Rebaseline = atual + ~3% (8.6 KB).
-     *
-     * O alvo do manifesto continua 250 KB (cwv-conformance avisa acima
-     * dele); este número só impede que o entry CRESÇA mais sem debate.
-     * Se cortar bytes, baixe aqui.
+     * entry a 288,159 bytes (281.4 KB, 2026-12-09, ratchet 290 KB).
+     * 2026-12-10 (rodada 3, perf): 222,200 bytes (217.0 KB) — folhas do
+     * post, Fila, legenda do Mapa, onboarding, alcance (post-path +
+     * gazetteer) e pipeline de eventos lazy com pré-carga em ocioso.
+     * Ratchet = atual + ~6% (13 KB): folga um pouco maior que os ~3% de
+     * costume porque o wrapper lazy do mapa e moderação/denúncia correm
+     * em paralelo nesta rodada. O teto duro de 250 KB (manifesto) mora em
+     * cwv-conformance. Se cortar bytes, baixe aqui.
      */
-    const ENTRY_RATCHET = 290 * 1024
+    const ENTRY_RATCHET = 230 * 1024
 
     it.skipIf(!inspection.hasDist)('entry chunk identificável', () => {
       expect(inspection.entryName, 'esperado <script type="module" src="/assets/index-*.js"> em dist/index.html').not.toBeNull()
