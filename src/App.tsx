@@ -89,6 +89,7 @@ const InstallSheet = lazy(() =>
 )
 import { BootScreen } from './components/Boot/BootScreen'
 import { openOutboxScreen } from './components/Outbox/outbox-layer'
+import { QueuedNotice, type QueuedReason } from './components/Outbox/QueuedNotice'
 import { OPEN_PATH_EVENT } from './components/Post/ReachPill'
 import { useOutboxStore } from './lib/outbox'
 import { listenForTabTakeover } from './components/Boot/tab-takeover'
@@ -224,6 +225,9 @@ function App() {
   )
 
   const [publishing, setPublishing] = useState(false)
+  // UX v3.1 item 2: aviso discreto quando o post vai para a fila (sem modal).
+  const [queuedReason, setQueuedReason] = useState<QueuedReason | null>(null)
+  const clearQueuedNotice = useCallback(() => setQueuedReason(null), [])
   const [pending, setPending] = useState<Record<string, 'spread' | 'bury'>>({})
   // Última ação confirmada do user atual por post — semântica "última ação
   // vale" (manifesto §23 — Mudança de opinião). Populado a partir do SQLite
@@ -960,19 +964,18 @@ function App() {
       showPublishedTab()
     } catch (err) {
       if (err instanceof PublishFailedError) {
-        // Nenhum relay aceitou: o evento JÁ ASSINADO vai para a fila e é
-        // reenviado sozinho (issue #5). O compose fecha — tentar de novo
-        // à mão criaria outro post. O indicador "↻ pendente" no topo
-        // mostra a fila.
+        // Nenhum relay aceitou (ou sem rede, ou ninguém respondeu no prazo):
+        // o evento JÁ ASSINADO vai para a fila e é reenviado sozinho
+        // (issue #5). O compose fecha — tentar de novo à mão criaria outro
+        // post. O indicador "↻ pendente" no topo mostra a fila.
         console.warn('publish failed — post na fila de reenvio', err)
         try {
           const { enqueue } = await import('./lib/outbox')
           await enqueue(err.event, err.message)
           setShowCreate(false)
-          // v3.1 leva 4: a faixa e a tela Fila mostram o item; um aviso curto basta.
-          await dialog.alert('O post ficou na fila de reenvio e sai sozinho quando a conexão voltar.', {
-            title: 'Post na fila',
-          })
+          // UX v3.1 item 2: aviso discreto (role=status), sem modal. O
+          // compositor offline já tinha avisado que o texto iria para a fila.
+          setQueuedReason(err.reason ?? 'rejected')
           return
         } catch (queueErr) {
           // Fila indisponível: cai no caminho antigo (aviso + texto no compose).
@@ -1373,6 +1376,7 @@ function App() {
         ) : null}
       </main>
       <UndoToast pending={pendingDeferred} onUndo={() => deferredRef.current?.undo()} />
+      <QueuedNotice reason={queuedReason} onOpenQueue={openOutboxScreen} onDone={clearQueuedNotice} />
       <ShortcutConfirmPopover kind={shortcutConfirm} />
 
       {/* V9 — Compose overlay full-page (substitui o modal V7).

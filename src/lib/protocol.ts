@@ -102,16 +102,63 @@ export class PublishFailedError extends Error {
   constructor(
     readonly result: PublishResult,
     readonly event: SignedEvent,
+    /** 'offline': nem tentou (sem rede); 'timeout': ninguém respondeu no
+     *  prazo (`PUBLISH_DEADLINE_MS`); ausente: os relays responderam e
+     *  nenhum aceitou. */
+    readonly reason?: 'offline' | 'timeout',
   ) {
     const motivos = result.perRelay
       .map((r) => (r.ok ? null : `${r.url}: ${r.error ?? 'falhou'}`))
       .filter((m): m is string => m !== null)
     super(
-      result.perRelay.length === 0
-        ? 'nenhum relay de escrita configurado'
-        : `nenhum relay aceitou o post (${motivos.join('; ')})`,
+      reason === 'offline'
+        ? 'sem conexão'
+        : reason === 'timeout'
+          ? `nenhum relay respondeu em ${PUBLISH_DEADLINE_MS / 1000} s`
+          : result.perRelay.length === 0
+            ? 'nenhum relay de escrita configurado'
+            : `nenhum relay aceitou o post (${motivos.join('; ')})`,
     )
     this.name = 'PublishFailedError'
+  }
+}
+
+/**
+ * Espera máxima, somando todos os relays, antes de o post cair na fila de
+ * reenvio (UX v3.1, item 2). Um relay morto fazia o botão ficar em
+ * "Publicando…" até o timeout dele.
+ */
+export const PUBLISH_DEADLINE_MS = 8_000
+
+const EMPTY_RESULT: PublishResult = { ok: 0, failed: 0, perRelay: [] }
+
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+}
+
+/**
+ * Publica com prazo. Se o prazo vence, devolve 'timeout' e deixa o envio
+ * seguir: se um relay aceitar depois, a fila reenvia na hora (mesmo id,
+ * relays deduplicam) e o item sai dela.
+ */
+async function publishWithDeadline(event: SignedEvent): Promise<PublishResult | 'timeout'> {
+  const pub = publishToRelays(event)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), PUBLISH_DEADLINE_MS)
+  })
+  try {
+    const first = await Promise.race([pub, deadline])
+    if (first === 'timeout') {
+      pub
+        .then((late) => {
+          if (late.ok > 0) return import('./outbox').then((m) => m.flushOutbox(event.id))
+        })
+        .catch(() => {})
+    }
+    return first
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -159,7 +206,11 @@ export async function createPost(input: CreatePostInput): Promise<SignedEvent> {
     },
     input.signWithNpub ? { signWithNpub: input.signWithNpub } : undefined,
   )
-  const result = await publishToRelays(event)
+  // Sem rede: nem tenta — vai direto para a fila (UX v3.1, item 2). Vale
+  // também no dev-seed, para a tela mostrar o mesmo caminho.
+  if (isOffline()) throw new PublishFailedError(EMPTY_RESULT, event, 'offline')
+  const result = await publishWithDeadline(event)
+  if (result === 'timeout') throw new PublishFailedError(EMPTY_RESULT, event, 'timeout')
   // Dev-seed (hermetic) não publica de propósito: ok=0 ali não é falha.
   if (result.ok === 0 && !isHermeticPublish()) {
     throw new PublishFailedError(result, event)
