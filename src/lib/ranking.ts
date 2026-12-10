@@ -62,6 +62,8 @@ import {
   REPORT_MIN_WEIGHT,
   REPORT_MIN_INDEPENDENT_ENDORSERS,
 } from './moderation'
+import { REPORT_MIN_ANTIQUITY_WEEKS, VOTE_MIN_ANTIQUITY_WEEKS, VOTE_MIN_WEIGHT } from './vote-rules'
+export { REPORT_MIN_ANTIQUITY_WEEKS, VOTE_MIN_ANTIQUITY_WEEKS, VOTE_MIN_WEIGHT }
 
 // ─── Tipos ───────────────────────────────────────────────────────────
 
@@ -178,7 +180,6 @@ const ACTIVE_FULL_WEIGHT = 20
  * "cada chave × semanas reais". 4 ≈ 1 mês de âncora, ou endosso de quem
  * já tem peso. (Reports têm mínimo próprio, maior: `moderation.ts`.)
  */
-export const VOTE_MIN_WEIGHT = 4
 /**
  * Antiguidade mínima (semanas de âncora) pra votar/endossar e pra
  * denunciar (revisão pré-merge, A18). Os pisos de PESO sozinhos eram
@@ -187,8 +188,6 @@ export const VOTE_MIN_WEIGHT = 4
  * concentradores com tempo real 1 dia moderavam posts. Exigir também
  * antiguidade própria faz cada identidade que age pagar semanas reais.
  */
-export const VOTE_MIN_ANTIQUITY_WEEKS = 2
-export const REPORT_MIN_ANTIQUITY_WEEKS = 8
 
 function canVote(w: number, antiquityWeeks: number): boolean {
   return w >= VOTE_MIN_WEIGHT && antiquityWeeks >= VOTE_MIN_ANTIQUITY_WEEKS

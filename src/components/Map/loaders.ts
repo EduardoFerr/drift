@@ -13,6 +13,7 @@ import type { GeoPoint } from '../../types/drift'
 import type { ActivityEvent } from '../../lib/activity'
 import type { AreaPostInput, AreaSpreadInput } from '../../lib/map-view'
 import type { FollowLink, PathInput } from '../../lib/post-path'
+import { countedSpreaderParams, countedSpreaderSql } from '../../lib/post-reach'
 
 type Loc = Pick<GeoPoint, 'lat' | 'lng'>
 
@@ -79,16 +80,17 @@ export async function loadAreaSpreads(since: number, followerPub?: string): Prom
   type Row = { post_id: string; author_pub: string; from_loc: string | null; spreader_pub: string; to_loc: string | null; created_at: number }
   const base = `SELECT s.post_id, p.author_pub, p.location AS from_loc, s.spreader_pub, s.location AS to_loc, s.created_at
        FROM spreads s JOIN posts p ON p.id = s.post_id
-       WHERE s.created_at >= ? AND s.location IS NOT NULL AND p.location IS NOT NULL AND p.score > -999`
+       WHERE s.created_at >= ? AND s.location IS NOT NULL AND p.location IS NOT NULL AND p.score > -999
+         AND ${countedSpreaderSql('s')}`
   const rows = followerPub
     ? await db.exec<Row>(
         `${base}
            AND (s.spreader_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?)
              OR p.author_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?))
          ORDER BY s.created_at ASC LIMIT 3000`,
-        [since, followerPub, followerPub],
+        [since, ...countedSpreaderParams, followerPub, followerPub],
       )
-    : await db.exec<Row>(`${base} ORDER BY s.created_at ASC LIMIT 3000`, [since])
+    : await db.exec<Row>(`${base} ORDER BY s.created_at ASC LIMIT 3000`, [since, ...countedSpreaderParams])
   return rows.map((r) => ({
     postId: r.post_id,
     authorPub: r.author_pub,
@@ -152,8 +154,10 @@ export async function loadPostPath(postId: string): Promise<LoadedPost | null> {
   if (!post) return null
   const [spreads, comments] = await Promise.all([
     db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
-      `SELECT spreader_pub, created_at, location FROM spreads WHERE post_id = ? ORDER BY created_at ASC`,
-      [postId],
+      // RS-02: o Caminho e "Este post" contam só quem tem Drift que vale.
+      `SELECT s.spreader_pub, s.created_at, s.location FROM spreads s
+        WHERE s.post_id = ? AND ${countedSpreaderSql('s')} ORDER BY s.created_at ASC`,
+      [postId, ...countedSpreaderParams],
     ),
     db.exec<{ author_pub: string; created_at: number }>(
       `SELECT author_pub, created_at FROM comments WHERE post_id = ? AND score > -999 ORDER BY created_at ASC`,

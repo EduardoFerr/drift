@@ -13,7 +13,7 @@
  */
 import { db } from './db'
 import type { PostPath } from './post-path'
-import { VOTE_MIN_ANTIQUITY_WEEKS, VOTE_MIN_WEIGHT } from './ranking'
+import { VOTE_MIN_ANTIQUITY_WEEKS, VOTE_MIN_WEIGHT } from './vote-rules'
 
 /**
  * QA RS-02 (2026-12): o "N espalharam" que os OUTROS veem conta só quem

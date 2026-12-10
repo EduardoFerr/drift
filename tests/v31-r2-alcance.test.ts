@@ -42,7 +42,7 @@ import * as reachMod from '../src/lib/post-reach'
 import { loadPostReach } from '../src/lib/post-reach'
 import { derivePostPath, pathHeadline } from '../src/lib/post-path'
 import { deriveActivity } from '../src/lib/activity'
-import { loadActivityEvents, loadPostPath } from '../src/components/Map/loaders'
+import { loadActivityEvents, loadAreaSpreads, loadPostPath } from '../src/components/Map/loaders'
 import { loadAuthorPosts, loadOwnStats } from '../src/components/Profile/profile-data'
 
 const SCHEMA = readFileSync(join(__dirname, '..', 'src/lib/schema.sql'), 'utf8')
@@ -190,5 +190,30 @@ describe('r2 · alcance — contraprova', () => {
     walk(join(__dirname, '..', 'src'))
     const hits = files.filter((f) => /json_extract\([^)]*'\$\.city'\)/.test(readFileSync(f, 'utf8')))
     expect(hits.map((f) => f.slice(f.indexOf('src')))).toEqual([])
+  })
+})
+
+describe('r3 · RS-02 também no Caminho e no Mapa', () => {
+  beforeEach(async () => {
+    await openDb()
+    insertPost(POST, ANA, T0, P.belem)
+    // 1 pessoa com Drift que vale + 5 contas de fazenda (peso 0).
+    insertSpread(POST, pk('s1'), T0 + HR, P.salvador)
+    for (let i = 0; i < 5; i++) insertSpread(POST, pk(`f${i}`), T0 + 2 * HR + i, P.recife, 0)
+  })
+
+  it('prova: a fazenda não entra no card, no Caminho nem na malha do Mapa', async () => {
+    expect((await loadPostReach(POST)).people).toBe(1)
+    const path = derivePostPath((await loadPostPath(POST))!.input)
+    expect(path.spreaderCount).toBe(1)
+    const mesh = await loadAreaSpreads(T0 - 1)
+    expect(mesh.map((m) => m.spreaderPub)).toEqual([pk('s1')])
+  })
+
+  it('contraprova: com peso real, as mesmas contas entram nos três', async () => {
+    H.conn!.prepare(`UPDATE users SET weight = 40 WHERE npub LIKE ?`).run('f%')
+    expect((await loadPostReach(POST)).people).toBe(6)
+    expect(derivePostPath((await loadPostPath(POST))!.input).spreaderCount).toBe(6)
+    expect((await loadAreaSpreads(T0 - 1)).length).toBe(6)
   })
 })
