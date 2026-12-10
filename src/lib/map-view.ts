@@ -6,6 +6,7 @@
  * (SpreadMap, com mapa de fundo) ou o SVG local (CityMap, sem). Puro (§7).
  */
 
+import { cascadeScale, nearestPredecessor } from './cascade-parent'
 import type { GeoPoint } from '../types/drift'
 import { assignDisplayPlaces, type Place } from './map-places'
 import type { PostPath } from './post-path'
@@ -66,10 +67,13 @@ export const DAY_SEC = 24 * 3600
  * O k-anonimato conta PESSOAS distintas por cidade — autores dos posts e,
  * quando há malha, também quem espalhou (os dois lados de cada arco).
  *
- * `spreads` (opcional) vira a malha: um arco por par de lugares EXIBIDOS
- * (já arredondados cidade→estado pelo mesmo k-anonimato dos pontos), com
- * o horário do primeiro Drift e quantos Drifts fizeram o caminho. Drift
- * dentro do mesmo lugar não vira arco.
+ * `spreads` (opcional) vira a malha: em cada post, cada Drift liga a quem
+ * mais provavelmente passou o post para a pessoa (cascade-parent: a
+ * origem ou outra pessoa que espalhou antes, por tempo e lugar), então a
+ * malha mostra a corrente origem → A → B → C. Um arco por par de lugares
+ * EXIBIDOS (já arredondados cidade→estado pelo mesmo k-anonimato dos
+ * pontos), com o horário do primeiro Drift e quantos Drifts fizeram o
+ * caminho. Drift dentro do mesmo lugar não vira arco.
  */
 export function deriveAreaMap(
   posts: readonly AreaPostInput[],
@@ -109,9 +113,35 @@ export function deriveAreaMap(
     .map(({ pubs: _p, ...rest }) => rest)
     .sort((a, b) => b.count - a.count || (a.place.key < b.place.key ? -1 : 1))
 
+  // Pai estimado de cada Drift, post a post. nodes[0] = a origem (local do
+  // post, no horário do primeiro Drift: o post é anterior a todos eles).
+  const byPost = new Map<string, number[]>()
+  mesh.forEach((s, i) => {
+    const list = byPost.get(s.postId)
+    if (list) list.push(i)
+    else byPost.set(s.postId, [i])
+  })
+  const parentOf = new Array<number>(mesh.length).fill(-1) // -1 = a origem
+  for (const idx of byPost.values()) {
+    idx.sort((x, y) => mesh[x]!.createdAt - mesh[y]!.createdAt || x - y)
+    const first = mesh[idx[0]!]!
+    const nodes = [
+      { at: first.createdAt, loc: first.from },
+      ...idx.map((k) => ({ at: mesh[k]!.createdAt, loc: mesh[k]!.to })),
+    ]
+    const scale = cascadeScale(nodes)
+    idx.forEach((k, n) => {
+      const j = nearestPredecessor(nodes, n + 1, scale)
+      parentOf[k] = j === 0 ? -1 : idx[j - 1]!
+    })
+  }
+
   const arcByKey = new Map<string, MapArc & { count: number }>()
   mesh.forEach((s, i) => {
-    const a = allPlaces[inWindow.length + i * 2]
+    const parent = parentOf[i]!
+    const a = parent < 0
+      ? allPlaces[inWindow.length + i * 2]
+      : allPlaces[inWindow.length + parent * 2 + 1]
     const b = allPlaces[inWindow.length + i * 2 + 1]
     if (!a || !b || a.key === b.key) return
     const key = `${a.key}>${b.key}`

@@ -2,7 +2,7 @@
  * "Sem mapa externo" — escolha local do Mapa (Ajustes › Mapa).
  *
  * Ligado: o Mapa não pede tile a servidor nenhum e usa o desenho local
- * (CityMap, SVG). Desligado (padrão): mapa de fundo CARTO ou o servidor
+ * (CityMap, SVG). Desligado (padrão): mapa de fundo OpenFreeMap ou o servidor
  * próprio de `map_tile_url_template`.
  *
  * Fica na mesma tabela `user_prefs` do SQLite (chave `map_external_off`,

@@ -50,6 +50,10 @@ export function UpdatePrompt() {
     updateServiceWorker,
   } = useRegisterSW({
     onRegisteredSW(swUrl, registration) {
+      // 2026-12: o CARTO passou a devolver um tile "API KEY REQUIRED" (HTTP
+      // 200) e o SW antigo guardava essas imagens por 7 dias. O mapa agora
+      // usa o OpenFreeMap (cache 'map-tiles'); apaga o cache velho.
+      try { void globalThis.caches?.delete('carto-tiles').catch(() => {}) } catch { /* noop */ }
       // Periodic check: a cada 1h consulta o servidor pra ver se há SW
       // novo, mesmo sem reload. PWAs instalados podem ficar dias abertos;
       // sem isso, user não vê update até reabrir a app. 1h é compromisso

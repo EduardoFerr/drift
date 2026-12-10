@@ -1,9 +1,10 @@
 /**
  * Mapa de fundo (tiles) do Mapa v3.1 — puro, sem MapLibre (§7).
  *
- * Padrão: CARTO (Dark Matter no tema escuro, Positron no claro), sem
- * chave. Cada tile pedido conta ao provedor o IP de quem abriu o mapa,
- * por isso:
+ * Padrão: OpenFreeMap (estilos "dark" e "positron", dados do
+ * OpenStreetMap), aberto e sem chave. O CARTO, usado antes, passou a exigir
+ * chave em 2026-12 e devolvia um tile "API KEY REQUIRED" com HTTP 200.
+ * Cada tile pedido conta ao provedor o IP de quem abriu o mapa, por isso:
  *   - a pessoa pode trocar pelo próprio servidor (URL https com {z}{x}{y});
  *   - ou desligar o mapa externo ("Sem mapa externo") e ficar com o
  *     desenho local em SVG (CityMap), que não pede nada a ninguém.
@@ -12,23 +13,14 @@
  * MapLibre, carregado sob demanda em SpreadMap.tsx.
  */
 
-export const CARTO_DARK_TILES = [
-  'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-  'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-  'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-  'https://d.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-] as const
+/** Estilos vetoriais do OpenFreeMap (style, tiles, fontes e ícones no mesmo host). */
+export const OPENFREEMAP_HOST = 'tiles.openfreemap.org'
+export const OPENFREEMAP_DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark'
+export const OPENFREEMAP_LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/positron'
 
-export const CARTO_LIGHT_TILES = [
-  'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-  'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-  'https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-  'https://d.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-] as const
-
-/** Créditos exigidos pelos tiles (OSM + CARTO). Links abrem fora do app. */
+/** Créditos exigidos pelo mapa padrão (OSM + OpenFreeMap). Links abrem fora do app. */
 export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright'
-export const CARTO_ATTRIBUTION_URL = 'https://carto.com/attributions'
+export const OPENFREEMAP_ATTRIBUTION_URL = 'https://openfreemap.org'
 
 export type TileUrlProblem = 'vazio' | 'https' | 'marcadores' | 'invalida'
 
@@ -64,14 +56,8 @@ export function tileUrlProblemText(p: TileUrlProblem): string {
   }
 }
 
-/** URLs de tile em uso: o servidor próprio (se válido) ou o CARTO do tema. */
-export function tileUrls(custom: string | null | undefined, dark: boolean): string[] {
-  if (isValidTileUrl(custom)) return [custom.trim()]
-  return [...(dark ? CARTO_DARK_TILES : CARTO_LIGHT_TILES)]
-}
-
-/** O mapa de fundo vem do CARTO (e não de um servidor próprio)? */
-export function usesCartoTiles(custom: string | null | undefined): boolean {
+/** O mapa de fundo vem do padrão (OpenFreeMap) e não de um servidor próprio? */
+export function usesDefaultTiles(custom: string | null | undefined): boolean {
   return !isValidTileUrl(custom)
 }
 
@@ -81,16 +67,22 @@ export interface RasterStyle {
   layers: Array<{ id: string; type: 'background' | 'raster'; source?: string; paint?: Record<string, unknown> }>
 }
 
+/** O que o MapLibre recebe: a URL do estilo padrão ou um style raster próprio. */
+export type MapStyle = string | RasterStyle
+
 /**
- * Style spec do MapLibre: só uma camada raster. Sem glyphs nem sprite
- * (nada de fontes ou ícones de terceiros). A atribuição fica na tela, fora
- * do mapa (MapScreen), porque o controle do MapLibre vem desligado.
+ * Style do MapLibre. Sem servidor próprio, a URL do estilo do OpenFreeMap
+ * do tema. Com servidor próprio, um style só com a camada raster dele, sem
+ * glyphs nem sprite (nada de fontes ou ícones de terceiros). A atribuição
+ * fica na tela, fora do mapa (MapScreen), porque o controle do MapLibre
+ * vem desligado.
  */
-export function buildMapStyle(custom: string | null | undefined, dark: boolean): RasterStyle {
+export function buildMapStyle(custom: string | null | undefined, dark: boolean): MapStyle {
+  if (!isValidTileUrl(custom)) return dark ? OPENFREEMAP_DARK_STYLE : OPENFREEMAP_LIGHT_STYLE
   return {
     version: 8,
     sources: {
-      base: { type: 'raster', tiles: tileUrls(custom, dark), tileSize: 256, maxzoom: 19 },
+      base: { type: 'raster', tiles: [custom.trim()], tileSize: 256, maxzoom: 19 },
     },
     layers: [
       { id: 'fundo', type: 'background', paint: { 'background-color': dark ? '#0e0e0e' : '#f4f3ef' } },
