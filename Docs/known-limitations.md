@@ -488,13 +488,19 @@ audits só por feio. Defer documentado > silence.
 
 ## Distribuição
 
-### 7. Tauri binary distribution não shipped
+### 7. Tauri: binários na GitHub Release, sem loja nem build reproduzível verificado
 
+- **Atualização (2026-12, QA Redes Sociais RS-13):** este item dizia
+  "binary distribution não shipped", o que contradizia
+  `install-censored-country.md` §3.3. Desde a v0.6.0-alpha.x a GitHub
+  Release traz binários Tauri (macOS `.dmg`, Windows `.exe`, Linux
+  `.AppImage`/`.deb`) com `SHA256SUMS`. O que continua aberto: nenhuma
+  loja, F-Droid não publicado, e quem baixa confia no CI que compilou.
 - **Issue:** Manifesto §15 (anti-censura por país) + §17 (sem chave
   mestra na distribuição) + §21 (anonimato) dependem de cliente nativo
   Tauri com Tor embedded. PWA browser não cobre Tor.
 - **Risk:** MEDIUM. Users que precisam Tor (jornalistas, dissidentes)
-  não têm acesso ao Drift hoje.
+  só têm a Release do GitHub ou o build a partir do código.
 - **Mitigation:** Roadmap explícito (Fase 6 + Fase 7); F-Droid
   manifest planejado; TWA Android antecipado via Bubblewrap.
 - **Reopener:** É o trabalho ativo — não fechável até Fase 6/7
