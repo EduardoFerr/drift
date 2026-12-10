@@ -273,7 +273,9 @@ export default defineConfig(async (): Promise<UserConfig> => ({
     // Mapa de fundo (só em dev): pré-empacota MapLibre e deck.gl já no
     // início. Sem isso, o Vite os descobre ao abrir o Mapa e recarrega a
     // página ("optimized dependencies changed"). No build não muda nada.
-    include: ['maplibre-gl', '@deck.gl/layers', '@deck.gl/mapbox'],
+    // workbox-window: importado só depois do boot (registro do SW); sem
+    // ele aqui o servidor frio recarregava a página no meio dos e2e.
+    include: ['maplibre-gl', '@deck.gl/layers', '@deck.gl/mapbox', 'workbox-window'],
   },
   build: {
     // Round CWV-2 (2026-05-09): sourcemaps em prod 'hidden' — gera .map
