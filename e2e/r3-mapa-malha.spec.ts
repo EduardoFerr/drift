@@ -1,12 +1,12 @@
 /**
  * Rodada 3 · Mapa — o mapa de fundo (MapLibre + deck.gl) com a malha.
  *
- * Os tiles externos (CARTO) nunca saem para a rede aqui: `page.route`
- * responde com um PNG de 1 px (o mapa carrega) ou derruba o pedido (o mapa
+ * O mapa externo (OpenFreeMap) nunca sai para a rede aqui: `page.route`
+ * responde com um style mínimo (o mapa carrega) ou derruba o pedido (o mapa
  * tem que voltar ao desenho local). Dados sintéticos do `?dev-seed=1`.
  *
  *   1. tiles respondem → aparece o canvas do MapLibre, com os créditos
- *      OSM/CARTO e o aviso "tiles externos" (sem WebGL: desenho local);
+ *      OSM/OpenFreeMap e o aviso "tiles externos" (sem WebGL: desenho local);
  *   2. tiles falham → desenho local (SVG) com o aviso;
  *   3. "Sem mapa externo" → desenho local e NENHUM pedido de tile.
  *
@@ -16,12 +16,9 @@
 import { test, expect, type Page } from '@playwright/test'
 import { blockExternalWs } from './v31-ui'
 
-const TILE = /basemaps\.cartocdn\.com/
-// PNG 1×1 transparente.
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-  'base64',
-)
+const TILE = /tiles\.openfreemap\.org/
+// Style mínimo (só o fundo): o MapLibre carrega sem pedir tile nenhum.
+const STYLE = JSON.stringify({ version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#111' } }] })
 
 const navButton = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'navegação principal' }).getByRole('button', { name, exact: true })
@@ -55,8 +52,8 @@ test.describe('Mapa · mapa de fundo com a malha', () => {
       tiles += 1
       return route.fulfill({
         status: 200,
-        contentType: 'image/png',
-        body: PNG,
+        contentType: 'application/json',
+        body: STYLE,
         headers: { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' },
       })
     })
@@ -73,7 +70,7 @@ test.describe('Mapa · mapa de fundo com a malha', () => {
     }
     await expect(page.locator('[data-testid="spread-map"] canvas.maplibregl-canvas')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByTestId('map-attribution')).toContainText('OpenStreetMap')
-    await expect(page.getByTestId('map-attribution')).toContainText('CARTO')
+    await expect(page.getByTestId('map-attribution')).toContainText('OpenFreeMap')
     await expect(page.getByRole('button', { name: /Tiles externos/ })).toBeVisible()
     await expect(page.getByTestId('map-fallback-note')).toHaveCount(0)
     expect(tiles).toBeGreaterThan(0)

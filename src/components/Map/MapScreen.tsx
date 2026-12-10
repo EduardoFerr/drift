@@ -29,7 +29,7 @@ import { useFeedStore } from '../../lib/feed'
 import { rolledUpNote } from '../../lib/map-places'
 import { usePrefsStore } from '../../lib/prefs'
 import { useMapExternalOff } from '../../lib/map-base-pref'
-import { buildMapStyle, CARTO_ATTRIBUTION_URL, hasWebGL, OSM_COPYRIGHT_URL, usesCartoTiles, type RasterStyle } from '../../lib/map-tiles'
+import { buildMapStyle, hasWebGL, OPENFREEMAP_ATTRIBUTION_URL, OSM_COPYRIGHT_URL, usesDefaultTiles, type MapStyle } from '../../lib/map-tiles'
 import { countFollows, fallbackName, loadAreaPosts, loadAreaSpreads, loadNames, loadPostPath } from './loaders'
 import { CityMap } from './CityMap'
 import { MapTimeline, usePlayCursor } from './MapTimeline'
@@ -264,7 +264,7 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
 interface MapBaseInfo {
   state: MapBaseState
   tileTemplate: string | null
-  mapStyle: RasterStyle
+  mapStyle: MapStyle
   dark: boolean
   framing: 'fit-bounds' | 'open'
   onFail: (reason: MapFailReason) => void
@@ -439,7 +439,7 @@ export function MapList({ mode, model, path }: { mode: MapMode; model: MapModel;
 }
 
 /**
- * Créditos do mapa de fundo (OSM/CARTO) e o aviso "tiles externos", que
+ * Créditos do mapa de fundo (OSM/OpenFreeMap) e o aviso "tiles externos", que
  * leva a Ajustes › Mapa (servidor próprio ou "Sem mapa externo"). No
  * desenho local, diz por que o mapa de fundo não está ali.
  */
@@ -453,17 +453,17 @@ function MapBaseNote({ base }: { base: MapBaseInfo }) {
       </p>
     )
   }
-  const carto = usesCartoTiles(base.tileTemplate)
+  const padrao = usesDefaultTiles(base.tileTemplate)
   return (
     <p className="mx-4 mt-0.5 flex flex-wrap items-center gap-x-1 text-[12px] leading-[1.45] text-drift-muted" data-testid="map-attribution">
       <a href={OSM_COPYRIGHT_URL} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 items-center rounded underline-offset-2 hover:underline ${FOCUS_RING}`}>
         © OpenStreetMap
       </a>
-      {carto && (
+      {padrao && (
         <>
           <span aria-hidden="true">·</span>
-          <a href={CARTO_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 items-center rounded underline-offset-2 hover:underline ${FOCUS_RING}`}>
-            © CARTO
+          <a href={OPENFREEMAP_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 items-center rounded underline-offset-2 hover:underline ${FOCUS_RING}`}>
+            OpenFreeMap
           </a>
         </>
       )}
@@ -472,9 +472,9 @@ function MapBaseNote({ base }: { base: MapBaseInfo }) {
         type="button"
         onClick={base.onOpenTileSettings}
         className={`inline-flex min-h-11 items-center rounded underline underline-offset-2 ${FOCUS_RING}`}
-        aria-label={carto ? 'Tiles externos: o mapa de fundo vem do CARTO. Abrir ajustes do mapa' : 'Tiles do seu servidor. Abrir ajustes do mapa'}
+        aria-label={padrao ? 'Tiles externos: o mapa de fundo vem do OpenFreeMap. Abrir ajustes do mapa' : 'Tiles do seu servidor. Abrir ajustes do mapa'}
       >
-        {carto ? 'tiles externos' : 'tiles do seu servidor'}
+        {padrao ? 'tiles externos' : 'tiles do seu servidor'}
       </button>
     </p>
   )

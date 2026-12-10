@@ -9,19 +9,21 @@
  * Novo na v3.1: `onFail`. O Mapa volta ao desenho local (CityMap) quando:
  *   - 'webgl'  — o MapLibre não consegue criar o contexto (ou o perde);
  *   - 'tiles'  — os tiles não chegam (offline, servidor fora, bloqueio):
- *                erros seguidos sem nenhum tile bom, ou o mapa não termina
- *                de carregar em LOAD_TIMEOUT_MS;
+ *                erros seguidos sem nenhum tile bom, ou nenhum tile
+ *                chega em LOAD_TIMEOUT_MS (rede lenta que já desenhou
+ *                parte do mapa não conta como falha);
  *   - 'init'   — o código do mapa não baixou (chunk fora do cache, offline).
  */
 
 import { useEffect, useRef } from 'react'
 import { loadMapDeps, type MapDeps, type OverlayInstance } from './useMapDeps'
+import { localizeMapLabels } from './mapLabels'
 
 export type MapFailReason = 'webgl' | 'tiles' | 'init'
 
 /** Sem nenhum tile bom depois de tantos erros: o mapa de fundo falhou. */
 export const TILE_ERRORS_BEFORE_FAIL = 3
-/** Tempo máximo até o primeiro desenho completo do mapa. */
+/** Tempo máximo até o primeiro tile chegar (ou o mapa carregar inteiro). */
 export const LOAD_TIMEOUT_MS = 12000
 
 export interface MapInstanceHandle {
@@ -102,6 +104,8 @@ export function useMapInstance(opts: UseMapInstanceOptions): void {
       let tileErrors = 0
       map.on('load', () => {
         loaded = true
+        // Estilo padrão (URL do OpenFreeMap): rótulos em pt-BR, sem caixa-alta.
+        if (typeof style === 'string') localizeMapLabels(map)
         if (timer) { clearTimeout(timer); timer = null }
       })
       map.on('data', (e: any) => {
@@ -114,7 +118,7 @@ export function useMapInstance(opts: UseMapInstanceOptions): void {
       try {
         map.getCanvas?.()?.addEventListener?.('webglcontextlost', () => fail('webgl'))
       } catch { /* noop */ }
-      timer = setTimeout(() => { if (!loaded) fail('tiles') }, LOAD_TIMEOUT_MS)
+      timer = setTimeout(() => { if (!loaded && tilesOk === 0) fail('tiles') }, LOAD_TIMEOUT_MS)
 
       try {
         const overlay = new mapDeps.MapboxOverlay({ layers: [] })

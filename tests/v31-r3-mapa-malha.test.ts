@@ -92,7 +92,7 @@ import { LOAD_TIMEOUT_MS, TILE_ERRORS_BEFORE_FAIL } from '../src/components/Map/
 import { deriveAreaMap, DAY_SEC, type AreaPostInput, type AreaSpreadInput } from '../src/lib/map-view'
 import { mapBasePref } from '../src/lib/map-base-pref'
 import { usePrefsStore } from '../src/lib/prefs'
-import { buildMapStyle, CARTO_DARK_TILES, CARTO_LIGHT_TILES, isValidTileUrl, tileUrlProblem, tileUrls } from '../src/lib/map-tiles'
+import { buildMapStyle, isValidTileUrl, OPENFREEMAP_DARK_STYLE, OPENFREEMAP_LIGHT_STYLE, tileUrlProblem, usesDefaultTiles } from '../src/lib/map-tiles'
 import { buildVisSegs, DRAW_FRAC, glowDensityFactor, type TimedArc } from '../src/lib/map-color'
 
 // Agora real: a tela lê as últimas 24 h a partir de Date.now().
@@ -229,6 +229,17 @@ describe('Mapa · desenho local quando não dá para usar o mapa de fundo', () =
     expect(onFail).toHaveBeenCalledWith('tiles')
   })
 
+  it('CONTRAPROVA (r4): rede lenta que já recebeu tile não cai no desenho local', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const onFail = vi.fn()
+    const model = deriveAreaMap([post('a', 'p1', SALVADOR)], NOW)
+    render(createElement(SpreadMap, { model, mode: 'global', cursor: 1, reduced: false, label: 'Mapa', mapStyle: buildMapStyle(null, true), dark: true, framing: 'fit-bounds', onFail }))
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    act(() => { H.maps[0]!.handlers.data!.forEach((f) => f({ dataType: 'source', tile: {} })) })
+    act(() => { vi.advanceTimersByTime(LOAD_TIMEOUT_MS + 1) })
+    expect(onFail).not.toHaveBeenCalled()
+  })
+
   it('CONTRAPROVA: carregou antes do prazo → sem falha', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const onFail = vi.fn()
@@ -335,15 +346,25 @@ describe('Mapa · servidor de tiles próprio', () => {
     expect(tileUrlProblem('javascript:alert(1)//{z}{x}{y}')).toBe('https')
   })
 
-  it('tiles em uso: o próprio só se válido; senão CARTO escuro/claro pelo tema', () => {
-    expect(tileUrls('https://t.exemplo.org/{z}/{x}/{y}.png', true)).toEqual(['https://t.exemplo.org/{z}/{x}/{y}.png'])
-    expect(tileUrls('http://t.exemplo.org/{z}/{x}/{y}.png', true)).toEqual([...CARTO_DARK_TILES])
-    expect(tileUrls(undefined, false)).toEqual([...CARTO_LIGHT_TILES])
-    const style = buildMapStyle(undefined, true)
-    expect(style.sources.base!.tiles[0]).toMatch(/dark_all/)
-    // Sem glyphs/sprite: nenhuma fonte ou ícone de terceiros.
-    expect(Object.keys(style)).not.toContain('glyphs')
-    expect(Object.keys(style)).not.toContain('sprite')
+  it('mapa em uso: o próprio só se válido; senão o OpenFreeMap escuro/claro pelo tema', () => {
+    const own = buildMapStyle('https://t.exemplo.org/{z}/{x}/{y}.png', true)
+    expect(typeof own).toBe('object')
+    const raster = own as Exclude<typeof own, string>
+    expect(raster.sources.base!.tiles).toEqual(['https://t.exemplo.org/{z}/{x}/{y}.png'])
+    // Servidor próprio: sem glyphs/sprite, nenhuma fonte ou ícone de terceiros.
+    expect(Object.keys(raster)).not.toContain('glyphs')
+    expect(Object.keys(raster)).not.toContain('sprite')
+    // Inválido (http) ou ausente: o estilo padrão do tema.
+    expect(buildMapStyle('http://t.exemplo.org/{z}/{x}/{y}.png', true)).toBe(OPENFREEMAP_DARK_STYLE)
+    expect(buildMapStyle(undefined, false)).toBe(OPENFREEMAP_LIGHT_STYLE)
+    expect(usesDefaultTiles(undefined)).toBe(true)
+    expect(usesDefaultTiles('https://t.exemplo.org/{z}/{x}/{y}.png')).toBe(false)
+  })
+
+  it('CONTRAPROVA: o CARTO (que passou a exigir chave) não é mais usado', () => {
+    for (const dark of [true, false]) {
+      expect(JSON.stringify(buildMapStyle(undefined, dark))).not.toMatch(/cartocdn/)
+    }
   })
 
   it('PROVA (Ajustes): URL inválida mostra o motivo e não salva; válida salva', async () => {
@@ -360,7 +381,7 @@ describe('Mapa · servidor de tiles próprio', () => {
     await waitFor(() => expect(usePrefsStore.getState().map_tile_url_template).toBe('https://tiles.exemplo.org/{z}/{x}/{y}.png'))
   })
 
-  it('com servidor próprio, a atribuição não fala em CARTO e o mapa usa só ele', async () => {
+  it('com servidor próprio, a atribuição não fala em OpenFreeMap e o mapa usa só ele', async () => {
     H.webgl = true
     usePrefsStore.setState({ map_tile_url_template: 'https://t.exemplo.org/{z}/{x}/{y}.png' })
     H.posts = [post('a', 'p1', SALVADOR), post('b', 'p2', SALVADOR), post('c', 'p3', SALVADOR)]
@@ -371,7 +392,7 @@ describe('Mapa · servidor de tiles próprio', () => {
     expect(style.sources.base.tiles).toEqual(['https://t.exemplo.org/{z}/{x}/{y}.png'])
     const attr = screen.getByTestId('map-attribution').textContent ?? ''
     expect(attr).toMatch(/OpenStreetMap/)
-    expect(attr).not.toMatch(/CARTO/)
+    expect(attr).not.toMatch(/OpenFreeMap/)
     expect(attr).toMatch(/tiles do seu servidor/)
   })
 })
@@ -403,14 +424,14 @@ describe('Mapa · "Sem mapa externo"', () => {
     expect(H.loadCalls).toBe(0)
   })
 
-  it('CONTRAPROVA: desligado (padrão) com WebGL → mapa de fundo com créditos OSM/CARTO e "tiles externos"', async () => {
+  it('CONTRAPROVA: desligado (padrão) com WebGL → mapa de fundo com créditos OSM/OpenFreeMap e "tiles externos"', async () => {
     H.webgl = true
     H.posts = [post('a', 'p1', SALVADOR), post('b', 'p2', SALVADOR), post('c', 'p3', SALVADOR)]
     render(createElement(MapScreen, { variant: 'page' }))
     await screen.findByTestId('spread-map')
     const attr = screen.getByTestId('map-attribution')
     expect(attr.textContent).toMatch(/OpenStreetMap/)
-    expect(attr.textContent).toMatch(/CARTO/)
+    expect(attr.textContent).toMatch(/OpenFreeMap/)
     const btn = screen.getByRole('button', { name: /Tiles externos/ })
     expect(btn.textContent).toBe('tiles externos')
   })
@@ -491,5 +512,32 @@ describe('Mapa · malha no tempo e reduzir movimento', () => {
     expect(b[0][0]).toBeLessThanOrEqual(-38.5)
     expect(b[1][1]).toBeGreaterThanOrEqual(-8.4) // Recife com 1 pessoa → Pernambuco
     expect(modelBounds({ points: [], arcs: [], startAt: 0, endAt: 1 })).toBeNull()
+  })
+})
+
+// ─── r4 · rótulos do mapa padrão em pt-BR ───────────────────────────────
+
+import { isPlaceLabelLayer, localizeMapLabels, PT_NAME } from '../src/components/Map/mapLabels'
+
+describe('r4 · rótulos do OpenFreeMap em português, sem caixa-alta', () => {
+  const layers = [
+    { id: 'place_country_major', type: 'symbol', layout: { 'text-field': ['get', 'name:latin'], 'text-transform': 'uppercase' } },
+    { id: 'water_name', type: 'symbol', layout: { 'text-field': ['get', 'name:latin'] } },
+    { id: 'label_country_1', type: 'symbol', layout: { 'text-field': ['get', 'name:latin'] } },
+    { id: 'highway_name_motorway', type: 'symbol', layout: { 'text-field': ['get', 'ref'] } },
+    { id: 'road', type: 'line', layout: {} },
+  ]
+  it('PROVA: lugar e água passam a name:pt, sem uppercase nem espaçamento', () => {
+    const calls: Array<[string, string, unknown]> = []
+    const n = localizeMapLabels({ getStyle: () => ({ layers }), setLayoutProperty: (l, p, v) => calls.push([l, p, v]) })
+    expect(n).toBe(3)
+    expect(calls).toContainEqual(['label_country_1', 'text-field', PT_NAME])
+    expect(calls).toContainEqual(['place_country_major', 'text-field', PT_NAME])
+    expect(calls).toContainEqual(['place_country_major', 'text-transform', 'none'])
+    expect(calls).toContainEqual(['water_name', 'text-letter-spacing', 0])
+  })
+  it('CONTRAPROVA: rodovia e camada sem texto ficam como vêm', () => {
+    expect(isPlaceLabelLayer(layers[3]!)).toBe(false)
+    expect(isPlaceLabelLayer(layers[4]!)).toBe(false)
   })
 })

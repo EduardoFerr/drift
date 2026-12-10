@@ -167,12 +167,14 @@ export default defineConfig(async (): Promise<UserConfig> => ({
             },
           },
           {
-            // Tiles do CARTO — bom cachear pra mapa funcionar offline depois
-            // que o user abriu uma vez.
-            urlPattern: /^https:\/\/[a-d]\.basemaps\.cartocdn\.com\//,
-            handler: 'CacheFirst',
+            // Mapa de fundo (OpenFreeMap: style, tiles vetoriais, fontes e
+            // ícones). Cacheia para o mapa abrir offline depois do 1º uso.
+            // StaleWhileRevalidate: o style aponta para a versão atual dos
+            // tiles, então não pode ficar preso numa cópia velha.
+            urlPattern: /^https:\/\/tiles\.openfreemap\.org\//,
+            handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'carto-tiles',
+              cacheName: 'map-tiles',
               expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 7 },
             },
           },

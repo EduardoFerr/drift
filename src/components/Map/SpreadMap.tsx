@@ -19,7 +19,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useMemo, useRef } from 'react'
 import type { MapMode, MapModel } from '../../lib/map-view'
-import type { RasterStyle } from '../../lib/map-tiles'
+import type { MapStyle } from '../../lib/map-tiles'
 import {
   arcColor,
   buildVisSegs,
@@ -45,11 +45,11 @@ export interface SpreadMapProps {
   /** Resumo para leitor de tela (o canvas é uma imagem). */
   label: string
   /**
-   * Style spec do MapLibre (buildMapStyle em src/lib/map-tiles.ts: CARTO
-   * ou o servidor próprio). Montado no MapScreen: assim este chunk não
+   * Style spec do MapLibre (buildMapStyle em src/lib/map-tiles.ts:
+   * OpenFreeMap ou o servidor próprio). Montado no MapScreen: assim este chunk não
    * importa nada do chunk do MapScreen além de tipos.
    */
-  mapStyle: RasterStyle
+  mapStyle: MapStyle
   dark: boolean
   /** Enquadramento inicial (Configurações › Mapa). */
   framing: MapView

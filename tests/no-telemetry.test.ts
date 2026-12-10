@@ -239,7 +239,7 @@ describe('Marshall finding: sovereignty endpoints customizáveis via UserPrefs',
 
   // v3.1 rodada 3: o mapa de fundo (MapLibre + deck.gl) voltou à tela Mapa.
   // O único pedido de tile a servidor de mapa sai de lá — URLs só em
-  // src/lib/map-tiles.ts (CARTO ou o servidor próprio da pessoa), MapLibre
+  // src/lib/map-tiles.ts (OpenFreeMap ou o servidor próprio da pessoa), MapLibre
   // e deck.gl só nos arquivos do chunk preguiçoso do mapa. Com "Sem mapa
   // externo", nada é pedido (CityMap, SVG local).
   it('tile de mapa só é pedido pelo mapa de fundo (arquivos conhecidos)', () => {
@@ -255,12 +255,12 @@ describe('Marshall finding: sovereignty endpoints customizáveis via UserPrefs',
     for (const f of files) {
       const src = readFileSync(f, 'utf8')
       const rel = f.replace(/\\/g, '/')
-      if (!TILE_URLS.has(rel)) expect(src, f).not.toMatch(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org/)
+      if (!TILE_URLS.has(rel)) expect(src, f).not.toMatch(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org|tiles\.openfreemap\.org/)
       if (!MAP_LIBS.has(rel)) expect(src, f).not.toMatch(/['"]maplibre-gl['"/]|['"]@deck\.gl\//)
     }
   })
 
-  it('tiles: servidor próprio só https com {z}{x}{y}; sem ele, CARTO', () => {
+  it('tiles: servidor próprio só https com {z}{x}{y}; sem ele, OpenFreeMap', () => {
     const src = readFileSync('src/lib/map-tiles.ts', 'utf8')
     expect(src).toMatch(/startsWith\('https:\/\/'\)/)
     expect(src).toMatch(/\{z\}[\s\S]*\{x\}[\s\S]*\{y\}/)

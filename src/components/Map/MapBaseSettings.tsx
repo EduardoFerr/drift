@@ -27,7 +27,7 @@ export function MapBaseSettings() {
       <Note>
         {externalOff
           ? 'O mapa mostra lugares e caminhos sobre uma grade, sem ruas nem fronteiras.'
-          : 'Por padrão, as imagens do mapa vêm do CARTO, com dados do OpenStreetMap. Esse servidor vê o seu endereço de internet quando o mapa carrega.'}
+          : 'Por padrão, as imagens do mapa vêm do OpenFreeMap, com dados do OpenStreetMap. Esse servidor vê o seu endereço de internet quando o mapa carrega.'}
       </Note>
     </>
   )
