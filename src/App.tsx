@@ -301,6 +301,8 @@ function App() {
   // mecanismo via key especial '__publish__' (não colide com event.id hex).
   const [gpsCapturing, setGpsCapturing] = useState<Set<string>>(new Set())
   const [showCreate, setShowCreate] = useState(false)
+  // Algum painel cobre o feed: camada (seção, folha, tela cheia) ou o Novo drift.
+  const feedCovered = layerCount > 0 || showCreate
 
   // v3.1 leva 3 (14d): "Usar aqui" em outra aba pede para esta parar.
   useEffect(() => {
@@ -1168,6 +1170,7 @@ function App() {
     // User feedback 2026-05-08.
     <div className="mx-auto flex h-[100dvh] max-w-md flex-col border-drift-border font-sans text-sm sm:border-x">
       <HomeHeader
+        covered={feedCovered}
         identity={boot.identity}
         userWeight={userWeight}
         devSeedActive={boot.devSeedActive}
@@ -1247,6 +1250,11 @@ function App() {
         className={`relative min-h-0 flex-1 overflow-hidden ${
           slimMode ? 'p-0' : 'px-4 pt-3 pb-[88px]'
         }`}
+        // Painel por cima (Mapa, Atividade, Perfil, folhas, Novo drift):
+        // o feed sai da árvore de acessibilidade e do Tab (a11y N3).
+        aria-hidden={feedCovered || undefined}
+        // @ts-expect-error -- inert é atributo HTML válido; React 18 não tipa
+        inert={feedCovered ? '' : undefined}
       >
         {/* V-6 (2026-05-29, Lily): GPS-error banner FLUTUANTE. Overlay
             absolute (não reflow) ancorado ao topo de <main> — como <main>
@@ -1522,6 +1530,7 @@ function App() {
  * Em V8, esses callbacks NÃO são consumidos — apenas tipados.
  */
 function HomeHeader({
+  covered = false,
   identity,
   userWeight,
   devSeedActive,
@@ -1531,6 +1540,8 @@ function HomeHeader({
   onOpenProfile,
   onActiveTabTap,
 }: {
+  /** Um painel cobre o feed: o cabeçalho sai do leitor de tela e do Tab. */
+  covered?: boolean
   identity: DriftIdentity | null
   userWeight: { weight: number; engagement: number; antiquity: number; maxSubposts: number }
   /** Dev-seed ativo (Sprint N+5): mostra badge "DEV SEED" pra distinguir
@@ -1571,9 +1582,9 @@ function HomeHeader({
       className="relative z-20 shrink-0 pt-2"
       animate={{ y: slim ? '-110%' : '0%', opacity: slim ? 0 : 1 }}
       transition={{ type: 'spring', stiffness: 260, damping: 30, mass: 0.8 }}
-      aria-hidden={slim || undefined}
+      aria-hidden={slim || covered || undefined}
       // @ts-expect-error -- inert é HTML attribute valid mas React 18 não tipa
-      inert={slim ? '' : undefined}
+      inert={slim || covered ? '' : undefined}
       style={{
         // Slim: header sai do layout flow (position: fixed-like) pra card
         // expandir realmente. Sem isso, header `shrink-0` mantém o slot
