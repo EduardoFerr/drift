@@ -59,7 +59,8 @@ function installDb() {
     }
     if (sql.includes('FROM follows WHERE following_pub')) return [{ follower_pub: LIA, created_at: T0 + 3 * H }] as never
     if (sql.includes('FROM posts WHERE author_pub')) return [{ id: POST_ID, created_at: T0, location: loc(PLACES.belem) }] as never
-    if (sql.includes('FROM spreads WHERE post_id')) {
+    // RS-02: o Caminho lê `FROM spreads s WHERE s.post_id = ? AND <conta>`.
+    if (sql.includes('FROM spreads WHERE post_id') || /FROM spreads s\s+WHERE s\.post_id/.test(sql)) {
       return SPREADS.map((s) => ({ spreader_pub: s.pub, created_at: s.createdAt, location: s.location ? loc(s.location) : null })) as never
     }
     if (sql.includes('FROM comments WHERE post_id')) return COMMENTS.map((c) => ({ author_pub: c.pub, created_at: c.createdAt })) as never
