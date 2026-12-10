@@ -33,7 +33,7 @@
 
 import { signDriftEvent, publishToRelays, isHermeticPublish } from './nostr'
 import type { PublishResult } from './transport'
-import { DRIFT_KIND, CLIENT_ID, DRIFT_VERSION } from '../config/constants'
+import { DRIFT_KIND, CLIENT_ID, DRIFT_VERSION, DRIFT_LIMITS } from '../config/constants'
 import { normalizeLayout } from '../types/drift'
 import { buildImetaTag } from './nip94'
 import type { BlobMeta } from './nip94'
@@ -276,11 +276,12 @@ export interface ReportPostInput {
  */
 const NIP22_COMMENT_KIND = 1111
 
-/** Cap em chars de content de comment (Drift convention).
- *  Uniformizado com DRIFT_LIMITS.TEXT_MAX_CHARS (post text limit) em
- *  2026-05-08 (user feedback): mesma constante pra ambos previne
- *  divergência visual + força brevidade. 256 = power-of-2 byte-economy. */
-export const COMMENT_MAX_CHARS = 256
+/** Cap em chars de content de comment (Drift convention) ao ESCREVER.
+ *  É o mesmo limite do texto do post (DRIFT_LIMITS.TEXT_MAX_CHARS = 250):
+ *  antes era 256 e o contador mostrava "/250" no post e "/256" na
+ *  resposta. Quem recebe aceita até 1000 (`events.ts`), então baixar o
+ *  limite de escrita não quebra nada do que já existe na rede. */
+export const COMMENT_MAX_CHARS = DRIFT_LIMITS.TEXT_MAX_CHARS
 
 /**
  * Placeholder mínimo usado quando reply é só-imagem (texto vazio + blob).
