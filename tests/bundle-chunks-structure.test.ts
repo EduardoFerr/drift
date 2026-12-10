@@ -64,15 +64,19 @@ const EAGER_PRELOAD_EXPECTED: ReadonlyArray<string> = [
  * preload aparece.
  *
  * 2026-12-09: maplibre-gl, spreadMapLayers, SpreadMap e tesselator
- * saíram da lista — o mapa da v3.1 é SVG local (MapScreen), sem
- * maplibre/deck.gl no package.json. Manter nomes que nunca mais
- * existirão deixava o guard passando no vazio.
+ * saíram da lista — o mapa da v3.1 era SVG local (MapScreen).
+ * 2026-12-10 (rodada 3): o mapa de fundo (MapLibre + deck.gl) voltou à
+ * tela Mapa, atrás de import() — maplibre-gl, spreadMapLayers (deck.gl)
+ * e SpreadMap voltam à lista.
  */
 const LAZY_NOT_PRELOADED: ReadonlyArray<string> = [
   'vendor-identity',
   'helia-deps',
   'rebroadcast',
   'MapScreen',
+  'SpreadMap',
+  'spreadMapLayers',
+  'maplibre-gl',
   'ThreadView',
   'IdentityPanel',
   'IdentitySwitcher',
@@ -93,7 +97,10 @@ const REQUIRED_CHUNKS: ReadonlyArray<{ prefix: string; reason: string }> = [
   { prefix: 'vendor-identity', reason: 'V9.21 split — qrcode + bip39/bip32 lazy' },
   { prefix: 'nostr-extras', reason: 'V9.34c split — nip44/nip98 + ciphers lazy' },
   { prefix: 'helia-deps', reason: 'Track B (NIP-94 pin) super-lazy' },
-  { prefix: 'MapScreen', reason: 'Mapa v3.1 (SVG local) lazy via React.lazy em App.tsx' },
+  { prefix: 'MapScreen', reason: 'Mapa v3.1 lazy via React.lazy em App.tsx' },
+  { prefix: 'SpreadMap', reason: 'Mapa de fundo (MapLibre + deck.gl) lazy via React.lazy no MapScreen' },
+  { prefix: 'spreadMapLayers', reason: 'deck.gl (ArcLayer/ScatterplotLayer/MapboxOverlay) via import() em useMapDeps' },
+  { prefix: 'maplibre-gl', reason: 'MapLibre GL via import() em useMapDeps' },
 ]
 
 /**
@@ -283,6 +290,37 @@ describe('Bundle chunks structure — composition guard', () => {
         )
       },
     )
+  })
+
+  describe('mapa de fundo (MapLibre + deck.gl) só atrás de import()', () => {
+    /**
+     * Rodada 3 v3.1: o mapa de fundo voltou à tela Mapa. ~1.8 MB de
+     * MapLibre + deck.gl só podem baixar quando o Mapa abre com o mapa de
+     * fundo ligado. Defende: (1) o entry não referencia esses chunks; (2) o
+     * MapScreen só alcança o SpreadMap por import() dinâmico; (3) o SpreadMap
+     * só alcança maplibre-gl/spreadMapLayers por import() dinâmico.
+     */
+    const read = (prefix: string): string => {
+      const f = findChunk(inspection.assetFiles, prefix)
+      return f ? readFileSync(join(DIST_ASSETS, f), 'utf8') : ''
+    }
+    it.skipIf(!inspection.hasDist)('entry não referencia maplibre-gl, spreadMapLayers nem SpreadMap', () => {
+      expect(inspection.entrySource).not.toMatch(/maplibre-gl-[A-Za-z0-9_-]+\.js|spreadMapLayers-[A-Za-z0-9_-]+\.js|SpreadMap-[A-Za-z0-9_-]+\.js/)
+    })
+    it.skipIf(!inspection.hasDist)('MapScreen → SpreadMap só por import() dinâmico', () => {
+      const ms = read('MapScreen')
+      const sm = findChunk(inspection.assetFiles, 'SpreadMap')!
+      const name = sm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      expect(ms).toMatch(new RegExp(`import\\(\\s*["']\\./${name}["']\\s*\\)`))
+      expect(ms).not.toMatch(new RegExp(`from\\s*["']\\./${name}["']`))
+      expect(ms).not.toMatch(/from\s*["']\.\/(?:maplibre-gl|spreadMapLayers)-/)
+    })
+    it.skipIf(!inspection.hasDist)('SpreadMap → maplibre-gl/spreadMapLayers só por import() dinâmico', () => {
+      const sm = read('SpreadMap')
+      expect(sm).toMatch(/import\(\s*["']\.\/maplibre-gl-[A-Za-z0-9_-]+\.js["']\s*\)/)
+      expect(sm).toMatch(/import\(\s*["']\.\/spreadMapLayers-[A-Za-z0-9_-]+\.js["']\s*\)/)
+      expect(sm).not.toMatch(/from\s*["']\.\/(?:maplibre-gl|spreadMapLayers)-/)
+    })
   })
 
   describe('no unexpected vendor-* chunks (catches accidental split)', () => {
