@@ -4,7 +4,8 @@
  *
  * Rodada 2 (item 5): UMA regra só, a mesma do Caminho, da Atividade, do
  * Mapa e do Perfil — `reachFromPath` (post-path.ts):
- *   - pessoas = quem espalhou (distintas, sem o autor);
+ *   - pessoas = quem espalhou (distintas, sem o autor) com DRIFT que conta
+ *     (QA RS-02: `countedSpreaderSql`; aqui e nas miniaturas do Perfil);
  *   - cidades = lugares distintos EXIBIDOS (k-anonimato K = 3) entre a
  *     origem e quem espalhou, mostrado só quando alguém espalhou.
  * O app grava `city` vazia no local (geolocation.ts), então nada aqui lê
@@ -13,8 +14,25 @@
  */
 import { db } from './db'
 import { derivePostPath, reachFromPath } from './post-path'
+import { VOTE_MIN_ANTIQUITY_WEEKS, VOTE_MIN_WEIGHT } from './ranking'
 
 export { reachFromPath }
+
+/**
+ * QA RS-02 (2026-12): o "N espalharam" que os OUTROS veem conta só quem
+ * tem DRIFT que vale no score (`ranking.ts:countsAsSupport` — peso ≥ 4 e
+ * 2 semanas de âncora). Sem isto, 200 chaves novas faziam um golpe de
+ * score 0 exibir "200 espalharam": prova social fabricada, de graça.
+ *
+ * Condição SQL sobre uma linha de `spreads` com alias `alias`; os dois
+ * parâmetros vêm de `countedSpreaderParams`. `users.weight − engagement`
+ * é a antiguidade (ver `events.ts:recomputeRankingOnce`).
+ */
+export function countedSpreaderSql(alias: string): string {
+  return `EXISTS (SELECT 1 FROM users u WHERE u.npub = ${alias}.spreader_pub
+    AND u.weight >= ? AND u.weight - u.engagement >= ? - 1e-9)`
+}
+export const countedSpreaderParams: readonly number[] = [VOTE_MIN_WEIGHT, VOTE_MIN_ANTIQUITY_WEEKS]
 
 export interface PostReach {
   people: number
@@ -91,8 +109,10 @@ export async function loadPostReach(postId: string): Promise<PostReach> {
       [postId],
     ),
     db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
-      'SELECT spreader_pub, created_at, location FROM spreads WHERE post_id = ? ORDER BY created_at ASC, spreader_pub ASC',
-      [postId],
+      `SELECT s.spreader_pub, s.created_at, s.location FROM spreads s
+        WHERE s.post_id = ? AND ${countedSpreaderSql('s')}
+        ORDER BY s.created_at ASC, s.spreader_pub ASC`,
+      [postId, ...countedSpreaderParams],
     ),
   ])
   // Assinatura barata (texto) do que entra na conta; a parte cara é casar
