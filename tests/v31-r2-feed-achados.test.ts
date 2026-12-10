@@ -34,6 +34,7 @@ vi.mock('../src/components/Map/loaders', () => ({
   fallbackName: (p: string) => `anon…${p.slice(-6)}`,
   loadNames: vi.fn(async () => new Map()),
   loadAreaPosts: (...a: unknown[]) => H.loadAreaPosts(...a),
+  loadAreaSpreads: vi.fn(async () => []),
   countFollows: vi.fn(async () => 0),
   loadPostPath: vi.fn(async () => null),
 }))

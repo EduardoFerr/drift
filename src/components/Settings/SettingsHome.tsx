@@ -183,7 +183,7 @@ export function SettingsHome({
           <Row
             icon="mapa"
             label="Mapa"
-            sub="Enquadramento ao abrir o mapa"
+            sub="Enquadramento e mapa de fundo"
             onClick={() => open('mapview', MapViewCard)}
           />
         </Group>

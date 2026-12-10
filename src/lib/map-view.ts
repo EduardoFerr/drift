@@ -1,8 +1,9 @@
 /**
  * Mapa v3.1 (tela 05) — agregação por lugar e projeção sobre grade, offline.
  *
- * Nada de tiles nem de biblioteca de mapa: cada lugar vira um ponto numa
- * grade de latitude/longitude desenhada em SVG. Puro (§7).
+ * O modelo não sabe de tiles nem de biblioteca de mapa: lugares (já com
+ * k-anonimato) e arcos com horário. Quem desenha é o MapLibre + deck.gl
+ * (SpreadMap, com mapa de fundo) ou o SVG local (CityMap, sem). Puro (§7).
  */
 
 import type { GeoPoint } from '../types/drift'
@@ -33,6 +34,22 @@ export interface MapArc {
   from: Place
   to: Place
   at: number
+  /** Global/Sua rede: quantos Drifts fizeram esse caminho. */
+  count?: number
+}
+
+/**
+ * Um Drift com local dos dois lados: o post saiu de `from` (local do
+ * autor no post) e foi espalhado em `to` (local de quem espalhou).
+ * Base da malha (arcos) do Mapa Global e Sua rede.
+ */
+export interface AreaSpreadInput {
+  postId: string
+  authorPub: string
+  from: Pick<GeoPoint, 'lat' | 'lng'> | null
+  spreaderPub: string
+  to: Pick<GeoPoint, 'lat' | 'lng'> | null
+  createdAt: number
 }
 
 export interface MapModel {
@@ -46,16 +63,34 @@ export const DAY_SEC = 24 * 3600
 
 /**
  * Global / Sua rede: posts das últimas 24 h com local, por lugar exibido.
- * O k-anonimato conta AUTORES distintos por cidade.
+ * O k-anonimato conta PESSOAS distintas por cidade — autores dos posts e,
+ * quando há malha, também quem espalhou (os dois lados de cada arco).
+ *
+ * `spreads` (opcional) vira a malha: um arco por par de lugares EXIBIDOS
+ * (já arredondados cidade→estado pelo mesmo k-anonimato dos pontos), com
+ * o horário do primeiro Drift e quantos Drifts fizeram o caminho. Drift
+ * dentro do mesmo lugar não vira arco.
  */
 export function deriveAreaMap(
   posts: readonly AreaPostInput[],
   now: number,
   windowSec: number = DAY_SEC,
+  spreads: readonly AreaSpreadInput[] = [],
 ): MapModel {
   const from = now - windowSec
   const inWindow = posts.filter((p) => p.location && p.createdAt >= from && p.createdAt <= now)
-  const display = assignDisplayPlaces(inWindow, (p) => p.location, (p) => p.authorPub)
+  const mesh = spreads.filter(
+    (s) => s.from && s.to && s.spreaderPub !== s.authorPub && s.createdAt >= from && s.createdAt <= now,
+  )
+  // Um só conjunto de pessoas para o k-anonimato: pontos e arcos usam o
+  // mesmo lugar exibido (nunca "Salvador" no arco e "Bahia" no ponto).
+  type Item = { pub: string; loc: Pick<GeoPoint, 'lat' | 'lng'> | null }
+  const items: Item[] = inWindow.map((p) => ({ pub: p.authorPub, loc: p.location }))
+  for (const s of mesh) {
+    items.push({ pub: s.authorPub, loc: s.from }, { pub: s.spreaderPub, loc: s.to })
+  }
+  const allPlaces = assignDisplayPlaces(items, (it) => it.loc, (it) => it.pub)
+  const display = allPlaces.slice(0, inWindow.length)
   const byKey = new Map<string, MapPoint & { pubs: Set<string> }>()
   inWindow.forEach((p, i) => {
     const place = display[i]
@@ -73,7 +108,21 @@ export function deriveAreaMap(
   const points = [...byKey.values()]
     .map(({ pubs: _p, ...rest }) => rest)
     .sort((a, b) => b.count - a.count || (a.place.key < b.place.key ? -1 : 1))
-  return { points, arcs: [], startAt: from, endAt: now }
+
+  const arcByKey = new Map<string, MapArc & { count: number }>()
+  mesh.forEach((s, i) => {
+    const a = allPlaces[inWindow.length + i * 2]
+    const b = allPlaces[inWindow.length + i * 2 + 1]
+    if (!a || !b || a.key === b.key) return
+    const key = `${a.key}>${b.key}`
+    const arc = arcByKey.get(key)
+    if (!arc) arcByKey.set(key, { from: a, to: b, at: s.createdAt, count: 1 })
+    else { arc.count += 1; arc.at = Math.min(arc.at, s.createdAt) }
+  })
+  const arcs = [...arcByKey.values()].sort(
+    (x, y) => x.at - y.at || (`${x.from.key}>${x.to.key}` < `${y.from.key}>${y.to.key}` ? -1 : 1),
+  )
+  return { points, arcs, startAt: from, endAt: now }
 }
 
 /** Este post: lugares do caminho (pessoas por lugar) + arcos estimados. */

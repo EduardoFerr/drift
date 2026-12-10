@@ -152,13 +152,13 @@ describe('CWV conformance — bundle size budget + dist artifacts', () => {
     )
 
     it.skipIf(!inspection.hasDist)(
-      'MapScreen/rebroadcast NÃO aparecem em modulepreload (lazy)',
+      'MapScreen/mapa de fundo/rebroadcast NÃO aparecem em modulepreload (lazy)',
       () => {
-        // Mesma família de filter (CWV-2 §3.1). O mapa era MapLibre +
-        // deck.gl (1.5+ MB); na v3.1 virou SVG local no chunk MapScreen,
-        // lazy via React.lazy. Defesa equivalente pelo nome real.
+        // Mesma família de filter (CWV-2 §3.1). O mapa de fundo é MapLibre
+        // + deck.gl (~1.8 MB: maplibre-gl, spreadMapLayers, SpreadMap),
+        // atrás do chunk MapScreen, lazy via React.lazy.
         const lazyPreloads = inspection.modulepreloads.filter((p) =>
-          /^(?:MapScreen|rebroadcast)-/.test(p),
+          /^(?:MapScreen|SpreadMap|spreadMapLayers|maplibre-gl|rebroadcast)-/.test(p),
         )
         expect(lazyPreloads).toEqual([])
       },

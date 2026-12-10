@@ -433,10 +433,14 @@ describe('PostViewer — ligação da leva 2', () => {
     }
   })
 
-  it('contraprova: sem MapLibre nem deck.gl no package.json', () => {
-    const pkg = JSON.parse(SRC('package.json')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> }
-    const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
-    expect(deps.filter((d) => d === 'maplibre-gl' || d.startsWith('@deck.gl/'))).toEqual([])
+  // Rodada 3: MapLibre + deck.gl voltaram, mas só na tela Mapa (chunk
+  // preguiçoso). O post continua sem mini-mapa.
+  it('contraprova: MapLibre e deck.gl só no mapa da tela Mapa, nunca no post', () => {
+    const pkg = JSON.parse(SRC('package.json')) as { dependencies?: Record<string, string> }
+    const deps = Object.keys(pkg.dependencies ?? {})
+    expect(deps).toContain('maplibre-gl')
+    expect(POST_VIEWER).not.toMatch(/maplibre|deck\.gl|SpreadMap|useMapDeps/)
+    expect(existsSync(join(__dirname, '..', 'src/components/Map/SpreadMap.tsx'))).toBe(true)
   })
 })
 
