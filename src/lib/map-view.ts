@@ -238,3 +238,23 @@ export function hhmm(at: number): string {
   const d = new Date(at * 1000)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
+
+const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const
+const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] as const
+
+/**
+ * Dia e hora para os extremos da linha do tempo do Mapa, na hora local:
+ * "hoje 14:30", "ontem 09:10", "ter 14:30" (até 6 dias) ou "10 dez, 14:30".
+ * Um caminho de 35 h que mostra só "10:56 → 21:31" esconde que virou o dia.
+ */
+export function dayTime(at: number, now: number = Math.floor(Date.now() / 1000)): string {
+  const d = new Date(at * 1000)
+  const today = new Date(now * 1000)
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const days = Math.round((startOf(today) - startOf(d)) / 86_400_000)
+  const time = hhmm(at)
+  if (days === 0) return `hoje ${time}`
+  if (days === 1) return `ontem ${time}`
+  if (days > 1 && days < 7) return `${WEEKDAYS[d.getDay()]} ${time}`
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${time}`
+}
