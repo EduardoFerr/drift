@@ -140,7 +140,7 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
           className="flex w-full items-center justify-between rounded-2xl border border-drift-accent2/30 bg-drift-surface/50 px-5 py-4 text-left transition-colors hover:bg-drift-accent2/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
         >
           <div className="min-w-0">
-            <div className="font-display text-[14px] font-bold uppercase tracking-tag text-drift-accent2">
+            <div className="font-display text-[14px] font-bold first-letter:uppercase text-drift-accent2">
               ↗ descobrir relays
             </div>
             <p className="mt-0.5 font-sans text-[10px] text-drift-muted/60">
@@ -236,13 +236,13 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
                 </span>
                 <button
                   onClick={() => void setRelayEnabled(r.url, !r.enabled)}
-                  className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-2 py-0.5 text-[10px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2"
+                  className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-2 py-0.5 text-[10px] first-letter:uppercase text-drift-muted/70 transition-colors hover:border-drift-accent2/30 hover:text-drift-accent2"
                 >
                   {r.enabled ? 'pausar' : 'ativar'}
                 </button>
                 <button
                   onClick={() => void removeRelay(r.url)}
-                  className="rounded-lg border border-drift-danger/20 bg-drift-danger/5 px-2 py-0.5 text-[10px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/10"
+                  className="rounded-lg border border-drift-danger/20 bg-drift-danger/5 px-2 py-0.5 text-[10px] first-letter:uppercase text-drift-danger transition-colors hover:bg-drift-danger/10"
                 >
                   remover
                 </button>
@@ -270,7 +270,7 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
             <button
               onClick={handleAdd}
               disabled={adding || !newUrl.trim()}
-              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] first-letter:uppercase font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {adding ? 'adicionando…' : '⊕ adicionar relay'}
             </button>
@@ -304,14 +304,14 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
             <button
               onClick={handleImport}
               disabled={importing || !importNpub.trim()}
-              className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] first-letter:uppercase text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {importing ? 'buscando…' : '↓ buscar lista'}
             </button>
             <button
               onClick={handlePublish}
               disabled={publishing || list.filter((r) => r.enabled).length === 0}
-              className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] first-letter:uppercase text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {publishing ? 'publicando…' : '↗ publicar'}
             </button>

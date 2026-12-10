@@ -135,7 +135,7 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
           <div className="mt-[22px] text-drift-text">
             <Wordmark size={44} />
           </div>
-          <h2 id="drift-onb-title" className={`${TITLE} mt-6`}>
+          <h2 id="drift-onb-title" tabIndex={-1} data-autofocus className={`outline-none ${TITLE} mt-6`}>
             Ideia boa pega.
           </h2>
           <p className={LEAD}>Aqui um post só anda quando alguém passa adiante. Ninguém escolhe por você.</p>
@@ -150,7 +150,7 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
     case 'swipes':
       body = (
         <div className="flex-1 px-[22px] pt-5">
-          <h2 id="drift-onb-title" className={TITLE}>
+          <h2 id="drift-onb-title" tabIndex={-1} data-autofocus className={`outline-none ${TITLE}`}>
             Arrastar só navega.
           </h2>
           <p className={LEAD}>Para cima, o próximo. Para baixo, o anterior. Para os lados, as partes do post.</p>
@@ -190,7 +190,7 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
     case 'identity':
       body = (
         <div className="flex-1 px-[22px] pt-5">
-          <h2 id="drift-onb-title" className={TITLE}>
+          <h2 id="drift-onb-title" tabIndex={-1} data-autofocus className={`outline-none ${TITLE}`}>
             Sua chave é sua conta.
           </h2>
           <p className={LEAD}>
@@ -226,7 +226,7 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
     case 'location':
       body = (
         <div className="flex-1 px-[22px] pt-5">
-          <h2 id="drift-onb-title" className={TITLE}>
+          <h2 id="drift-onb-title" tabIndex={-1} data-autofocus className={`outline-none ${TITLE}`}>
             Local fica desligado.
           </h2>
           <p className={LEAD}>
@@ -271,7 +271,7 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
     case 'stamp':
       body = (
         <div className="flex-1 px-[22px] pt-5">
-          <h2 id="drift-onb-title" className={TITLE}>
+          <h2 id="drift-onb-title" tabIndex={-1} data-autofocus className={`outline-none ${TITLE}`}>
             Registrar a data da sua conta.
           </h2>
           <p className={LEAD}>
