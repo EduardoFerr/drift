@@ -135,6 +135,12 @@ audits só por feio. Defer documentado > silence.
 - **Issue original:** 5 veteranos (weight≥75, 2pts cada) coordenados
   atingem threshold em comunidade média (~10k users → threshold 10pts)
   sem precisar Sybil farming.
+- **Atualização 2026-12 (QA RS-03b/RS-04):** a denúncia só conta com
+  aval independente (endosso de ≥ 2 pessoas que não denunciaram o mesmo
+  post, ≥ 4 pontos). Chaves com tempo e sem engajamento não moderam, e o
+  endosso entre co-denunciantes não serve de aval. O autor tem carência
+  de 1 post moderado antes do −15. Continua aberto: dois grupos que se
+  avalizam em cruz (custo dobrado, rastro público).
 - **Mitigation parcial shipada:**
   - Função pura `calculateEffectiveReportWeight(reportWeight, ageMs,
     halfLifeMs)` em `moderation.ts`
