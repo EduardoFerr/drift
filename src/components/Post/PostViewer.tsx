@@ -730,7 +730,7 @@ export function PostViewer({
               data-testid="drift-sink-bar"
             >
               <RailButton
-                label="Drift"
+                label={myAction === 'spread' ? 'Drift dado' : 'Drift'}
                 ariaLabel={myAction === 'spread' ? 'Drift dado' : 'Drift'}
                 pressed={myAction === 'spread'}
                 disabled={pendingAction !== null}
@@ -1042,9 +1042,15 @@ function RailButton({
   onClick: () => void
   children: React.ReactNode
 }) {
+  // Drift dado (item 1 da revisão de UX): cores invertidas + selo de
+  // check + rótulo "Drift dado", como o "Repostado" do Threads/X. Só o
+  // anel em volta do vermelho passava despercebido.
+  const doneRed = tone === 'red' && pressed
   const circle =
     tone === 'red'
-      ? `bg-drift-red text-drift-on-red ${pressed ? 'ring-4 ring-drift-red/35' : ''}`
+      ? pressed
+        ? 'bg-drift-surface text-drift-red shadow-[inset_0_0_0_2.5px_var(--drift-red)]'
+        : 'bg-drift-red text-drift-on-red'
       : pressed
       ? 'bg-drift-text text-drift-bg'
       : overImage
@@ -1069,6 +1075,15 @@ function RailButton({
       >
         {children}
       </span>
+      {doneRed && (
+        <span
+          aria-hidden="true"
+          data-testid="drift-done-check"
+          className="absolute -right-1 top-[30px] flex h-[22px] w-[22px] items-center justify-center rounded-full bg-drift-red text-drift-on-red ring-2 ring-drift-surface"
+        >
+          <Icon name="check" size={14} strokeWidth={3} />
+        </span>
+      )}
       {badge !== undefined && (
         <b className="absolute -right-1.5 -top-1 flex h-5 min-w-[22px] items-center justify-center rounded-[10px] bg-drift-text px-[5px] font-mono text-[11px] font-semibold text-drift-bg">
           {badge}
@@ -1076,7 +1091,13 @@ function RailButton({
       )}
       <span
         aria-hidden="true"
-        className={`text-[11px] font-semibold ${overImage ? 'text-white/90 [text-shadow:0_1px_3px_rgba(0,0,0,.5)]' : 'text-drift-muted'}`}
+        className={`whitespace-nowrap text-[11px] font-semibold ${
+          overImage
+            ? 'text-white/90 [text-shadow:0_1px_3px_rgba(0,0,0,.5)]'
+            : doneRed
+            ? 'text-drift-text'
+            : 'text-drift-muted'
+        }`}
       >
         {label}
       </span>

@@ -35,7 +35,8 @@ import {
   type PendingDeferred,
 } from './lib/deferred-action'
 import { decideShortcut, isTextField } from './lib/drift-shortcuts'
-import { UndoToast, ShortcutConfirmPopover } from './components/Feed/UndoToast'
+import { UndoToast, ShortcutConfirmPopover, DriftSentToast, type DriftSent } from './components/Feed/UndoToast'
+import { driftCountsInReach } from './lib/vote-rules'
 import { StatusBand } from './components/Feed/StatusBand'
 import { Icon, Wordmark } from './components/Brand/Brand'
 import {
@@ -239,6 +240,8 @@ function App() {
   const deferredPostsRef = useRef(new Map<string, Post>())
   const deferredRunRef = useRef<(kind: DeferredKind, postId: string) => void>(() => {})
   const [pendingDeferred, setPendingDeferred] = useState<PendingDeferred | null>(null)
+  // Item 1 da revisão de UX: "Drift enviado" depois da janela de Desfazer.
+  const [driftSent, setDriftSent] = useState<DriftSent | null>(null)
   const deferredRef = useRef<DeferredAction | null>(null)
   if (!deferredRef.current) {
     deferredRef.current = createDeferredAction({
@@ -1066,6 +1069,9 @@ function App() {
         authorPub: post.authorPub,
         ...(location ? { location } : {}),
       })
+      // Saiu: confirma como um "Repostado". Conta nova é avisada de que o
+      // "espalharam" ainda não sobe com o Drift dela (mesma regra do card).
+      setDriftSent({ key: Date.now(), newAccount: !driftCountsInReach(userWeight) })
     } catch (err) {
       clearTimeout(safetyTimeout)
       console.error('spread failed', err)
@@ -1137,6 +1143,7 @@ function App() {
     const cur = deferredRef.current!.pending
     if (cur && cur.postId === post.id && cur.kind === kind) return
     deferredPostsRef.current.set(post.id, post)
+    setDriftSent(null)
     deferredRef.current!.schedule(kind, post.id)
   }
 
@@ -1354,9 +1361,12 @@ function App() {
                     next: nextHomePost,
                   }}
                   myAction={
+                    // Janela de Desfazer → enviando → confirmado: o botão
+                    // fica "dado" o tempo todo (sem piscar de volta enquanto
+                    // o evento não volta dos relays).
                     pendingDeferred?.postId === currentPost.id
                       ? pendingDeferred.kind
-                      : (myActions[currentPost.id] ?? null)
+                      : (pending[currentPost.id] ?? myActions[currentPost.id] ?? null)
                   }
                   onSpread={() => requestDriftAction('spread', currentPost)}
                   onBury={() => requestDriftAction('bury', currentPost)}
@@ -1372,6 +1382,14 @@ function App() {
         ) : null}
       </main>
       <UndoToast pending={pendingDeferred} onUndo={() => deferredRef.current?.undo()} />
+      <DriftSentToast
+        sent={pendingDeferred ? null : driftSent}
+        onDone={() => setDriftSent(null)}
+        onExplain={() => {
+          setDriftSent(null)
+          pushLayer({ id: 'guia', component: GuideCard, props: { initialSection: 'algos' } })
+        }}
+      />
       <ShortcutConfirmPopover kind={shortcutConfirm} />
 
       {/* V9 — Compose overlay full-page (substitui o modal V7).
