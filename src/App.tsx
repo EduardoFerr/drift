@@ -276,7 +276,18 @@ function App() {
     openSection({
       id: 'profile',
       component: ProfileScreen,
-      props: { identity: boot.identity, variant: 'tab', onOpenSettings: openSettings },
+      props: {
+        identity: boot.identity,
+        variant: 'tab',
+        onOpenSettings: openSettings,
+        // Os posts da grade do próprio perfil abrem o post (antes: desativados).
+        onOpenPost: (postId: string) => {
+          void import('./lib/feed').then(async ({ getPostById }) => {
+            const post = await getPostById(postId)
+            if (post) setDeepLinkedPost(post)
+          })
+        },
+      },
     })
   }
   const navSection = useLayerStack((s) => activeSection(s.layers))
@@ -349,7 +360,9 @@ function App() {
       props: {
         onOpenIdentity: () => {
           popLayer({ id: 'onboarding' })
-          pushLayer({ id: 'identity', component: IdentityPanel })
+          // O painel precisa da identidade (sem ela, quebra em nsecBech32).
+          const identity = useBootStore.getState().identity
+          if (identity) pushLayer({ id: 'identity', component: IdentityPanel, props: { identity } })
         },
       },
     })
@@ -1783,7 +1796,10 @@ function EndOfFeed({
             <HintChip
               rule={backupRule}
               label="⚠ faça backup do nsec"
-              onActivate={() => pushLayer({ id: 'identity', component: IdentityPanel })}
+              onActivate={() => {
+                const identity = useBootStore.getState().identity
+                if (identity) pushLayer({ id: 'identity', component: IdentityPanel, props: { identity } })
+              }}
             />
           )
         })()}

@@ -119,23 +119,23 @@ class LazyErrorBoundary extends Component<
           role="alert"
         >
           <div className="w-full max-w-sm rounded-2xl border border-drift-warning/20 bg-drift-warning/5 px-5 py-5">
-            <div className="mb-2 font-display text-[13px] font-bold uppercase tracking-tag text-drift-warning">
-              não foi possível carregar
+            <div className="mb-2 font-display text-[14px] font-bold text-drift-warning">
+              Não foi possível carregar
             </div>
-            <p className="font-sans text-[11px] leading-relaxed text-drift-warning/60">
-              falha ao baixar este painel. pode ser cache antigo após atualização ou conexão instável.
+            <p className="font-sans text-[13px] leading-relaxed text-drift-text">
+              Este painel não abriu. Pode ser uma versão antiga guardada ou a conexão instável.
             </p>
           </div>
           <button
             onClick={this.handleRetry}
             disabled={this.state.clearing}
-            className="inline-flex w-full max-w-sm items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+            className="inline-flex w-full max-w-sm items-center justify-center gap-2 rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[14px] min-h-11 font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
           >
             {this.state.clearing ? (
-              'recarregando…'
+              'Recarregando…'
             ) : (
               <>
-                <RefreshIcon size={14} /> recarregar
+                <RefreshIcon size={14} /> Recarregar
               </>
             )}
           </button>
