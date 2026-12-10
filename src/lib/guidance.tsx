@@ -94,7 +94,8 @@ export const ONBOARDING_RULES: readonly GuidanceRule[] = [
           </li>
         </ul>
         <p className="text-drift-muted">
-          Sem like, sem follow obrigatório. O score é público e determinístico — a ordem é a mesma em qualquer cliente.
+          Sem like. O score é público e determinístico: no Global, a ordem é a mesma em qualquer cliente. Seguindo e
+          Boca a boca dependem de quem você segue.
         </p>
       </>
     ),

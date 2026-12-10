@@ -175,6 +175,43 @@ const veteran = async (who: string, ageDays = 300) => {
        VALUES (?, ?, 0, ?, 'test')`,
     )
     .run(p.id, pk(who), NOW - ageDays * DAY)
+  return p
+}
+
+/**
+ * `avalizado` para o motor puro (seções 9/10): cada denunciante ganha
+ * âncora de 36 semanas e 1 post espalhado por 2 pessoas de fora (~21
+ * semanas). Peso ≈ 40 → denúncia ≈ 0,8 pt.
+ */
+const comAval = (extra: Partial<RankingInput>, reps: readonly string[]): Partial<RankingInput> => {
+  const anchors = new Map(extra.anchors ?? [])
+  const posts = [...(extra.posts ?? [])]
+  const spreads = [...(extra.spreads ?? [])]
+  for (const r of reps) {
+    anchors.set(r, NOW - 252 * DAY)
+    posts.push({ id: `aval-post-${r}`, author_pub: r, created_at: NOW - DAY })
+    for (const k of [0, 1]) {
+      const v = `aval-${r}-${k}`
+      anchors.set(v, NOW - 150 * DAY)
+      spreads.push({ post_id: `aval-post-${r}`, user_pub: v, created_at: NOW - DAY, event_id: `aval:${r}:${k}` })
+    }
+  }
+  return { ...extra, anchors, posts, spreads }
+}
+
+/**
+ * Denunciante com AVAL INDEPENDENTE (QA RS-03b): âncora de 36 semanas e
+ * DRIFT de 2 pessoas de fora (âncora de ~21 semanas) no post dele. Peso
+ * ≈ 36 + 4,3 ≈ 40 → denúncia ≈ 0,8 pt, como o "veterano" antigo. Sem o
+ * aval, a denúncia de quem só tem tempo vale 0.
+ */
+const avalizado = async (who: string) => {
+  const p = await veteran(who, 252)
+  for (const k of [0, 1]) {
+    await veteran(`aval-${who}-${k}`, 150)
+    await ingest(spread(`aval-${who}-${k}`, p.id, NOW - DAY))
+  }
+  return p
 }
 
 const freshDb = async () => {
@@ -362,7 +399,8 @@ describe('3. Peso de identidade e Sybil', () => {
     await ingest(p)
     for (let i = 0; i < 100; i++) await ingest(spread(`sybil${i}`, p.id, NOW))
     await settle()
-    expect(row(p.id)!.spreads).toBe(100)
+    // RS-02: o contador do card conta só quem tem DRIFT que vale
+    expect(row(p.id)!.spreads).toBe(0)
     expect(row(p.id)!.score_base).toBe(0)
   })
 
@@ -449,8 +487,8 @@ describe('3. Peso de identidade e Sybil', () => {
 // 4. MODERAÇÃO (§26) — derivada, não gravada
 // ════════════════════════════════════════════════════════════════════
 describe('4. Moderação comunitária', () => {
-  it('7 veteranos (0.8 pt cada = 5.6 ≥ 5) escondem o post', async () => {
-    for (let i = 0; i < 7; i++) await veteran(`r${i}`)
+  it('7 veteranos avalizados (0.8 pt cada = 5.6 ≥ 5) escondem o post', async () => {
+    for (let i = 0; i < 7; i++) await avalizado(`r${i}`)
     const p = post('autor', NOW)
     await ingest(p)
     for (let i = 0; i < 7; i++) await ingest(report(`r${i}`, p.id, NOW))
@@ -459,8 +497,8 @@ describe('4. Moderação comunitária', () => {
     expect(await feedIds()).not.toContain(p.id)
   })
 
-  it('6 veteranos (4.8) não bastam', async () => {
-    for (let i = 0; i < 6; i++) await veteran(`r${i}`)
+  it('6 veteranos avalizados (4.8) não bastam', async () => {
+    for (let i = 0; i < 6; i++) await avalizado(`r${i}`)
     const p = post('autor', NOW)
     await ingest(p)
     for (let i = 0; i < 6; i++) await ingest(report(`r${i}`, p.id, NOW))
@@ -477,7 +515,7 @@ describe('4. Moderação comunitária', () => {
   })
 
   it('post moderado CONTINUA moderado quando chega spread novo', async () => {
-    for (let i = 0; i < 7; i++) await veteran(`r${i}`)
+    for (let i = 0; i < 7; i++) await avalizado(`r${i}`)
     await veteran('fã')
     const p = post('autor', NOW)
     await ingest(p)
@@ -490,25 +528,25 @@ describe('4. Moderação comunitária', () => {
   })
 
   it('reports que chegam junto com o post (rajada de boot) moderam do mesmo jeito', async () => {
-    for (let i = 0; i < 7; i++) await veteran(`r${i}`)
+    for (let i = 0; i < 7; i++) await avalizado(`r${i}`)
     const p = post('autor', NOW)
     await ingest(p, ...Array.from({ length: 7 }, (_, i) => report(`r${i}`, p.id, NOW)))
     await settle()
     expect(row(p.id)!.score).toBe(-999)
   })
 
-  it('"illegal" tem threshold 3: 4 veteranos (3.2) bastam', async () => {
-    for (let i = 0; i < 4; i++) await veteran(`r${i}`)
+  it('"illegal" tem threshold 3: 4 veteranos avalizados (3.2) bastam', async () => {
+    for (let i = 0; i < 4; i++) await avalizado(`r${i}`)
     const p = post('autor', NOW)
     await ingest(p, ...Array.from({ length: 4 }, (_, i) => report(`r${i}`, p.id, NOW, 'illegal')))
     await settle()
     expect(row(p.id)!.score).toBe(-999)
   })
 
-  it('post moderado custa −15 de peso ao autor', async () => {
+  it('carência (RS-04): o 1º post moderado não tira peso do autor; o 2º custa −15', async () => {
     await veteran('autor')
     for (let i = 0; i < 6; i++) await veteran(`fan${i}`)
-    for (let i = 0; i < 7; i++) await veteran(`r${i}`)
+    for (let i = 0; i < 7; i++) await avalizado(`r${i}`)
     const p1 = post('autor', NOW - HOUR)
     await ingest(p1)
     for (let i = 0; i < 6; i++) await ingest(spread(`fan${i}`, p1.id, NOW - HOUR)) // +6×4 = 24
@@ -518,7 +556,50 @@ describe('4. Moderação comunitária', () => {
     await ingest(p2, ...Array.from({ length: 7 }, (_, i) => report(`r${i}`, p2.id, NOW)))
     await settle()
     expect(antes).toBeCloseTo(40 + 24, 6)
+    expect(row(p2.id)!.score).toBe(-999)
+    // PROVA: um caso isolado (pode ser difamação) não pune
+    expect(weightOf('autor')).toBeCloseTo(40 + 24, 6)
+    // CONTRAPROVA: reincidência paga
+    const p3 = post('autor', NOW + 60)
+    await ingest(p3, ...Array.from({ length: 7 }, (_, i) => report(`r${i}`, p3.id, NOW + 60)))
+    await settle()
+    expect(row(p3.id)!.score).toBe(-999)
     expect(weightOf('autor')).toBeCloseTo(40 + 24 - 15, 6)
+  })
+
+  it('RS-03b: brigada de veteranos SEM aval (só tempo) não esconde nada, nem como "illegal"', async () => {
+    for (let i = 0; i < 12; i++) await veteran(`v${i}`) // 40 semanas, 0 engajamento
+    const p = post('autor', NOW)
+    await ingest(p, ...Array.from({ length: 12 }, (_, i) => report(`v${i}`, p.id, NOW, 'illegal')))
+    await settle()
+    expect(weightOf('v0')).toBeCloseTo(40, 0)
+    expect(row(p.id)!.score).not.toBe(-999)
+  })
+
+  it('RS-03b: anel de veteranos que se espalha entre si e denuncia junto não se avaliza', async () => {
+    const ring = Array.from({ length: 8 }, (_, i) => `anel${i}`)
+    const posts: Ev[] = []
+    for (const r of ring) posts.push(await veteran(r))
+    // cada um espalha o post de todos os outros: engajamento real, mas interno
+    for (const r of ring) for (let j = 0; j < ring.length; j++) if (ring[j] !== r) await ingest(spread(r, posts[j]!.id, NOW - HOUR))
+    const p = post('autor', NOW)
+    await ingest(p, ...ring.map((r) => report(r, p.id, NOW, 'illegal')))
+    await settle()
+    expect(weightOf('anel0')).toBeGreaterThan(50) // o anel TEM peso
+    expect(row(p.id)!.score).not.toBe(-999) // mas o aval dele é de quem co-denuncia
+  })
+
+  it('RS-03b: aval de UMA pessoa só não basta (diversidade mínima de 2)', async () => {
+    const vs = ['s0', 's1', 's2', 's3']
+    await veteran('padrinho')
+    for (const v of vs) {
+      const pv = await veteran(v, 252)
+      await ingest(spread('padrinho', pv.id, NOW - DAY))
+    }
+    const p = post('autor', NOW)
+    await ingest(p, ...vs.map((v) => report(v, p.id, NOW, 'illegal')))
+    await settle()
+    expect(row(p.id)!.score).not.toBe(-999)
   })
 
   it('brigada de BURY pesada não é confundida com moderação (score ≠ sentinela)', async () => {
@@ -852,12 +933,19 @@ describe('9. Revisão pré-merge: amplificação, moderação fechada, DoS OTS',
     const fans = Array.from({ length: 30 }, (_, i) => `fan${i}`)
     const reps = Array.from({ length: 7 }, (_, i) => `rep${i}`)
     const anchors = new Map<string, number>([['alvo', NOW - DAYS(400)], ...[...fans, ...reps].map((f) => [f, NOW - DAYS(400)] as [string, number])])
-    const posts = [{ id: 'bom', author_pub: 'alvo', created_at: NOW - HOUR }, { id: 'ruim', author_pub: 'alvo', created_at: NOW - HOUR }]
+    const posts = [
+      { id: 'bom', author_pub: 'alvo', created_at: NOW - HOUR },
+      { id: 'ruim', author_pub: 'alvo', created_at: NOW - HOUR },
+      { id: 'ruim2', author_pub: 'alvo', created_at: NOW - HOUR },
+    ]
     const spreads = fans.map((f) => act('bom', f)) // 30 × 4 = 120 → satura em 60
     const sem = computeRanking(base({ posts, spreads, anchors }))
-    const com = computeRanking(base({ posts, spreads, anchors, reports: reps.map((r) => ({ post_id: 'ruim', reporter_pub: r, reason: 'spam', created_at: NOW })) }))
+    // 2 posts moderados: o 1º tem carência (RS-04), o 2º custa −15
+    const reports = ['ruim', 'ruim2'].flatMap((id) => reps.map((r) => ({ post_id: id, reporter_pub: r, reason: 'spam' as const, created_at: NOW })))
+    const com = computeRanking(base(comAval({ posts, spreads, anchors, reports }, reps)))
     expect(sem.weights.get('alvo')).toBe(100)
     expect(com.posts.get('ruim')!.moderated).toBe(true)
+    expect(com.posts.get('ruim2')!.moderated).toBe(true)
     expect(com.weights.get('alvo')).toBe(85)
   })
 
@@ -911,13 +999,13 @@ describe('9. Revisão pré-merge: amplificação, moderação fechada, DoS OTS',
     const reps = Array.from({ length: 7 }, (_, i) => `rep${i}`)
     const anchors = new Map(reps.map((r) => [r, NOW - DAYS(400)] as [string, number]))
     const input = (nowMs: number) =>
-      base({
+      base(comAval({
         nowMs,
         posts: [{ id: 'P', author_pub: 'autor', created_at: NOW - HOUR }],
         reports: reps.map((r, i) => ({ post_id: 'P', reporter_pub: r, reason: 'spam', created_at: NOW - i * 60 })),
         anchors,
         moderation: { reportDecayHalfLifeMs: 48 * 3600 * 1000 },
-      })
+      }, reps))
     expect(computeRanking(input(NOW * 1000)).posts.get('P')!.moderated).toBe(true)
     expect(computeRanking(input((NOW + 3 * DAY) * 1000)).posts.get('P')!.moderated).toBe(true)
   })
@@ -1107,14 +1195,15 @@ describe('10. Segunda rodada: elegibilidade, moderação histórica, admissão O
       ...[1, 2, 3, 4].flatMap((i) => honest.map((h) => ({ post_id: `S${i}`, reporter_pub: h, reason: 'illegal' as const, created_at: tSpam }))),
       ...['x', ...accomplices].map((r) => ({ post_id: 'Q', reporter_pub: r, reason: 'illegal' as const, created_at: tQ })),
     ]
-    return computeRanking(base({ posts, spreads, reports, anchors }))
+    return computeRanking(base(comAval({ posts, spreads, reports, anchors }, [...honest, ...accomplices])))
   }
 
   it('A8: spammer já punido NÃO derruba post honesto com peso cheio (penalidade vale antes da denúncia seguinte)', () => {
     const out = a8(false)
     for (const i of [1, 2, 3, 4]) expect(out.posts.get(`S${i}`)!.moderated).toBe(true)
-    expect(out.weights.get('x')).toBe(40) // 60 − 4×15 → 0 de engajamento
-    expect(out.posts.get('Q')!.moderated).toBe(false) // 0,8 + 2×0,8 = 2,4 < 3
+    // 60 − (4 − 1 de carência)×15 → 15 de engajamento (RS-04)
+    expect(out.weights.get('x')).toBe(55)
+    expect(out.posts.get('Q')!.moderated).toBe(false) // 1,1 + 2×0,8 = 2,7 < 3
   })
 
   it('A19: o resultado NÃO depende dos timestamps dos reports (atacante não escolhe a ordem)', () => {
@@ -1147,14 +1236,14 @@ describe('10. Segunda rodada: elegibilidade, moderação histórica, admissão O
     const spreads = fans.map((f) => act('np', f))
     // 3 veteranos (0,8) = 2,4 < 3; com 'novo' (peso ~62 → 1,2) daria 3,6.
     const reports = ['novo', 'r0', 'r1', 'r2'].map((r) => ({ post_id: 'P', reporter_pub: r, reason: 'illegal' as const, created_at: NOW }))
-    const out = computeRanking(base({ posts, spreads, reports, anchors }))
+    const out = computeRanking(base(comAval({ posts, spreads, reports, anchors }, ids('r', 3))))
     expect(out.weights.get('novo')!).toBeGreaterThan(50)
     expect(out.posts.get('P')!.moderated).toBe(false)
   })
 
   it('A9: com decay ligado, report de peso 0 chegando agora não desfaz moderação antiga', () => {
     const reps = ids('rep', 7)
-    const out = computeRanking(base({
+    const out = computeRanking(base(comAval({
       posts: [{ id: 'P', author_pub: 'autor', created_at: NOW - 11 * DAY }],
       reports: [
         ...reps.map((r) => ({ post_id: 'P', reporter_pub: r, reason: 'spam' as const, created_at: NOW - 10 * DAY })),
@@ -1162,7 +1251,7 @@ describe('10. Segunda rodada: elegibilidade, moderação histórica, admissão O
       ],
       anchors: new Map(reps.map((r) => [r, NOW - 400 * DAY] as [string, number])),
       moderation: { reportDecayHalfLifeMs: 48 * 3600 * 1000 },
-    }))
+    }, reps)))
     expect(out.posts.get('P')!.moderated).toBe(true)
   })
 

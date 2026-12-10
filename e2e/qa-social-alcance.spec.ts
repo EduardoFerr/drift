@@ -4,7 +4,8 @@
  *
  * Leitor = Alice (seed lite). Personas geradas aqui:
  *   - Nina: usuária nova, sem âncora, sem seguidores.
- *   - Veteranos: 6 chaves com âncora OTS simulada há 40 semanas (peso 40).
+ *   - Veteranos: chaves com âncora OTS simulada há 40 semanas (peso 40).
+ *     Com AVAL (QA RS-03b): 2 pessoas de fora deram DRIFT num post delas.
  *   - Fazenda: 200 chaves novas (sem âncora) — custo zero pro atacante.
  *
  * Cada teste tem PROVA (o comportamento prometido acontece) e CONTRAPROVA
@@ -15,6 +16,7 @@ import { test, expect } from '@playwright/test'
 import { setupUser } from './fixtures/users'
 import {
   anchor,
+  avalize,
   globalRank,
   ingest,
   persona,
@@ -74,15 +76,16 @@ test.describe('RS alcance e anti-abuso', () => {
       expect(r1.idx).toBeLessThan(r0.idx)
       expect(r1.idx, 'com 3 apoios reais a Nina deve chegar ao topo do global').toBeLessThan(10)
 
-      // RISCO social-proof (RS-02): medido aqui, cobrado no teste
-      // "RISCO ABERTO RS-02" abaixo (test.fail) — não deixa este vermelho.
+      // RS-02: o contador do card só conta quem tem DRIFT que vale
       note('contador-visivel-spam', { spreads: spamAfter.spreads, score: spamAfter.score })
+      expect(spamAfter.spreads, 'fazenda não entra no "N espalharam"').toBe(0)
+      expect(s1.spreads, 'os 3 veteranos entram no "N espalharam"').toBe(3)
     } finally {
       await alice.context.close()
     }
   })
 
-  test('RS-03 denúncia em massa por fazenda NÃO silencia inocente; brigada de veteranos sim', async ({ browser }) => {
+  test('RS-03 denúncia em massa por fazenda NÃO silencia inocente; brigada de veteranos sem aval também não', async ({ browser }) => {
     const alice = await setupUser(browser, 'alice')
     const page = alice.page
     try {
@@ -103,25 +106,13 @@ test.describe('RS alcance e anti-abuso', () => {
       expect(afterFarm.score, '300 denúncias de contas novas não podem moderar').toBeGreaterThan(-999)
       expect(rankFarm.idx).toBeGreaterThanOrEqual(0)
 
-      // Quantos veteranos (peso 40 = 0,8 pt cada) bastam pra esconder um post?
-      const vetW = await weightOf(page, vets[0]!.pub)
-      let hiddenWith = -1
-      for (let k = 1; k <= vets.length; k++) {
-        await ingest(page, [reportEv(vets[k - 1]!, post2.id, victim.pub, 'illegal')])
-        const st = await postState(page, post2.id)
-        if (st.score <= -999) {
-          hiddenWith = k
-          break
-        }
-      }
-      // veterano só existe em users depois da 1ª ação; o peso real fica aqui
-      note('brigada-veteranos', { pesoVeterano: await weightOf(page, vets[0]!.pub), pesoAntes: vetW, escondidoCom: hiddenWith })
-      // PROVA de que a moderação comunitária funciona com peso real
-      expect(hiddenWith).toBeGreaterThan(0)
-      // RISCO (RS-03b): quantos bastam? Cobrado no teste "RISCO ABERTO
-      // RS-03b" abaixo (test.fail) — não deixa este vermelho.
+      // 6 veteranos de 40 semanas, sem nenhum engajamento (só tempo)
+      await ingest(page, vets.map((v) => reportEv(v, post2.id, victim.pub, 'illegal')))
+      const st = await postState(page, post2.id)
+      note('brigada-veteranos-sem-aval', { pesoVeterano: await weightOf(page, vets[0]!.pub), score: st.score })
+      expect(st.score, 'tempo sozinho não modera (RS-03b)').toBeGreaterThan(-999)
 
-      // O post escondido continua no banco (não é apagado, §17)
+      // O post continua no banco (§17)
       const [row] = await sql<{ n: number }>(page, `SELECT COUNT(*) AS n FROM posts WHERE id = ?`, [post2.id])
       expect(row!.n).toBe(1)
     } finally {
@@ -129,59 +120,78 @@ test.describe('RS alcance e anti-abuso', () => {
     }
   })
 
-  test('RS-04 moderação pune o autor (−15 de engajamento por post moderado)', async ({ browser }) => {
-    // Alice tem engajamento no seed (cascata). Uma brigada de veteranos
-    // modera um post dela: o peso dela cai? (manifesto §23 diz que bury não
-    // pune; para report o manifesto aceita −15 — medimos o efeito real.)
+  test('RS-04 carência: 1 post moderado não pune o autor; reincidência pune', async ({ browser }) => {
+    // Alice tem engajamento no seed (cascata). Denunciantes COM aval de
+    // fora moderam um post dela: o peso não cai (carência). Um 2º post
+    // moderado custa −15.
     const bob = await setupUser(browser, 'bob')
     const page = bob.page
     try {
       const alicePub = (await sql<{ a: string }>(page, `SELECT author_pub AS a FROM posts WHERE content LIKE '%cascata raiz%' LIMIT 1`))[0]!.a
       const before = await weightOf(page, alicePub)
-      const [target] = await sql<{ id: string }>(page, `SELECT id FROM posts WHERE author_pub = ? AND score > -999 ORDER BY created_at DESC LIMIT 1`, [alicePub])
-      const vets = personas('brig', 6)
-      await anchor(page, vets, 40)
-      await ingest(page, vets.map((v) => reportEv(v, target!.id, alicePub, 'illegal')))
-      const st = await postState(page, target!.id)
-      const after = await weightOf(page, alicePub)
-      note('peso-autor-moderado', { before, after, score: st.score })
-      expect(st.score).toBeLessThanOrEqual(-999)
-      expect(after).toBeLessThanOrEqual(before)
+      const targets = await sql<{ id: string }>(
+        page,
+        `SELECT id FROM posts WHERE author_pub = ? AND score > -999 ORDER BY created_at DESC LIMIT 2`,
+        [alicePub],
+      )
+      const reps = personas('brig', 4)
+      const fora = personas('fora', 2)
+      await anchor(page, [...reps, ...fora], 40)
+      await avalize(page, reps, fora)
+      await ingest(page, reps.map((v) => reportEv(v, targets[0]!.id, alicePub, 'illegal')))
+      const st1 = await postState(page, targets[0]!.id)
+      const after1 = await weightOf(page, alicePub)
+      await ingest(page, reps.map((v) => reportEv(v, targets[1]!.id, alicePub, 'illegal')))
+      const st2 = await postState(page, targets[1]!.id)
+      const after2 = await weightOf(page, alicePub)
+      note('peso-autor-moderado', { before, after1, after2, score1: st1.score, score2: st2.score })
+      // PROVA: denúncia legítima, com aval de fora, modera
+      expect(st1.score).toBeLessThanOrEqual(-999)
+      expect(st2.score).toBeLessThanOrEqual(-999)
+      // PROVA: carência — o 1º não tira peso
+      expect(after1).toBeCloseTo(before, 6)
+      // CONTRAPROVA: reincidência tira
+      expect(after2).toBeLessThan(after1)
     } finally {
       await bob.context.close()
     }
   })
 
-  // ─── Riscos abertos (Docs/qa/qa-redes-sociais.md, "Prioridade sugerida
-  // ao PO" itens 2 e 3) ───────────────────────────────────────────────
-  // Eram `expect.soft` dentro de RS-01/02 e RS-03 e deixavam esses testes
-  // vermelhos para sempre, escondendo regressão de verdade nos asserts
-  // duros. Agora cada risco é um teste próprio com `test.fail()`: fica
-  // verde enquanto o risco existe e fica VERMELHO ("expected to fail but
-  // passed") no dia em que a decisão de produto mudar o comportamento —
-  // aí é só tirar o `test.fail()`.
+  // ─── Riscos que eram `test.fail` (Docs/qa/qa-redes-sociais.md) ──────
+  // Resolvidos em 2026-12: RS-02 (contador só conta DRIFT que vale) e
+  // RS-03b (denúncia exige aval independente). Cada um tem contraprova.
 
-  test('RISCO ABERTO RS-02: contador do card mostra as 200 contas falsas (prova social falsa)', async ({ browser }) => {
-    test.fail(true, 'RS-02 aberto: posts.spreads conta pessoas, não peso (decisão de produto pendente)')
+  test('RS-02: contador do card não mostra as 200 contas falsas; apoio real aparece', async ({ browser }) => {
     const alice = await setupUser(browser, 'alice')
     const page = alice.page
     try {
       const spammer = persona('spammer')
       const farm = personas('farm', 200)
+      const vets = personas('vet', 3)
+      await anchor(page, vets, 40)
       const spamPost = postEv(spammer, 'qa-social: COMPRE JÁ promo imperdível', { ageS: 120 })
       await ingest(page, [spamPost])
       await ingest(page, farm.map((f) => spreadEv(f, spamPost)))
       const st = await postState(page, spamPost.id)
-      note('contador-visivel-spam', { spreads: st.spreads, score: st.score })
+      // o que a pílula do card mostra ("N espalharam")
+      const pill = (id: string) =>
+        page.evaluate(async (id) => (await import('/src/lib/post-reach.ts')).loadPostReach(id), id)
+      const reach = await pill(spamPost.id)
+      note('contador-visivel-spam', { spreads: st.spreads, score: st.score, pilula: reach.people })
       expect(st.score, 'pré-condição: fazenda não sobe score').toBe(0)
-      expect(st.spreads, 'contador ↑ do spam mostra as 200 contas falsas (prova social falsa)').toBeLessThan(200)
+      expect(st.spreads, 'fazenda não entra no "N espalharam"').toBe(0)
+      expect(reach.people, 'a pílula do card também não conta a fazenda').toBe(0)
+
+      // CONTRAPROVA: apoio real aparece
+      await ingest(page, vets.map((v) => spreadEv(v, spamPost)))
+      expect((await postState(page, spamPost.id)).spreads).toBe(3)
+      expect((await pill(spamPost.id)).people).toBe(3)
     } finally {
       await alice.context.close()
     }
   })
 
-  test('RISCO ABERTO RS-03b: menos de 5 veteranos escondem qualquer post como "ilegal"', async ({ browser }) => {
-    test.fail(true, 'RS-03b aberto: limiar de illegal em base pequena é 3 pt (decisão de produto pendente)')
+  test('RS-03b: veteranos sem engajamento não escondem post "ilegal"; com aval independente, a denúncia modera', async ({ browser }) => {
     const alice = await setupUser(browser, 'alice')
     const page = alice.page
     try {
@@ -199,8 +209,37 @@ test.describe('RS alcance e anti-abuso', () => {
         }
       }
       note('brigada-veteranos', { pesoVeterano: await weightOf(page, vets[0]!.pub), escondidoCom: hiddenWith })
-      expect(hiddenWith, 'pré-condição: a brigada esconde o post').toBeGreaterThan(0)
-      expect(hiddenWith, 'menos de 5 veteranos conseguem esconder qualquer post como "ilegal"').toBeGreaterThanOrEqual(5)
+      expect(hiddenWith, '6 veteranos só com tempo não escondem nada').toBe(-1)
+
+      // Anel: os mesmos 6 se espalham entre si e denunciam outro post → nada
+      const ringPosts = vets.map((v) => postEv(v, `qa-social: post do anel ${v.name}`, { ageS: 3600 }))
+      await ingest(page, [
+        ...ringPosts,
+        ...vets.flatMap((v) => ringPosts.filter((p) => p.pubkey !== v.pub).map((p) => spreadEv(v, p, 1800))),
+      ])
+      const post2 = postEv(victim, 'qa-social: terceira opinião', { ageS: 200 })
+      await ingest(page, [post2, ...vets.map((v) => reportEv(v, post2.id, victim.pub, 'illegal'))])
+      const ring = await postState(page, post2.id)
+      note('anel-se-avalizando', { pesoAnel: await weightOf(page, vets[0]!.pub), score: ring.score })
+      expect(ring.score, 'anel que se avaliza e denuncia junto não esconde').toBeGreaterThan(-999)
+
+      // CONTRAPROVA: denúncia legítima e diversa — veteranos com aval de 2 pessoas de fora
+      const reps = personas('legit', 4)
+      const fora = personas('fora', 2)
+      await anchor(page, [...reps, ...fora], 40)
+      await avalize(page, reps, fora)
+      const post3 = postEv(victim, 'qa-social: conteúdo de fato ilegal', { ageS: 100 })
+      await ingest(page, [post3])
+      let legitWith = -1
+      for (let k = 1; k <= reps.length; k++) {
+        await ingest(page, [reportEv(reps[k - 1]!, post3.id, victim.pub, 'illegal')])
+        if ((await postState(page, post3.id)).score <= -999) {
+          legitWith = k
+          break
+        }
+      }
+      note('denuncia-legitima', { pesoDenunciante: await weightOf(page, reps[0]!.pub), escondidoCom: legitWith })
+      expect(legitWith, 'denúncia legítima com aval de fora modera').toBeGreaterThan(0)
     } finally {
       await alice.context.close()
     }

@@ -69,7 +69,9 @@ function insertPost(id: string, author: string, at: number, where: { lat: number
     .run(id, author, JSON.stringify({ subposts: [{ id: 's0', order: 0, type: 'text', text: 'oi', imageUrl: null }] }), at, where ? loc(where) : null)
 }
 let seq = 0
-function insertSpread(postId: string, who: string, at: number, where: { lat: number; lng: number } | null) {
+/** Quem espalha aqui tem DRIFT que conta (peso 40 = 40 semanas de âncora): QA RS-02. */
+function insertSpread(postId: string, who: string, at: number, where: { lat: number; lng: number } | null, weight = 40) {
+  H.conn!.prepare(`INSERT OR IGNORE INTO users (npub, created_at, weight, engagement) VALUES (?, 0, ?, 0)`).run(who, weight)
   H.conn!.prepare(`INSERT INTO spreads (post_id, spreader_pub, created_at, location, event_id) VALUES (?, ?, ?, ?, ?)`)
     .run(postId, who, at, where ? loc(where) : null, `ev${++seq}`)
   H.conn!.prepare(`UPDATE posts SET spreads = spreads + 1 WHERE id = ?`).run(postId)
@@ -131,6 +133,16 @@ describe('r2 · alcance — prova (uma regra só)', () => {
 
 describe('r2 · alcance — contraprova', () => {
   beforeEach(openDb)
+
+  it('QA RS-02: quem espalha sem peso (conta nova, fazenda) não entra no "N espalharam" do card nem do Perfil', async () => {
+    insertPost(POST, ANA, T0, P.belem)
+    insertSpread(POST, pk('s1'), T0 + HR, P.salvador)
+    for (let i = 0; i < 50; i++) insertSpread(POST, pk(`f${i}x`), T0 + 2 * HR, P.recife, 0)
+    // conta de 3 semanas (peso 3): ainda abaixo do mínimo de voto (4)
+    insertSpread(POST, pk('quase'), T0 + 3 * HR, P.recife, 3)
+    expect(await loadPostReach(POST)).toEqual({ people: 1, cities: 2 })
+    expect((await loadAuthorPosts(ANA))[0]!.spreads).toBe(1)
+  })
 
   it('0 espalhadores → 0 cidades em todas as telas (a origem sozinha não conta)', async () => {
     insertPost(POST, ANA, T0, P.belem)

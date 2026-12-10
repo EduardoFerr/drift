@@ -151,27 +151,40 @@ describe('Pipeline — invariantes que só existem no texto da SQL', () => {
     expect(out.weights.get('a')).toBe(40) // só antiguidade
   })
 
-  it('D2: post moderado custa REPORT_CONFIRMED (−15) no peso que afeta o ranking', () => {
+  it('D2: post moderado custa REPORT_CONFIRMED (−15) no peso que afeta o ranking — a partir do 2º (carência, QA RS-04)', () => {
     const reporters = Array.from({ length: 7 }, (_, i) => `r${i}`)
+    const avals = ['aval0', 'aval1']
     const anchors = new Map<string, number>([
       ['a', YEAR_AGO],
       ...reporters.map((r) => [r, YEAR_AGO] as [string, number]),
+      ...avals.map((v) => [v, YEAR_AGO] as [string, number]),
       ...Array.from({ length: 6 }, (_, i) => [`fan${i}`, YEAR_AGO] as [string, number]),
     ])
+    const own = reporters.map((r) => ({ id: `de-${r}`, author_pub: r, created_at: 1_790_000_000 }))
     const posts = [
       ...Array.from({ length: 6 }, (_, i) => ({ id: `liked${i}`, author_pub: 'a', created_at: 1_790_000_000 })),
       { id: 'bad', author_pub: 'a', created_at: 1_790_000_000 },
+      { id: 'bad2', author_pub: 'a', created_at: 1_790_000_000 },
+      ...own,
     ]
     // 6 fãs × 1 post × 10 × 40/100 = 24 (longe da saturação em 60).
-    const spreads = posts
-      .filter((p) => p.id === 'liked0')
-      .flatMap((p) => Array.from({ length: 6 }, (_, i) => ({ post_id: p.id, user_pub: `fan${i}`, created_at: 1_790_000_000, event_id: `${p.id}${i}` })))
-    const reports = reporters.map((r) => ({ post_id: 'bad', reporter_pub: r, reason: 'spam' as const, created_at: 1_790_000_000 }))
+    const spreads = [
+      ...posts
+        .filter((p) => p.id === 'liked0')
+        .flatMap((p) => Array.from({ length: 6 }, (_, i) => ({ post_id: p.id, user_pub: `fan${i}`, created_at: 1_790_000_000, event_id: `${p.id}${i}` }))),
+      // Aval independente dos denunciantes (QA RS-03b).
+      ...own.flatMap((p) => avals.map((v) => ({ post_id: p.id, user_pub: v, created_at: 1_790_000_000, event_id: `${p.id}${v}` }))),
+    ]
+    const reportsOn = (ids: string[]) =>
+      ids.flatMap((id) => reporters.map((r) => ({ post_id: id, reporter_pub: r, reason: 'spam' as const, created_at: 1_790_000_000 })))
     const sem = rank({ posts, spreads, anchors })
-    const com = rank({ posts, spreads, anchors, reports })
-    expect(com.posts.get('bad')!.moderated).toBe(true)
+    const um = rank({ posts, spreads, anchors, reports: reportsOn(['bad']) })
+    const dois = rank({ posts, spreads, anchors, reports: reportsOn(['bad', 'bad2']) })
+    expect(um.posts.get('bad')!.moderated).toBe(true)
+    expect(dois.posts.get('bad2')!.moderated).toBe(true)
     expect(sem.weights.get('a')).toBeCloseTo(40 + 24, 9)
-    expect(com.weights.get('a')).toBeCloseTo(40 + 24 - 15, 9)
+    expect(um.weights.get('a')).toBeCloseTo(40 + 24, 9)
+    expect(dois.weights.get('a')).toBeCloseTo(40 + 24 - 15, 9)
   })
 
   it('-999 é constante nomeada, não literal solto no pipeline de score', () => {

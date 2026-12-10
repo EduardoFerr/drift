@@ -333,7 +333,15 @@ describe('QA-C (d) pipeline real', () => {
   it('PROVA (§26): moderação global vence a aba — post que passa no contágio some se 7 veteranos o denunciam; CONTRAPROVA: sem as denúncias, aparece', async () => {
     const { x } = await mundo()
     expect(await tabOf('eu', ['ana'])).toContain(x.id)
-    for (let i = 0; i < 7; i++) anchor(`vet${i}`, 300)
+    // Denunciantes com aval independente (QA RS-03b): 1 post de cada,
+    // espalhado por 2 pessoas de fora também ancoradas.
+    anchor('aval0', 300)
+    anchor('aval1', 300)
+    for (let i = 0; i < 7; i++) {
+      anchor(`vet${i}`, 300)
+      const own = post(`vet${i}`, NOW - DAY)
+      await ingest(own, spread('aval0', own, NOW - DAY), spread('aval1', own, NOW - DAY))
+    }
     await ingest(...Array.from({ length: 7 }, (_, i) => report(`vet${i}`, x)))
     expect(await tabOf('eu', ['ana'])).not.toContain(x.id)
   })
