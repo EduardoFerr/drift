@@ -111,7 +111,12 @@ export function useMapInstance(opts: UseMapInstanceOptions): void {
       map.on('data', (e: any) => {
         if (e?.dataType === 'source' && e?.tile) tilesOk += 1
       })
+      // O estilo padrão vem por URL (OpenFreeMap): se nem o estilo chega,
+      // não há tile por vir — cai no desenho local na hora.
+      let styleLoaded = typeof style !== 'string'
+      map.on('style.load', () => { styleLoaded = true })
       map.on('error', () => {
+        if (!styleLoaded && tilesOk === 0) { fail('tiles'); return }
         tileErrors += 1
         if (tilesOk === 0 && tileErrors >= TILE_ERRORS_BEFORE_FAIL) fail('tiles')
       })

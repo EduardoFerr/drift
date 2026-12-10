@@ -229,6 +229,25 @@ describe('Mapa · desenho local quando não dá para usar o mapa de fundo', () =
     expect(onFail).toHaveBeenCalledWith('tiles')
   })
 
+  it('PROVA (r4): o estilo padrão nem chega (erro antes de style.load) → onFail("tiles") na hora', async () => {
+    const onFail = vi.fn()
+    const model = deriveAreaMap([post('a', 'p1', SALVADOR)], NOW)
+    render(createElement(SpreadMap, { model, mode: 'global', cursor: 1, reduced: false, label: 'Mapa', mapStyle: buildMapStyle(null, true), dark: true, framing: 'fit-bounds', onFail }))
+    await waitFor(() => expect(H.maps.length).toBe(1))
+    act(() => { H.maps[0]!.handlers.error!.forEach((f) => f({})) })
+    expect(onFail).toHaveBeenCalledWith('tiles')
+  })
+
+  it('CONTRAPROVA (r4): estilo carregou, 1 erro de tile isolado não derruba o mapa', async () => {
+    const onFail = vi.fn()
+    const model = deriveAreaMap([post('a', 'p1', SALVADOR)], NOW)
+    render(createElement(SpreadMap, { model, mode: 'global', cursor: 1, reduced: false, label: 'Mapa', mapStyle: buildMapStyle(null, true), dark: true, framing: 'fit-bounds', onFail }))
+    await waitFor(() => expect(H.maps.length).toBe(1))
+    act(() => { H.maps[0]!.handlers['style.load']!.forEach((f) => f()) })
+    act(() => { H.maps[0]!.handlers.error!.forEach((f) => f({})) })
+    expect(onFail).not.toHaveBeenCalled()
+  })
+
   it('CONTRAPROVA (r4): rede lenta que já recebeu tile não cai no desenho local', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const onFail = vi.fn()
