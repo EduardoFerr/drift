@@ -13,7 +13,7 @@ import type { GeoPoint } from '../../types/drift'
 import type { ActivityEvent } from '../../lib/activity'
 import type { AreaPostInput, AreaSpreadInput } from '../../lib/map-view'
 import type { FollowLink, PathInput } from '../../lib/post-path'
-import { countedSpreaderParams, countedSpreaderSql, firstSpreadCols } from '../../lib/post-reach'
+import { countedSpreaderParams, countedSpreaderSql, firstSpreadCols, spreaderCountsSql, visibleSpreaderSql } from '../../lib/post-reach'
 
 type Loc = Pick<GeoPoint, 'lat' | 'lng'>
 
@@ -79,15 +79,18 @@ export async function loadAreaPosts(since: number, followerPub?: string): Promis
  * só a sua rede: Drifts de quem você segue ou em posts de quem você segue.
  */
 export async function loadAreaSpreads(since: number, followerPub?: string): Promise<AreaSpreadInput[]> {
-  type Row = { post_id: string; author_pub: string; from_loc: string | null; spreader_pub: string; to_loc: string | null; created_at: number }
+  type Row = { post_id: string; author_pub: string; from_loc: string | null; spreader_pub: string; to_loc: string | null; created_at: number; counts: number }
   // Primeira chegada de cada pessoa (revisão A3), como o Caminho.
+  // Exercício 2026-12-11: todo Drift mantido entra (conta nova sai em linha
+  // clara, `counts` = 0); bloqueio e Sink depois do Drift continuam fora.
   const base = `SELECT * FROM (SELECT s.post_id, p.author_pub, p.location AS from_loc, s.spreader_pub,
          CASE WHEN s.first_at IS NULL THEN s.location ELSE s.first_location END AS to_loc,
-         COALESCE(s.first_at, s.created_at) AS created_at
+         COALESCE(s.first_at, s.created_at) AS created_at,
+         CASE WHEN ${spreaderCountsSql('s')} THEN 1 ELSE 0 END AS counts
        FROM spreads s JOIN posts p ON p.id = s.post_id
        WHERE p.location IS NOT NULL AND p.score > -999
          AND p.author_pub NOT IN (SELECT npub FROM blocked)
-         AND ${countedSpreaderSql('s')}) s
+         AND ${visibleSpreaderSql('s')}) s
        WHERE s.created_at >= ? AND s.to_loc IS NOT NULL`
   const rows = followerPub
     ? await db.exec<Row>(
@@ -105,6 +108,7 @@ export async function loadAreaSpreads(since: number, followerPub?: string): Prom
     spreaderPub: r.spreader_pub,
     to: parseLoc(r.to_loc),
     createdAt: r.created_at,
+    counts: r.counts !== 0,
   }))
 }
 
@@ -150,6 +154,12 @@ export async function countFollows(followerPub: string): Promise<number> {
 export interface LoadedPost {
   input: PathInput
   text: string
+  /**
+   * Drifts mantidos de quem ainda não conta (conta nova). Ficam FORA de
+   * `input.spreads` (números do Caminho) e só entram no desenho do Mapa,
+   * em linha clara (exercício 2026-12-11).
+   */
+  newSpreads: PathInput['spreads']
 }
 
 /** Post + Drifts + conversa + laços de seguir, para o Caminho e o modo "Este post". */
@@ -160,26 +170,32 @@ export async function loadPostPath(postId: string): Promise<LoadedPost | null> {
   )
   if (!post) return null
   const [spreads, comments] = await Promise.all([
-    db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
-      // RS-02: o Caminho e "Este post" contam só quem tem Drift que vale.
-      `SELECT s.spreader_pub, ${firstSpreadCols('s')} FROM spreads s
-        WHERE s.post_id = ? AND ${countedSpreaderSql('s')} ORDER BY 2 ASC`,
-      [postId, ...countedSpreaderParams],
+    db.exec<{ spreader_pub: string; created_at: number; location: string | null; counts: number }>(
+      // RS-02: o Caminho e "Este post" contam só quem tem Drift que vale;
+      // quem ainda não conta vem marcado (`counts` = 0) só para o desenho.
+      `SELECT s.spreader_pub, ${firstSpreadCols('s')},
+          CASE WHEN ${spreaderCountsSql('s')} THEN 1 ELSE 0 END AS counts
+        FROM spreads s
+        WHERE s.post_id = ? AND ${visibleSpreaderSql('s')} ORDER BY 2 ASC`,
+      [...countedSpreaderParams, postId],
     ),
     db.exec<{ author_pub: string; created_at: number }>(
       `SELECT author_pub, created_at FROM comments WHERE post_id = ? AND score > -999 ORDER BY created_at ASC`,
       [postId],
     ),
   ])
+  const counted = spreads.filter((s) => s.counts !== 0)
+  const toInput = (s: (typeof spreads)[number]) => ({ pub: s.spreader_pub, createdAt: s.created_at, location: parseLoc(s.location) })
   const follows = await loadFollowLinks([post.author_pub, ...spreads.map((s) => s.spreader_pub)]).catch(() => [])
   return {
     text: postText(post.content),
     input: {
       post: { id: post.id, authorPub: post.author_pub, createdAt: post.created_at, location: parseLoc(post.location) },
-      spreads: spreads.map((s) => ({ pub: s.spreader_pub, createdAt: s.created_at, location: parseLoc(s.location) })),
+      spreads: counted.map(toInput),
       comments: comments.map((c) => ({ pub: c.author_pub, createdAt: c.created_at })),
       follows,
     },
+    newSpreads: spreads.filter((s) => s.counts === 0).map(toInput),
   }
 }
 

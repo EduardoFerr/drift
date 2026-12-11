@@ -234,6 +234,12 @@ export function assignDisplayPlaces<T>(
   getPoint: (t: T) => Pick<GeoPoint, 'lat' | 'lng'> | null | undefined,
   getPerson: (t: T) => string,
   k: number = K_ANON,
+  /**
+   * Quem entra na conta do K (padrão: todos). Conta nova não entra: senão
+   * duas contas falsas "na cidade" revelariam a cidade de uma pessoa real.
+   * Quem não entra ainda recebe o lugar exibido (cidade só se já tem K).
+   */
+  countsForK: (t: T) => boolean = () => true,
 ): Array<Place | null> {
   const resolved = items.map((it) => {
     const p = getPoint(it)
@@ -241,7 +247,7 @@ export function assignDisplayPlaces<T>(
   })
   const peopleByCity = new Map<string, Set<string>>()
   resolved.forEach((r, i) => {
-    if (!r?.city) return
+    if (!r?.city || !countsForK(items[i]!)) return
     let s = peopleByCity.get(r.city.key)
     if (!s) { s = new Set(); peopleByCity.set(r.city.key, s) }
     s.add(getPerson(items[i]!))

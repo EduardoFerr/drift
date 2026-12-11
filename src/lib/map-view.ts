@@ -37,6 +37,8 @@ export interface MapArc {
   at: number
   /** Global/Sua rede: quantos Drifts fizeram esse caminho. */
   count?: number
+  /** Só Drifts de conta nova (ainda não contam): linha clara, sem brilho. */
+  faint?: boolean
 }
 
 /**
@@ -51,6 +53,8 @@ export interface AreaSpreadInput {
   spreaderPub: string
   to: Pick<GeoPoint, 'lat' | 'lng'> | null
   createdAt: number
+  /** false = conta nova: entra no desenho (linha clara), não no K. Padrão: true. */
+  counts?: boolean
 }
 
 export interface MapModel {
@@ -88,12 +92,13 @@ export function deriveAreaMap(
   )
   // Um só conjunto de pessoas para o k-anonimato: pontos e arcos usam o
   // mesmo lugar exibido (nunca "Salvador" no arco e "Bahia" no ponto).
-  type Item = { pub: string; loc: Pick<GeoPoint, 'lat' | 'lng'> | null }
-  const items: Item[] = inWindow.map((p) => ({ pub: p.authorPub, loc: p.location }))
+  type Item = { pub: string; loc: Pick<GeoPoint, 'lat' | 'lng'> | null; k: boolean }
+  const items: Item[] = inWindow.map((p) => ({ pub: p.authorPub, loc: p.location, k: true }))
   for (const s of mesh) {
-    items.push({ pub: s.authorPub, loc: s.from }, { pub: s.spreaderPub, loc: s.to })
+    items.push({ pub: s.authorPub, loc: s.from, k: true }, { pub: s.spreaderPub, loc: s.to, k: s.counts !== false })
   }
-  const allPlaces = assignDisplayPlaces(items, (it) => it.loc, (it) => it.pub)
+  // Conta nova não entra no K (contas falsas não destravam o nome da cidade).
+  const allPlaces = assignDisplayPlaces(items, (it) => it.loc, (it) => it.pub, undefined, (it) => it.k)
   const display = allPlaces.slice(0, inWindow.length)
   const byKey = new Map<string, MapPoint & { pubs: Set<string> }>()
   inWindow.forEach((p, i) => {
@@ -136,6 +141,13 @@ export function deriveAreaMap(
     })
   }
 
+  // Lugar aonde alguém que conta chegou (por post): a linha até ali sai
+  // normal mesmo se a conta nova chegou antes — não apaga quem conta.
+  const countedTo = new Set<string>()
+  mesh.forEach((s, i) => {
+    const b = allPlaces[inWindow.length + i * 2 + 1]
+    if (b && s.counts !== false) countedTo.add(`${s.postId}|${b.key}`)
+  })
   const arcByKey = new Map<string, MapArc & { count: number }>()
   mesh.forEach((s, i) => {
     const parent = parentOf[i]!
@@ -146,8 +158,13 @@ export function deriveAreaMap(
     if (!a || !b || a.key === b.key) return
     const key = `${a.key}>${b.key}`
     const arc = arcByKey.get(key)
-    if (!arc) arcByKey.set(key, { from: a, to: b, at: s.createdAt, count: 1 })
-    else { arc.count += 1; arc.at = Math.min(arc.at, s.createdAt) }
+    const faint = s.counts === false && !countedTo.has(`${s.postId}|${b.key}`)
+    if (!arc) arcByKey.set(key, faint ? { from: a, to: b, at: s.createdAt, count: 1, faint } : { from: a, to: b, at: s.createdAt, count: 1 })
+    else {
+      arc.count += 1
+      arc.at = Math.min(arc.at, s.createdAt)
+      if (arc.faint && !faint) delete arc.faint
+    }
   })
   const arcs = [...arcByKey.values()].sort(
     (x, y) => x.at - y.at || (`${x.from.key}>${x.to.key}` < `${y.from.key}>${y.to.key}` ? -1 : 1),
@@ -161,7 +178,15 @@ export function deriveAreaMap(
  * Anéis): sem ninguém espalhando, até agora — um post de 29 h sem ninguém
  * mostrava "1 hora" (exercício B6).
  */
-export function postMapModel(path: PostPath, nowSec: number = Math.floor(Date.now() / 1000)): MapModel {
+export function postMapModel(
+  path: PostPath,
+  nowSec: number = Math.floor(Date.now() / 1000),
+  /**
+   * Caminho com os Drifts de conta nova (`faint`) para o desenho: os arcos
+   * vêm dele; pontos, números e escala continuam de `path`.
+   */
+  drawPath?: PostPath,
+): MapModel {
   return {
     points: path.places.map((p) => ({
       place: p.place,
@@ -171,7 +196,7 @@ export function postMapModel(path: PostPath, nowSec: number = Math.floor(Date.no
       isOrigin: p.isOrigin,
       via: p.via,
     })),
-    arcs: path.edges.map((e) => ({ from: e.from, to: e.to, at: e.at })),
+    arcs: (drawPath ?? path).edges.map((e) => (e.faint ? { from: e.from, to: e.to, at: e.at, faint: true } : { from: e.from, to: e.to, at: e.at })),
     startAt: path.startAt,
     endAt: path.startAt + Math.max(1, pathSpanSec(path, nowSec)),
   }

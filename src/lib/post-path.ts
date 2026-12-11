@@ -32,6 +32,8 @@ export interface PathSpreadInput {
   pub: string
   createdAt: number
   location: Pick<GeoPoint, 'lat' | 'lng'> | null
+  /** Conta nova (ainda não conta): só desenho, linha clara; fora do K. */
+  faint?: boolean
 }
 
 export interface PathCommentInput {
@@ -85,6 +87,8 @@ export interface PathEdge {
   to: Place
   /** Hora da chegada (unix s). */
   at: number
+  /** Todos os Drifts deste trecho são de conta nova (linha clara no Mapa). */
+  faint?: boolean
 }
 
 export interface PostPath {
@@ -132,10 +136,10 @@ export function derivePostPath(input: PathInput): PostPath {
 
   // k-anonimato sobre origem + quem espalhou (quem conversou não tem local).
   const located = [
-    { pub: post.authorPub, loc: post.location },
-    ...spreads.map((s) => ({ pub: s.pub, loc: s.location })),
+    { pub: post.authorPub, loc: post.location, faint: false },
+    ...spreads.map((s) => ({ pub: s.pub, loc: s.location, faint: !!s.faint })),
   ]
-  const display = assignDisplayPlaces(located, (x) => x.loc, (x) => x.pub)
+  const display = assignDisplayPlaces(located, (x) => x.loc, (x) => x.pub, undefined, (x) => !x.faint)
 
   const people: PathPerson[] = [
     { pub: post.authorPub, role: 'origin', at: post.createdAt, place: display[0] ?? null, parent: null, descendants: 0, generation: 0 },
@@ -192,6 +196,12 @@ export function derivePostPath(input: PathInput): PostPath {
   // Lugares (origem + quem espalhou com local).
   const placeMap = new Map<string, PathPlace & { pubs: Set<string> }>()
   const edgeMap = new Map<string, PathEdge>()
+  // Lugar aonde alguém que conta chegou: a linha até ali nunca sai clara.
+  const countedPlaces = new Set<string>()
+  for (let i = 1; i <= spreadEnd; i++) {
+    const pl = people[i]!.place
+    if (pl && !spreads[i - 1]?.faint) countedPlaces.add(pl.key)
+  }
   for (let i = 0; i <= spreadEnd; i++) {
     const p = people[i]!
     if (!p.place) continue
@@ -215,7 +225,12 @@ export function derivePostPath(input: PathInput): PostPath {
       if (from && from.key !== p.place.key) {
         const k = `${from.key}>${p.place.key}`
         const prev = edgeMap.get(k)
-        if (!prev || p.at < prev.at) edgeMap.set(k, { from, to: p.place, at: p.at })
+        const faint = !!spreads[i - 1]?.faint && !countedPlaces.has(p.place.key)
+        if (!prev) edgeMap.set(k, faint ? { from, to: p.place, at: p.at, faint } : { from, to: p.place, at: p.at })
+        else {
+          if (p.at < prev.at) prev.at = p.at
+          if (prev.faint && !faint) delete prev.faint
+        }
       }
     }
   }

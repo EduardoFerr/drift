@@ -92,6 +92,9 @@ function useLocationDenied(): boolean {
 /** Por que o Mapa está no desenho local, e não no mapa de fundo. */
 export type MapBaseState = 'gl' | 'pending' | 'off' | 'no-webgl' | 'offline' | MapFailReason
 
+/** Legenda da linha clara (de-para 2026-12-11), só quando há uma na tela. */
+export const FAINT_NOTE = 'Linha clara: conta nova, ainda não entra em “espalharam”.'
+
 /** Decide entre o mapa de fundo (MapLibre) e o desenho local (CityMap). */
 export function mapBaseState(opts: { externalOff: boolean; prefLoaded: boolean; webgl: boolean; online: boolean; failed: MapFailReason | null }): MapBaseState {
   // Antes de saber a escolha, nenhum tile é pedido.
@@ -202,9 +205,13 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
           const loaded = await loadPostPath(postId)
           if (!loaded) { if (!cancelled) setState({ status: 'none', reason: 'no-post' }); return }
           const path = derivePostPath(loaded.input)
+          // Conta nova: só no desenho, em linha clara (números seguem `path`).
+          const drawPath = loaded.newSpreads.length > 0
+            ? derivePostPath({ ...loaded.input, spreads: [...loaded.input.spreads, ...loaded.newSpreads.map((s) => ({ ...s, faint: true }))] })
+            : undefined
           const names = await loadNames([loaded.input.post.authorPub])
           if (!cancelled) setState({
-            status: 'ready', model: postMapModel(path, now), path, postText: loaded.text,
+            status: 'ready', model: postMapModel(path, now, drawPath), path, postText: loaded.text,
             authorName: names.get(loaded.input.post.authorPub) ?? fallbackName(loaded.input.post.authorPub),
           })
           return
@@ -427,6 +434,11 @@ function MapBody({
         )}
       </MapTimeline>
       <p className="mx-4 mt-2.5 text-[12px] leading-[1.45] text-drift-muted">{note}</p>
+      {model.arcs.some((a) => a.faint) && (
+        <p className="mx-4 mt-1 text-[12px] leading-[1.45] text-drift-muted" data-testid="map-faint-note">
+          {FAINT_NOTE}
+        </p>
+      )}
       <button type="button" onClick={onShowList} className={`mx-4 flex min-h-11 items-center rounded text-[13px] font-semibold text-drift-text ${FOCUS_RING}`}>
         Ver como lista ›
       </button>

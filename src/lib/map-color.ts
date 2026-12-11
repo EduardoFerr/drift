@@ -47,6 +47,8 @@ export interface TimedArc {
   /** Quantos Drifts o arco junta (mesmo par de lugares). */
   count: number
   key: string
+  /** Só conta nova: linha fina e clara, sem halo. */
+  faint?: boolean
 }
 
 export interface DrawArc extends TimedArc {
@@ -94,12 +96,15 @@ export function glowDensityFactor(visibleCount: number): number {
 }
 
 /** Cor do corpo do arco numa ponta. Origem mais forte que o destino. */
-export function arcColor(pal: MapPalette, d: Pick<DrawArc, 'draw' | 'recency'>, end: 'source' | 'target'): RGBA {
+export function arcColor(pal: MapPalette, d: Pick<DrawArc, 'draw' | 'recency' | 'faint'>, end: 'source' | 'target'): RGBA {
   const drawing = d.draw < 1
   const base = drawing ? 245 : 190
   const endFactor = end === 'source' ? 1 : 0.6
-  return [...pal.ink, Math.round(base * endFactor * d.recency)] as RGBA
+  return [...pal.ink, Math.round(base * endFactor * d.recency * (d.faint ? FAINT_ALPHA : 1))] as RGBA
 }
+
+/** Conta nova (de-para 2026-12-11): a linha sai a 35% da força normal. */
+export const FAINT_ALPHA = 0.35
 
 /** Halo largo e fraco atrás do arco. */
 export function glowColor(pal: MapPalette, d: Pick<DrawArc, 'draw' | 'recency'>, density = 1): RGBA {
