@@ -97,8 +97,8 @@ export function SuaLenteCard({ onClose }: CardProps) {
     onClose()
   }
 
-  const pct = Math.round(local * 100)
-  const isActive = local > 0
+  const pct = Math.round(toStep(local) * 100)
+  const isActive = toStep(local) > 0
 
   return (
     <FullPageCard onClose={onClose} title="Lente" ariaLabel="Lente — ordem do feed só neste aparelho">

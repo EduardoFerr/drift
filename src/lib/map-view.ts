@@ -256,5 +256,7 @@ export function dayTime(at: number, now: number = Math.floor(Date.now() / 1000))
   if (days === 0) return `hoje ${time}`
   if (days === 1) return `ontem ${time}`
   if (days > 1 && days < 7) return `${WEEKDAYS[d.getDay()]} ${time}`
+  // Outro ano: o ano aparece, senão 10/dez/2025 e 10/dez/2026 ficam iguais.
+  if (d.getFullYear() !== today.getFullYear()) return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${time}`
   return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${time}`
 }

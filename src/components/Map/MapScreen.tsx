@@ -28,6 +28,7 @@ import { derivePostPath, plural, reachFromPath, type PostPath } from '../../lib/
 import { useFeedStore } from '../../lib/feed'
 import { rolledUpNote } from '../../lib/map-places'
 import { usePrefsStore } from '../../lib/prefs'
+import { getLastFailureReason } from '../../lib/geolocation'
 import { useMapExternalOff } from '../../lib/map-base-pref'
 import { buildMapStyle, hasWebGL, OPENFREEMAP_ATTRIBUTION_URL, OSM_COPYRIGHT_URL, usesDefaultTiles, type MapStyle } from '../../lib/map-tiles'
 import { countFollows, fallbackName, loadAreaPosts, loadAreaSpreads, loadNames, loadPostPath } from './loaders'
@@ -56,8 +57,36 @@ export const LOCATION_CHIP_LABEL: Record<LocationGranularity, string> = {
 }
 
 /** Texto do chip: "Seu local: Desligado". */
-export function locationChipText(g: LocationGranularity | undefined): string {
+export function locationChipText(g: LocationGranularity | undefined, denied = false): string {
+  // Revisão B3: com o local ligado mas a permissão negada, o post sai sem
+  // local — o chip diz isso em vez de "Cidade".
+  if (denied && g && g !== 'off') return 'Seu local: Sem permissão'
   return `Seu local: ${(g && LOCATION_CHIP_LABEL[g]) || LOCATION_CHIP_LABEL.off}`
+}
+
+/** Permissão de local negada no navegador (ou a última captura falhou por isso). */
+function useLocationDenied(): boolean {
+  const [denied, setDenied] = useState(() => getLastFailureReason() === 'permission')
+  useEffect(() => {
+    let status: PermissionStatus | null = null
+    let alive = true
+    const update = () => {
+      if (alive && status) setDenied(status.state === 'denied')
+    }
+    navigator.permissions
+      ?.query({ name: 'geolocation' as PermissionName })
+      .then((s) => {
+        status = s
+        update()
+        s.addEventListener('change', update)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+      status?.removeEventListener('change', update)
+    }
+  }, [])
+  return denied
 }
 
 /** Por que o Mapa está no desenho local, e não no mapa de fundo. */
@@ -211,6 +240,7 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
   const { externalOff, loaded: prefLoaded } = useMapExternalOff()
   const tileTemplate = usePrefsStore((s) => s.map_tile_url_template)
   const locationGranularity = usePrefsStore((s) => s.location_granularity)
+  const locationDenied = useLocationDenied()
   const framing = usePrefsStore((s) => s.map_view)
   const dark = useDarkTheme()
   const online = useOnline()
@@ -255,7 +285,7 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
         data-testid="map-location-chip"
       >
         <Icon name="local" size={16} />
-        <span>{locationChipText(locationGranularity)}</span>
+        <span>{locationChipText(locationGranularity, locationDenied)}</span>
         <span aria-hidden="true">›</span>
       </button>
     )

@@ -167,8 +167,10 @@ export async function loadLens(): Promise<void> {
     `SELECT value FROM user_prefs WHERE key = 'lens_strength'`,
   )
   const strengthRaw = strengthRow ? Number(strengthRow.value) : 0
+  // Degraus de 25% (UX v3.1): valor antigo fora do degrau (ex.: 0,3) vira
+  // o degrau mais próximo, o mesmo que o controle mostra (revisão B2).
   const strength = Number.isFinite(strengthRaw)
-    ? Math.max(0, Math.min(1, strengthRaw))
+    ? Math.round(Math.max(0, Math.min(1, strengthRaw)) * 4) / 4
     : 0
 
   useLensStore.setState({
