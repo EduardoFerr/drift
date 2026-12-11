@@ -12,6 +12,13 @@
  * ponto sobe para o estado (Brasil) ou para o país (fora), posicionado no
  * centro da região — nunca nas coordenadas da cidade.
  *
+ * Alcance (revisão técnica, 2026-12-11): é higiene de EXIBIÇÃO — o Drift não
+ * aponta sozinho a cidade de uma pessoa. NÃO protege contra quem lê os
+ * eventos: a tag `location` vai assinada e pública com lat/lng arredondado
+ * pela granularidade (geolocation.ts) e `created_at` exato. A proteção real
+ * é na publicação (granularidade), não aqui. Valor único: Perfil importa
+ * este K.
+ *
  * Puro e determinístico (§7).
  */
 
