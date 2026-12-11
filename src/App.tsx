@@ -90,7 +90,7 @@ const InstallSheet = lazy(() =>
 )
 import { BootScreen } from './components/Boot/BootScreen'
 import { openOutboxScreen } from './components/Outbox/outbox-layer'
-import { QueuedNotice, type QueuedReason } from './components/Outbox/QueuedNotice'
+import { QueuedNotice, type QueuedReason, type QueuedWhat } from './components/Outbox/QueuedNotice'
 import { OPEN_PATH_EVENT } from './components/Post/ReachPill'
 import { useOutboxStore } from './lib/outbox'
 import { listenForTabTakeover } from './components/Boot/tab-takeover'
@@ -228,6 +228,7 @@ function App() {
   const [publishing, setPublishing] = useState(false)
   // UX v3.1 item 2: aviso discreto quando o post vai para a fila (sem modal).
   const [queuedReason, setQueuedReason] = useState<QueuedReason | null>(null)
+  const [queuedWhat, setQueuedWhat] = useState<QueuedWhat>('post')
   const clearQueuedNotice = useCallback(() => setQueuedReason(null), [])
   const [pending, setPending] = useState<Record<string, 'spread' | 'bury'>>({})
   // Última ação confirmada do user atual por post — semântica "última ação
@@ -291,7 +292,11 @@ function App() {
         onOpenPost: (postId: string) => {
           void import('./lib/feed').then(async ({ getPostById }) => {
             const post = await getPostById(postId)
-            if (post) setDeepLinkedPost(post)
+            if (!post) return
+            // Revisão A4: fecha o Perfil (como no perfil de outra pessoa),
+            // senão o post abre por baixo dele e nada muda na tela.
+            popLayer({ id: 'profile' })
+            setDeepLinkedPost(post)
           })
         },
       },
@@ -980,6 +985,7 @@ function App() {
           setShowCreate(false)
           // UX v3.1 item 2: aviso discreto (role=status), sem modal. O
           // compositor offline já tinha avisado que o texto iria para a fila.
+          setQueuedWhat('post')
           setQueuedReason(err.reason ?? 'rejected')
           return
         } catch (queueErr) {
@@ -1080,6 +1086,18 @@ function App() {
       setDriftSent({ key: Date.now(), newAccount: !driftCountsInReach(userWeight) })
     } catch (err) {
       clearTimeout(safetyTimeout)
+      // Revisão A1: sem rede/sem relay o Drift não "foi enviado". O evento
+      // assinado vai para a fila de reenvio e o aviso diz isso.
+      if (err instanceof PublishFailedError) {
+        try {
+          const { enqueue } = await import('./lib/outbox')
+          await enqueue(err.event, err.message)
+          setQueuedWhat('drift')
+          setQueuedReason(err.reason ?? 'rejected')
+        } catch (queueErr) {
+          console.error('outbox enqueue failed', queueErr)
+        }
+      }
       console.error('spread failed', err)
       setPending((p) => {
         const { [post.id]: _omit, ...rest } = p
@@ -1126,6 +1144,13 @@ function App() {
       await buryPost({ postId: post.id })
     } catch (err) {
       clearTimeout(safetyTimeout)
+      // Sink sem rede também vai para a fila (sem aviso: o Sink é silencioso
+      // e o post já saiu da tela).
+      if (err instanceof PublishFailedError) {
+        void import('./lib/outbox')
+          .then((m) => m.enqueue(err.event, err.message))
+          .catch((queueErr) => console.error('outbox enqueue failed', queueErr))
+      }
       console.error('bury failed', err)
       setPending((p) => {
         const { [post.id]: _omit, ...rest } = p
@@ -1146,6 +1171,9 @@ function App() {
   function requestDriftAction(kind: DeferredKind, post: Post) {
     if (pending[post.id]) return
     if (myActions[post.id] === kind) return
+    // Já há um Drift/Sink deste post na fila de reenvio: não assina outro.
+    const queuedKind = kind === 'spread' ? 9079 : 9080
+    if (useOutboxStore.getState().items.some((i) => i.kind === queuedKind && i.targetId === post.id)) return
     const cur = deferredRef.current!.pending
     if (cur && cur.postId === post.id && cur.kind === kind) return
     deferredPostsRef.current.set(post.id, post)
@@ -1394,7 +1422,7 @@ function App() {
         ) : null}
       </main>
       <UndoToast pending={pendingDeferred} onUndo={() => deferredRef.current?.undo()} />
-      <QueuedNotice reason={queuedReason} onOpenQueue={openOutboxScreen} onDone={clearQueuedNotice} />
+      <QueuedNotice reason={queuedReason} what={queuedWhat} onOpenQueue={openOutboxScreen} onDone={clearQueuedNotice} />
       <DriftSentToast
         sent={pendingDeferred ? null : driftSent}
         onDone={() => setDriftSent(null)}

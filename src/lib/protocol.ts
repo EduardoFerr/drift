@@ -117,7 +117,7 @@ export class PublishFailedError extends Error {
           ? `nenhum relay respondeu em ${PUBLISH_DEADLINE_MS / 1000} s`
           : result.perRelay.length === 0
             ? 'nenhum relay de escrita configurado'
-            : `nenhum relay aceitou o post (${motivos.join('; ')})`,
+            : `nenhum relay aceitou (${motivos.join('; ')})`,
     )
     this.name = 'PublishFailedError'
   }
@@ -285,7 +285,28 @@ export async function spreadPost(input: SpreadPostInput): Promise<SignedEvent> {
     tags,
     content: '',
   })
-  await publishToRelays(event)
+  return publishOwnAction(event)
+}
+
+/**
+ * Publica um Drift/Sink com a mesma regra do post (revisão 2026-12-10, A1):
+ * sem rede nem tenta, há prazo, e "nenhum relay aceitou" é falha —
+ * `PublishFailedError` leva o evento assinado para a fila de reenvio. Antes
+ * o resultado era ignorado: a tela dizia "Drift enviado" e o Drift sumia.
+ * Aceito, o evento entra no banco local pela porta canônica (como o post),
+ * para o "Drift dado" não depender do eco do relay.
+ */
+async function publishOwnAction(event: SignedEvent): Promise<SignedEvent> {
+  if (isOffline()) throw new PublishFailedError(EMPTY_RESULT, event, 'offline')
+  const result = await publishWithDeadline(event)
+  if (result === 'timeout') throw new PublishFailedError(EMPTY_RESULT, event, 'timeout')
+  if (result.ok === 0 && !isHermeticPublish()) throw new PublishFailedError(result, event)
+  try {
+    const { onNostrEvent } = await import('./events')
+    await onNostrEvent(event)
+  } catch (err) {
+    console.warn('[protocol] ação publicada, mas a gravação local falhou (o eco do relay tenta de novo):', err)
+  }
   return event
 }
 
@@ -304,8 +325,7 @@ export async function buryPost(input: BuryPostInput): Promise<SignedEvent> {
     tags: [['e', input.postId]],
     content: '',
   })
-  await publishToRelays(event)
-  return event
+  return publishOwnAction(event)
 }
 
 // ─── Report (kind 9081) ──────────────────────────────────────────────

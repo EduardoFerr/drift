@@ -12,7 +12,15 @@ export type QueuedReason = 'offline' | 'timeout' | 'rejected'
 
 export const QUEUED_NOTICE_MS = 6_000
 
-export function queuedNoticeText(reason: QueuedReason): string {
+/** O que ficou na fila: o texto muda entre post e Drift (revisão A1). */
+export type QueuedWhat = 'post' | 'drift'
+
+export function queuedNoticeText(reason: QueuedReason, what: QueuedWhat = 'post'): string {
+  if (what === 'drift') {
+    if (reason === 'offline') return 'Sem conexão. O Drift ficou na fila de reenvio e sai sozinho quando a rede voltar.'
+    if (reason === 'rejected') return 'Os relays não aceitaram o Drift. Ele ficou na fila de reenvio.'
+    return 'A rede não respondeu. O Drift ficou na fila de reenvio e sai sozinho quando ela voltar.'
+  }
   if (reason === 'offline') return 'Sem conexão. O post ficou na fila de reenvio e sai sozinho quando a rede voltar.'
   if (reason === 'rejected') return 'Os relays não aceitaram o post. Ele ficou na fila de reenvio.'
   return 'A rede não respondeu. O post ficou na fila de reenvio e sai sozinho quando ela voltar.'
@@ -20,10 +28,12 @@ export function queuedNoticeText(reason: QueuedReason): string {
 
 export function QueuedNotice({
   reason,
+  what = 'post',
   onOpenQueue,
   onDone,
 }: {
   reason: QueuedReason | null
+  what?: QueuedWhat
   onOpenQueue: () => void
   onDone: () => void
 }) {
@@ -43,7 +53,7 @@ export function QueuedNotice({
           className="pointer-events-auto flex min-h-11 max-w-md items-center gap-2 rounded-xl bg-drift-text py-1 pl-4 pr-1 text-drift-bg shadow-drift-lg"
           data-testid="queued-notice"
         >
-          <span className="text-[14px] font-medium leading-snug">{queuedNoticeText(reason)}</span>
+          <span className="text-[14px] font-medium leading-snug">{queuedNoticeText(reason, what)}</span>
           <button
             type="button"
             onClick={() => {

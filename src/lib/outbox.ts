@@ -27,6 +27,8 @@ export interface OutboxItem {
   authorPub: string
   /** Trecho do 1º subpost, para a lista de pendentes. */
   preview: string
+  /** Post alvo de um Drift/Sink na fila (tag `e`); null para posts. */
+  targetId: string | null
   queuedAt: number
   attempts: number
   lastError: string | null
@@ -70,8 +72,11 @@ export function previewOf(content: string): string {
 
 function rowToItem(r: OutboxRow): OutboxItem {
   let preview = '(sem conteúdo)'
+  let targetId: string | null = null
   try {
-    preview = previewOf((JSON.parse(r.raw_event) as SignedEvent).content)
+    const ev = JSON.parse(r.raw_event) as SignedEvent
+    targetId = ev.kind === 1 ? null : (ev.tags.find((t) => t[0] === 'e')?.[1] ?? null)
+    preview = ev.kind === 9079 ? 'Drift' : ev.kind === 9080 ? 'Sink' : previewOf(ev.content)
   } catch {
     /* evento corrompido: mantém o placeholder */
   }
@@ -80,6 +85,7 @@ function rowToItem(r: OutboxRow): OutboxItem {
     kind: r.kind,
     authorPub: r.author_pub,
     preview,
+    targetId,
     queuedAt: r.queued_at,
     attempts: r.attempts,
     lastError: r.last_error,
