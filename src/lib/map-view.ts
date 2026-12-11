@@ -9,7 +9,7 @@
 import { cascadeScale, nearestPredecessor } from './cascade-parent'
 import type { GeoPoint } from '../types/drift'
 import { assignDisplayPlaces, type Place } from './map-places'
-import type { PostPath } from './post-path'
+import { pathSpanSec, type PostPath } from './post-path'
 
 export type MapMode = 'global' | 'post' | 'network'
 
@@ -155,8 +155,13 @@ export function deriveAreaMap(
   return { points, arcs, startAt: from, endAt: now }
 }
 
-/** Este post: lugares do caminho (pessoas por lugar) + arcos estimados. */
-export function postMapModel(path: PostPath): MapModel {
+/**
+ * Este post: lugares do caminho (pessoas por lugar) + arcos estimados.
+ * A linha do tempo vai da publicação ao fim de `pathSpanSec` (o mesmo dos
+ * Anéis): sem ninguém espalhando, até agora — um post de 29 h sem ninguém
+ * mostrava "1 hora" (exercício B6).
+ */
+export function postMapModel(path: PostPath, nowSec: number = Math.floor(Date.now() / 1000)): MapModel {
   return {
     points: path.places.map((p) => ({
       place: p.place,
@@ -168,7 +173,7 @@ export function postMapModel(path: PostPath): MapModel {
     })),
     arcs: path.edges.map((e) => ({ from: e.from, to: e.to, at: e.at })),
     startAt: path.startAt,
-    endAt: Math.max(path.endAt, path.startAt + 1),
+    endAt: path.startAt + Math.max(1, pathSpanSec(path, nowSec)),
   }
 }
 
@@ -248,15 +253,28 @@ const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', '
  * Um caminho de 35 h que mostra só "10:56 → 21:31" esconde que virou o dia.
  */
 export function dayTime(at: number, now: number = Math.floor(Date.now() / 1000)): string {
+  const { day, time } = dayParts(at, now)
+  if (day === null) return `hoje ${time}`
+  // Data ("10 dez") leva vírgula; "ontem"/"ter" não.
+  return /\d/.test(day) ? `${day}, ${time}` : `${day} ${time}`
+}
+
+/**
+ * Dia e hora separados: `day` é null quando é hoje; senão "ontem", "ter",
+ * "10 dez" ou "10 dez 2025" (outro ano). Usado pela linha do tempo do
+ * Caminho (exercício B7b): "21:24 publicou" de ontem não pode aparecer como
+ * se fosse antes de "02:07" de hoje sem dizer o dia.
+ */
+export function dayParts(at: number, now: number = Math.floor(Date.now() / 1000)): { day: string | null; time: string } {
   const d = new Date(at * 1000)
   const today = new Date(now * 1000)
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
   const days = Math.round((startOf(today) - startOf(d)) / 86_400_000)
   const time = hhmm(at)
-  if (days === 0) return `hoje ${time}`
-  if (days === 1) return `ontem ${time}`
-  if (days > 1 && days < 7) return `${WEEKDAYS[d.getDay()]} ${time}`
+  if (days === 0) return { day: null, time }
+  if (days === 1) return { day: 'ontem', time }
+  if (days > 1 && days < 7) return { day: WEEKDAYS[d.getDay()]!, time }
   // Outro ano: o ano aparece, senão 10/dez/2025 e 10/dez/2026 ficam iguais.
-  if (d.getFullYear() !== today.getFullYear()) return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${time}`
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${time}`
+  if (d.getFullYear() !== today.getFullYear()) return { day: `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, time }
+  return { day: `${d.getDate()} ${MONTHS[d.getMonth()]}`, time }
 }

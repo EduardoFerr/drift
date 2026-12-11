@@ -46,22 +46,30 @@ export interface OwnStats {
 }
 
 export async function loadOwnStats(pub: string): Promise<OwnStats> {
+  // Exercício em produção (B1/B2, 2026-12-11): o cabeçalho e as Estatísticas
+  // contavam TODAS as linhas de `spreads` ("4 espalharam seus posts" com o
+  // card, o Caminho e a Atividade dizendo 0). Agora a regra é a única do
+  // alcance (`countedSpreaderSql`): conta nova (peso < 4 / < 2 semanas),
+  // gente bloqueada e quem deu Sink depois do Drift ficam de fora; o lugar
+  // é o da 1ª chegada (`firstSpreadCols`), como no card.
   const [row, reachRows] = await Promise.all([
     db.get<{ posts: number; spreaders: number }>(
       `SELECT
          (SELECT COUNT(*) FROM posts WHERE author_pub = ?) AS posts,
          (SELECT COUNT(DISTINCT s.spreader_pub) FROM spreads s JOIN posts p ON p.id = s.post_id
-            WHERE p.author_pub = ? AND s.spreader_pub <> ?) AS spreaders`,
-      [pub, pub, pub],
+            WHERE p.author_pub = ? AND s.spreader_pub <> ? AND ${countedSpreaderSql('s')}) AS spreaders`,
+      [pub, pub, pub, ...countedSpreaderParams],
     ),
     db.exec<{ post_id: string; post_location: string | null; spreader_pub: string; location: string | null }>(
-      `SELECT s.post_id, p.location AS post_location, s.spreader_pub, s.location
+      `SELECT s.post_id, p.location AS post_location, s.spreader_pub, ${firstSpreadCols('s')}
          FROM spreads s JOIN posts p ON p.id = s.post_id
-        WHERE p.author_pub = ? AND s.spreader_pub <> ?`,
-      [pub, pub],
+        WHERE p.author_pub = ? AND s.spreader_pub <> ? AND ${countedSpreaderSql('s')}`,
+      [pub, pub, ...countedSpreaderParams],
     ),
   ])
-  // Origem de cada post que alguém espalhou + cada pessoa que espalhou.
+  // Origem de cada post que alguém (que conta) espalhou + cada pessoa que
+  // espalhou: o mesmo conjunto do `reachFromPath` do card — post sem ninguém
+  // que conte não traz a origem, então "cidades" é 0 quando "espalharam" é 0.
   const points: { pub: string; loc: Loc | null }[] = []
   const origins = new Set<string>()
   for (const r of reachRows) {
@@ -71,14 +79,20 @@ export async function loadOwnStats(pub: string): Promise<OwnStats> {
     }
     points.push({ pub: r.spreader_pub, loc: parseLoc(r.location) })
   }
-  return { posts: row?.posts ?? 0, spreaders: row?.spreaders ?? 0, cities: countDisplayPlaces(points) }
+  const spreaders = row?.spreaders ?? 0
+  return { posts: row?.posts ?? 0, spreaders, cities: spreaders > 0 ? countDisplayPlaces(points) : 0 }
 }
 
 export interface OtherStats {
   posts: number
-  /** Posts dela que chegaram a você por drift de alguém. */
+  /** Posts dela que chegaram a você por drift de alguém (que conta). */
   reached: number
-  /** Posts seus que ela espalhou. */
+  /**
+   * Posts seus que ela espalhou — pela regra única do alcance: se ela deu
+   * Sink depois do Drift (ação líquida = Sink), se você a bloqueou ou se a
+   * conta dela ainda não tem Drift que vale, o post não conta aqui, como
+   * não conta no card nem no Caminho desse post.
+   */
   spreadMine: number
   /**
    * Lugar do post mais recente dela com local (se ela mostra), com o mesmo
@@ -93,12 +107,12 @@ export async function loadOtherStats(pub: string, me: string): Promise<OtherStat
     `SELECT
        (SELECT COUNT(*) FROM posts WHERE author_pub = ?) AS posts,
        (SELECT COUNT(DISTINCT p.id) FROM posts p JOIN spreads s ON s.post_id = p.id
-          WHERE p.author_pub = ? AND s.spreader_pub <> ?) AS reached,
-       (SELECT COUNT(*) FROM spreads s JOIN posts p ON p.id = s.post_id
-          WHERE s.spreader_pub = ? AND p.author_pub = ?) AS spread_mine,
+          WHERE p.author_pub = ? AND s.spreader_pub <> ? AND ${countedSpreaderSql('s')}) AS reached,
+       (SELECT COUNT(DISTINCT p.id) FROM spreads s JOIN posts p ON p.id = s.post_id
+          WHERE s.spreader_pub = ? AND p.author_pub = ? AND ${countedSpreaderSql('s')}) AS spread_mine,
        (SELECT location FROM posts
           WHERE author_pub = ? AND location IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS last_location`,
-    [pub, pub, pub, pub, me, pub],
+    [pub, pub, pub, ...countedSpreaderParams, pub, me, ...countedSpreaderParams, pub],
   )
   const where = parseLoc(row?.last_location)
   const place = where ? assignDisplayPlaces([where], (x) => x, () => pub)[0] ?? null : null
@@ -218,11 +232,15 @@ export interface Stats16e {
 export async function loadStats16e(pub: string, nowSec: number = Math.floor(Date.now() / 1000)): Promise<Stats16e> {
   const base = await loadOwnStats(pub)
   const since = nowSec - WEEKS * 7 * 86400
+  // Regra única do alcance (B1): só quem conta, na 1ª chegada (hora e
+  // lugar), como o card e o Caminho.
   const raw = await db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
-    `SELECT s.spreader_pub, s.created_at, s.location
-       FROM spreads s JOIN posts p ON p.id = s.post_id
-      WHERE p.author_pub = ? AND s.spreader_pub <> ? AND s.created_at >= ?`,
-    [pub, pub, since],
+    `SELECT * FROM (
+       SELECT s.spreader_pub, ${firstSpreadCols('s')}
+         FROM spreads s JOIN posts p ON p.id = s.post_id
+        WHERE p.author_pub = ? AND s.spreader_pub <> ? AND ${countedSpreaderSql('s')}
+     ) WHERE created_at >= ?`,
+    [pub, pub, ...countedSpreaderParams, since],
   )
   // Lugar de lat/lng pelo gazetteer local (o mesmo do mapa); o k-anonimato
   // fica com aggregateStats (cidade com < 3 pessoas sobe para o estado/país).

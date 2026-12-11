@@ -270,6 +270,31 @@ function parentByFollow(
 // as telas que já importam de post-path.
 export { reachFromPath }
 
+// ─── Escala de tempo ──────────────────────────────────────────────────
+
+/**
+ * Exercício em produção (B6, 2026-12-11): a escala de tempo dos Anéis
+ * ("Tempo desde a publicação") e o rótulo de duração não podem encolher para
+ * "1 minuto" quando ninguém espalhou. Um post de 29 h sem ninguém mostrava
+ * "0 min — 1 min". A escala vai:
+ *   - da publicação ao ÚLTIMO acontecimento do caminho — quem espalhou e
+ *     também quem só conversou (senão o ponto vazado de quem comentou depois
+ *     do último Drift cai fora da escala e não é desenhado; B7a);
+ *   - e, enquanto ninguém espalhou, até AGORA: o tempo que o post já tem.
+ * Com gente espalhando, o fim continua sendo o último acontecimento (é o
+ * desenho: "N pessoas espalharam em 9 horas"; um post de 3 semanas que
+ * espalhou nas 2 primeiras horas não vira um ponto só no centro).
+ */
+export function pathSpanSec(
+  path: Pick<PostPath, 'startAt' | 'durationSec' | 'spreaderCount' | 'people'>,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): number {
+  let last = path.startAt + Math.max(0, path.durationSec)
+  for (const p of path.people) if (p.at > last) last = p.at
+  if (path.spreaderCount === 0 && nowSec > last) last = nowSec
+  return Math.max(0, last - path.startAt)
+}
+
 // ─── Textos ───────────────────────────────────────────────────────────
 
 export function plural(n: number, one: string, many: string): string {
@@ -296,6 +321,19 @@ export function pathHeadline(p: Pick<PostPath, 'spreaderCount' | 'placeCount' | 
   const who = `${people} ${plural(people, 'pessoa espalhou', 'pessoas espalharam')}`
   const where = cities > 0 ? `, em ${cities} ${plural(cities, 'cidade', 'cidades')}` : ''
   return `${who}${where}, em ${formatDuration(p.durationSec)}.`
+}
+
+/**
+ * Rótulo acessível dos Anéis. Sem ninguém espalhando, não diz "0 pessoas
+ * espalharam em 1 minuto": diz há quanto tempo o post saiu.
+ */
+export function ringsAriaLabel(
+  path: Pick<PostPath, 'startAt' | 'durationSec' | 'spreaderCount' | 'people'>,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): string {
+  const n = path.spreaderCount
+  if (n === 0) return `Anéis do caminho: ninguém espalhou ainda; publicado há ${formatDuration(pathSpanSec(path, nowSec))}.`
+  return `Anéis do caminho: ${n} ${plural(n, 'pessoa espalhou', 'pessoas espalharam')} em ${formatDuration(path.durationSec)}.`
 }
 
 /** "2 pessoas a partir de Carla" / "ninguém espalhou a partir de Diego ainda". */

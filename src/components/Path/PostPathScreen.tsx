@@ -13,8 +13,8 @@ import { FullPageCard } from '../UI/FullPageCard'
 import { derivePostPath, formatDuration, pathHeadline, pathTimelineRows, type PostPath } from '../../lib/post-path'
 import { fallbackName, loadNames, loadPostPath } from '../Map/loaders'
 import { Segmented } from '../Map/ScreenShell'
-import { hhmm } from '../../lib/map-view'
-import { axisLabels, PathRings } from './PathRings'
+import { dayParts } from '../../lib/map-view'
+import { axisLabels, PathRings, ringsScaleSec } from './PathRings'
 
 export interface PostPathScreenProps {
   onClose: () => void
@@ -96,16 +96,26 @@ export function PathBody({
   )
 }
 
-function PathTimeline({ path, nameOf }: { path: PostPath; nameOf: (pub: string) => string }) {
+export function PathTimeline({ path, nameOf, nowSec }: { path: PostPath; nameOf: (pub: string) => string; nowSec?: number }) {
   const rows = pathTimelineRows(path, nameOf)
+  // Exercício B7b: hora sem dia confundia ("21:24 publicou" de ontem antes
+  // de "02:07" de hoje). Fora de hoje, o dia vem em cima da hora ("ontem",
+  // "ter", "10 dez", "10 dez 2025"), e a coluna alarga só quando precisa.
+  const [now] = useState(() => nowSec ?? Math.floor(Date.now() / 1000))
+  const stamps = rows.map((r) => dayParts(r.at, now))
+  const wide = stamps.some((s) => s.day !== null)
   return (
     <>
       <ol className="mx-4 mt-2.5" data-testid="path-timeline">
         {rows.map((r, i) => {
           const size = Math.max(6, 12 - Math.max(0, r.generation - 1) * 2)
+          const { day, time } = stamps[i]!
           return (
-            <li key={r.key} data-kind={r.kind} className={`grid grid-cols-[44px_22px_1fr] items-start gap-1.5 py-2 ${i ? 'border-t border-drift-line' : ''}`}>
-              <span className="pt-0.5 font-mono text-[12px] font-medium text-drift-muted">{hhmm(r.at)}</span>
+            <li key={r.key} data-kind={r.kind} className={`grid ${wide ? 'grid-cols-[68px_22px_1fr]' : 'grid-cols-[44px_22px_1fr]'} items-start gap-1.5 py-2 ${i ? 'border-t border-drift-line' : ''}`}>
+              <span className="pt-0.5 font-mono text-[12px] font-medium leading-tight text-drift-muted" data-testid="path-time">
+                {day && <span className="block font-sans text-[11px]">{day}</span>}
+                <time dateTime={new Date(r.at * 1000).toISOString()}>{time}</time>
+              </span>
               <span className="flex justify-center pt-[3px]" aria-hidden="true">
                 {r.kind === 'origin' ? (
                   <span className="h-3.5 w-3.5 rounded-full bg-drift-red shadow-[0_0_0_3px_var(--drift-bg),0_0_0_4.5px_var(--drift-red,var(--drift-accent))]" />
@@ -135,13 +145,17 @@ function PathTimeline({ path, nameOf }: { path: PostPath; nameOf: (pub: string) 
 
 function PathRingsPanel({ path }: { path: PostPath }) {
   const [frac, setFrac] = useState(1)
-  const T = Math.max(60, path.durationSec)
+  // Exercício B6: escala da publicação ao último acontecimento (com quem
+  // só conversou) e, sem ninguém espalhando, até agora — não "0 min — 1 min".
+  // `now` fixo na montagem: a escala não pula a cada re-render.
+  const [now] = useState(() => Math.floor(Date.now() / 1000))
+  const T = ringsScaleSec(path, now)
   const cursorSec = frac * T
   const [startLabel, endLabel] = axisLabels(T)
   return (
     <>
       <div className="mx-4 mt-2.5 flex justify-center rounded-[14px] border border-drift-line bg-drift-surface px-0.5 py-1">
-        <PathRings path={path} cursorSec={cursorSec} />
+        <PathRings path={path} cursorSec={cursorSec} spanSec={T} nowSec={now} />
       </div>
       <div className="mx-4 mt-3 text-[12px] font-semibold text-drift-muted" id="path-time-label">Tempo desde a publicação</div>
       <div className="mx-4 mt-1 flex items-center gap-2.5">

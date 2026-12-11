@@ -204,7 +204,7 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
           const path = derivePostPath(loaded.input)
           const names = await loadNames([loaded.input.post.authorPub])
           if (!cancelled) setState({
-            status: 'ready', model: postMapModel(path), path, postText: loaded.text,
+            status: 'ready', model: postMapModel(path, now), path, postText: loaded.text,
             authorName: names.get(loaded.input.post.authorPub) ?? fallbackName(loaded.input.post.authorPub),
           })
           return
@@ -454,6 +454,10 @@ export function MapList({ mode, model, path }: { mode: MapMode; model: MapModel;
   const rows = useMemo(() => model.points, [model.points])
   const isPost = mode === 'post'
   const totalPosts = rows.reduce((n, p) => n + p.count, 0)
+  // Exercício B6: a mesma escala da linha do tempo do mapa (`postMapModel`
+  // → `pathSpanSec`). Sem ninguém espalhando, é a idade do post — um post
+  // de 29 h não diz mais "1 hora".
+  const postHours = Math.max(1, Math.round((model.endAt - model.startAt) / 3600))
   return (
     <section aria-label="Mapa como lista">
       <p className="tracking-head mx-4 mt-3 font-display text-[16px] font-semibold leading-snug text-drift-text">
@@ -461,7 +465,7 @@ export function MapList({ mode, model, path }: { mode: MapMode; model: MapModel;
           <>
             <span className="font-mono">{path.spreaderCount}</span> {plural(path.spreaderCount, 'pessoa', 'pessoas')},{' '}
             <span className="font-mono">{rows.length}</span> {plural(rows.length, 'lugar', 'lugares')},{' '}
-            <span className="font-mono">{Math.max(1, Math.round(path.durationSec / 3600))}</span> {plural(Math.max(1, Math.round(path.durationSec / 3600)), 'hora', 'horas')}
+            <span className="font-mono">{postHours}</span> {plural(postHours, 'hora', 'horas')}
           </>
         ) : (
           <>
