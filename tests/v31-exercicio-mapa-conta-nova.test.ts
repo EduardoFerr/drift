@@ -50,7 +50,9 @@ function spread(who: string, at: number, l: string | null) {
 }
 
 beforeEach(async () => {
-  const { DatabaseSync } = await import('node:sqlite')
+  // jsdom: o Vite não empacota `node:sqlite` (falha no Node 22 do CI);
+  // o módulo embutido vem direto do Node.
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite')
   H.conn = new DatabaseSync(':memory:')
   H.conn.exec(SCHEMA)
   __clearReachCache()
