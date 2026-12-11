@@ -7,7 +7,7 @@
  */
 
 import { useMemo } from 'react'
-import { fitProjection, timeFraction, type MapMode, type MapModel } from '../../lib/map-view'
+import { fitProjection, pointAppearAt, timeFraction, type MapMode, type MapModel } from '../../lib/map-view'
 import { FAINT_ALPHA } from '../../lib/map-color'
 import { placeMapLabels, unlabeledNote, type LabelPoint, type PlacedLabel } from '../../lib/map-labels'
 
@@ -41,6 +41,9 @@ export function CityMap({
   )
   const maxCount = Math.max(1, ...model.points.map((p) => p.count))
   const frac = (at: number) => timeFraction(at, model.startAt, model.endAt)
+  // Aqui a linha de horário t se desenha de t - ARC_DRAW até t; o ponto de
+  // destino surge quando ela chega (pointAppearAt).
+  const appear = useMemo(() => pointAppearAt(model, (t) => [Math.max(0, t - ARC_DRAW), t]), [model])
   const labels = useMemo(() => placeLabels(model, mode, proj, maxCount), [model, mode, proj, maxCount])
   const missing = model.points.length - labels.size
   const fullLabel = missing > 0 ? `${label} ${unlabeledNote(missing)}` : label
@@ -94,7 +97,7 @@ export function CityMap({
         {model.points.map((p) => {
           if (p.isOrigin) return null
           const x = proj.x(p.place.lng), y = proj.y(p.place.lat)
-          const visible = frac(p.firstAt) <= cursor + 1e-9
+          const visible = (appear.get(p.place.key) ?? frac(p.firstAt)) <= cursor + 1e-9
           const k = 1 + 8 * Math.sqrt(p.count / maxCount)
           const lab = labels.get(p.place.key)
           const rCore = mode === 'post' ? 3.5 + Math.min(4, p.count) : 2 + k * 0.5

@@ -267,6 +267,46 @@ export function timeFraction(at: number, start: number, end: number): number {
   return Math.min(1, Math.max(0, (at - start) / (end - start)))
 }
 
+/**
+ * Quando cada ponto aparece na barra de tempo (fração [0,1], por chave de
+ * lugar). Um ponto que recebe uma linha espera a linha chegar: ele surge na
+ * ponta da linha, nunca antes dela (pedido de 2026-12-11).
+ *
+ * `drawWindow(t)` diz em que trecho da barra a linha de horário `t` se
+ * desenha: [começa, chega]. O ponto só espera pela linha quando não existia
+ * claramente antes dela — post publicado ali bem antes de a linha sair
+ * (mais que a duração do desenho) aparece na hora dele. A origem aparece
+ * desde o início.
+ */
+export function pointAppearAt(
+  model: MapModel,
+  drawWindow: (t: number) => readonly [number, number],
+): Map<string, number> {
+  const frac = (at: number) => timeFraction(at, model.startAt, model.endAt)
+  const incoming = new Map<string, Array<readonly [number, number]>>()
+  for (const a of model.arcs) {
+    if (a.from.key === a.to.key) continue
+    const list = incoming.get(a.to.key) ?? []
+    list.push(drawWindow(frac(a.at)))
+    incoming.set(a.to.key, list)
+  }
+  const out = new Map<string, number>()
+  for (const p of model.points) {
+    if (p.isOrigin) { out.set(p.place.key, 0); continue }
+    const base = frac(p.firstAt)
+    let appear = base
+    for (const [s, e] of (incoming.get(p.place.key) ?? []).slice().sort((x, y) => x[0] - y[0])) {
+      const lead = Math.max(0, e - s)
+      // Linha que sai depois de o ponto já estar lá há tempo: não atrasa.
+      if (base < s - lead) continue
+      appear = Math.max(base, e)
+      break
+    }
+    out.set(p.place.key, Math.min(1, appear))
+  }
+  return out
+}
+
 /** "09:10" na hora local. */
 export function hhmm(at: number): string {
   const d = new Date(at * 1000)
