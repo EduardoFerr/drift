@@ -37,7 +37,7 @@ export function ContentWarningGate({
   const canShow = modReason !== 'blocked'
   return (
     <div
-      className="absolute inset-0 z-20 flex flex-col justify-center bg-black/45 px-7 pr-20 font-sans text-white"
+      className="absolute inset-0 z-20 flex flex-col justify-center bg-black/70 px-7 pr-20 font-sans text-white"
       data-testid="content-warning-gate"
       data-no-longpress="true"
     >
@@ -47,7 +47,7 @@ export function ContentWarningGate({
       <h2 className="font-display text-[22px] font-bold leading-tight tracking-head">
         {contentWarningTitle(reason, modReason)}
       </h2>
-      <p className="mt-1.5 text-[15px] leading-snug text-white/85">{contentWarningBody(modReason)}</p>
+      <p className="mt-1.5 text-[15px] leading-snug text-white">{contentWarningBody(modReason)}</p>
       <div className="mt-4 flex gap-2.5">
         {canShow && (
           <button
@@ -57,7 +57,7 @@ export function ContentWarningGate({
               e.stopPropagation()
               onShow()
             }}
-            className="min-h-11 rounded-xl bg-white px-4 text-[15px] font-semibold text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+            className="min-h-11 min-w-11 rounded-xl bg-white px-4 text-[15px] font-semibold text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
           >
             Mostrar
           </button>
@@ -70,7 +70,7 @@ export function ContentWarningGate({
               e.stopPropagation()
               onSkip()
             }}
-            className="min-h-11 rounded-xl border border-white/60 px-4 text-[15px] font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="min-h-11 min-w-11 rounded-xl border-[1.5px] border-white bg-white/10 px-4 text-[15px] font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             Pular
           </button>

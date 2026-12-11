@@ -13,10 +13,15 @@ export function profileName(meta: Pick<UserMetadata, 'displayName' | 'name'> | n
   return meta?.displayName?.trim() || meta?.name?.trim() || `anon…${pub.slice(-6)}`
 }
 
-/** Iniciais para o avatar sem foto ("Ana Ribeiro" → "AR"; anônimo → 2 da chave). */
-export function initialsOf(meta: Pick<UserMetadata, 'displayName' | 'name'> | null | undefined, pub: string): string {
+/**
+ * Iniciais para o avatar sem foto ("Ana Ribeiro" → "AR"). Sem nome devolve
+ * '' e o avatar mostra o ícone de pessoa sobre a cor da chave (como
+ * Bluesky/X): pedaço de chave ("94", "AA") não diz nada a ninguém.
+ * `pub` fica na assinatura por compatibilidade dos chamadores.
+ */
+export function initialsOf(meta: Pick<UserMetadata, 'displayName' | 'name'> | null | undefined, _pub: string): string {
   const name = meta?.displayName?.trim() || meta?.name?.trim()
-  if (!name) return pub.slice(0, 2).toUpperCase()
+  if (!name) return ''
   const words = name.split(/\s+/).filter(Boolean)
   const first = words[0]?.[0] ?? ''
   const last = words.length > 1 ? (words[words.length - 1]?.[0] ?? '') : (words[0]?.[1] ?? '')

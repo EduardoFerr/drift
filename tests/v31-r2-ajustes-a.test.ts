@@ -296,10 +296,9 @@ describe('F5 · comportamento — contraprova', () => {
     fireEvent.change(lim, { target: { value: '12' } })
     await click(screen.getByRole('button', { name: 'Salvar limite de denúncias' }))
     expect(usePrefsStore.getState().report_threshold_override).toBe(12)
-    const ots = screen.getByRole('switch', { name: 'Registrar a data no Bitcoin' })
-    const was = usePrefsStore.getState().ots_stamping_enabled
-    await click(ots)
-    expect(usePrefsStore.getState().ots_stamping_enabled).toBe(!was)
+    // UX v3.1 item 6: a chave do registro no Bitcoin mora em Ajustes › Privacidade.
+    expect(screen.queryByRole('switch', { name: 'Registrar a data no Bitcoin' })).toBeNull()
+    expect(screen.getByText(/Ajustes › Privacidade/)).toBeTruthy()
   })
 
   it('Aparência: tocar no tema chama applyTheme e grava theme_id', async () => {

@@ -22,6 +22,7 @@ import { create } from 'zustand'
 import { db } from './db'
 import {
   RELAYS as SEED_RELAYS,
+  RETIRED_SEED_RELAYS,
   SEED_RELAY_CONFIGS,
 } from '../config/relays'
 import { getPrefs } from './prefs'
@@ -150,7 +151,10 @@ export async function loadRelays(): Promise<void> {
  */
 async function ensureSeedRelays(): Promise<void> {
   const row = await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM relays_user`)
-  if ((row?.n ?? 0) > 0) return
+  if ((row?.n ?? 0) > 0) {
+    await replaceRetiredSeeds()
+    return
+  }
 
   const now = Date.now()
   for (const url of SEED_RELAYS) {
@@ -159,6 +163,24 @@ async function ensureSeedRelays(): Promise<void> {
        VALUES (?, 1, 1, 'seed', ?, 1)`,
       [url, now],
     )
+  }
+}
+
+/**
+ * Troca seeds aposentados (que pararam de responder) pelo substituto,
+ * só quando ainda estão com source 'seed'. Se o substituto já está na
+ * lista, o antigo só sai. Saúde zerada: o substituto começa limpo.
+ */
+async function replaceRetiredSeeds(): Promise<void> {
+  for (const [dead, next] of Object.entries(RETIRED_SEED_RELAYS)) {
+    await db.run(
+      `UPDATE OR IGNORE relays_user
+          SET url = ?, last_ok_at = NULL, last_err = NULL, last_err_at = NULL,
+              consecutive_fails = 0, demoted_until = 0
+        WHERE url = ? AND source = 'seed'`,
+      [next, dead],
+    )
+    await db.run(`DELETE FROM relays_user WHERE url = ? AND source = 'seed'`, [dead])
   }
 }
 

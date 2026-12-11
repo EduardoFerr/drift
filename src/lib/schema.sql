@@ -99,6 +99,8 @@ CREATE TABLE IF NOT EXISTS spreads (
   location     TEXT,
   event_id     TEXT NOT NULL,
   raw_event    TEXT,                       -- JSON do evento original (re-broadcast Fase 5+)
+  first_at       INTEGER,                  -- 1ª chegada desta pessoa (malha); null = linha antiga
+  first_location TEXT,                     -- local da 1ª chegada
   UNIQUE(post_id, spreader_pub)
 );
 CREATE INDEX IF NOT EXISTS idx_spreads_post    ON spreads(post_id);

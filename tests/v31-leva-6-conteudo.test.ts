@@ -30,7 +30,7 @@ afterEach(() => cleanup())
 
 describe('leva 6 · Conteúdo — prova', () => {
   it('09: grupos na ordem do design', () => {
-    const order = ['"Identidade"', '"Rede"', '"Conteúdo"', '"Aparência e teclado"', '"Entender o drift"', '"Sistema"']
+    const order = ['"Identidade"', '"Rede"', '"Conteúdo"', '"Privacidade"', '"Aparência e teclado"', '"Entender o drift"', '"Sistema"']
     const idx = order.map((g) => home.indexOf(`title=${g}`))
     expect(idx.every((i) => i > 0)).toBe(true)
     expect([...idx].sort((a, b) => a - b)).toEqual(idx)

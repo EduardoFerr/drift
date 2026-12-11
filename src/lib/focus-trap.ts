@@ -49,8 +49,13 @@ export function trapFocus(root: HTMLElement): () => void {
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   stack.push(root)
   if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1')
+  // `data-autofocus` (ex.: o título, com tabIndex -1) vence o primeiro
+  // focável: numa tela que abre sozinha, focar um botão ("Pular") pinta o
+  // anel de foco antes de qualquer tecla. O título leva o leitor de tela
+  // ao começo sem anel visível.
+  const preferred = root.querySelector<HTMLElement>('[data-autofocus]')
   const first = focusables(root)[0]
-  ;(first ?? root).focus({ preventScroll: true })
+  ;(preferred ?? first ?? root).focus({ preventScroll: true })
 
   function onKey(e: KeyboardEvent) {
     if (e.key !== 'Tab' || stack[stack.length - 1] !== root) return

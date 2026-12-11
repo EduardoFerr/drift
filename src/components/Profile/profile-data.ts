@@ -8,7 +8,7 @@
 import { db } from '../../lib/db'
 import { assignDisplayPlaces, countDisplayPlaces, resolvePlace } from '../../lib/map-places'
 import { derivePostPath, reachFromPath } from '../../lib/post-path'
-import { countedSpreaderParams, countedSpreaderSql } from '../../lib/post-reach'
+import { countedSpreaderParams, countedSpreaderSql, firstSpreadCols } from '../../lib/post-reach'
 import { firstTextOf } from './profile-utils'
 
 // Rodada 2 (item 5): "cidades" segue a regra única do alcance
@@ -148,7 +148,7 @@ async function withCities(rows: { id: string; content: string; spreads: number |
     ),
     // Só quem tem DRIFT que conta (QA RS-02), como o card.
     db.exec<{ post_id: string; spreader_pub: string; created_at: number; location: string | null }>(
-      `SELECT s.post_id, s.spreader_pub, s.created_at, s.location FROM spreads s
+      `SELECT s.post_id, s.spreader_pub, ${firstSpreadCols('s')} FROM spreads s
         WHERE s.post_id IN (${marks(ids.length)}) AND ${countedSpreaderSql('s')}`,
       [...ids, ...countedSpreaderParams],
     ),

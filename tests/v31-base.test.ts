@@ -102,6 +102,16 @@ describe('F112/F115 · foco — prova', () => {
     expect(nextTabTarget(r, b0!, true)).toBe(b2)
     undo()
   })
+  it('data-autofocus (título) vence o primeiro botão ao abrir', () => {
+    const r = box(2, 'h')
+    const h = document.createElement('h2')
+    h.tabIndex = -1
+    h.setAttribute('data-autofocus', '')
+    r.prepend(h)
+    const undo = trapFocus(r)
+    expect(document.activeElement).toBe(h)
+    undo()
+  })
   it('fechar devolve o foco a quem abriu', () => {
     const opener = document.createElement('button')
     document.body.appendChild(opener)

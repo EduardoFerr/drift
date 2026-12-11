@@ -544,6 +544,11 @@ describe('Vocabulary UI guard (V0 redesign — Marshall LOCK_VIA_TEST)', () => {
       '/src/components/UI/GpsErrorBanner.tsx',
       '/src/components/Settings/SettingsHome.tsx',
       '/src/components/Profile/ProfileModal.tsx',
+      // UX v3.1 (itens 6 e 9): o caminho visível é "Ajustes › Privacidade";
+      // apontar para "Configurações" mandaria a pessoa a um nome que não
+      // existe na tela.
+      '/src/components/Onboarding/OnboardingOverlay.tsx',
+      '/src/components/Settings/SettingsCards.tsx',
     ])
 
     for (const file of tsxFiles) {

@@ -2,7 +2,7 @@
  * Lente (v3.1 · tela 16a) — controle da Trust Lens.
  *
  * Duas estratégias em segmentado: "Quem você segue" (PPR Trust, com
- * força 0..100% e pontos em 0/50/100) e "Mais recentes" (cronológica,
+ * força em 5 degraus marcados: 0/25/50/75/100%) e "Mais recentes" (cronológica,
  * sem força). O título descreve o efeito ("Levemente prioriza quem você
  * segue · 30%"), não um adjetivo.
  *
@@ -31,8 +31,18 @@ interface CardProps {
   onClose: () => void
 }
 
-const SNAP_STOPS = LENS_STOPS
-const SNAP_THRESHOLD = 0.06 // ±6% de ímã em torno dos pontos
+/**
+ * Degraus do controle (25% cada), como o slider de tamanho do texto do iOS:
+ * cada degrau tem marca visível e um rótulo de efeito próprio (lensLabel).
+ * Sem ímã: o valor é sempre o degrau sob o dedo.
+ */
+const STEP = 0.25
+const STEPS = [0, 0.25, 0.5, 0.75, 1] as const
+
+/** Arredonda para o degrau mais próximo (valores antigos, ex.: 30%, viram 25%). */
+function toStep(v: number): number {
+  return Math.round(Math.max(0, Math.min(1, v)) / STEP) * STEP
+}
 
 const STOP_LABELS: Record<(typeof LENS_STOPS)[number], string> = {
   0: 'ordem pública',
@@ -71,13 +81,10 @@ export function SuaLenteCard({ onClose }: CardProps) {
   }, [strength])
 
   function commitStrength(raw: number) {
-    let next = Math.max(0, Math.min(1, raw))
-    for (const stop of SNAP_STOPS) {
-      if (Math.abs(next - stop) <= SNAP_THRESHOLD) {
-        next = stop
-        break
-      }
-    }
+    const next = toStep(raw)
+    // Só 5 valores possíveis: grava (e recalcula a lente) uma vez por
+    // degrau, não a cada pixel de arrasto.
+    if (next === local && next === strength) return
     setLocal(next)
     setLensStrength(next)
     persistStrength(next)
@@ -90,8 +97,8 @@ export function SuaLenteCard({ onClose }: CardProps) {
     onClose()
   }
 
-  const pct = Math.round(local * 100)
-  const isActive = local > 0
+  const pct = Math.round(toStep(local) * 100)
+  const isActive = toStep(local) > 0
 
   return (
     <FullPageCard onClose={onClose} title="Lente" ariaLabel="Lente — ordem do feed só neste aparelho">
@@ -109,8 +116,8 @@ export function SuaLenteCard({ onClose }: CardProps) {
           />
         </div>
 
-        {/* Lentes que usam força: título do efeito, controle com pontos
-            em 0/50/100 e a explicação. Cronológica não tem força. */}
+        {/* Lentes que usam força: título do efeito, controle em 5 degraus
+            e a explicação. Cronológica não tem força. */}
         {showStrengthControls ? (
           <Card className="mt-4 p-4">
             <div className="flex items-baseline justify-between gap-3">
@@ -124,24 +131,31 @@ export function SuaLenteCard({ onClose }: CardProps) {
               type="range"
               min={0}
               max={100}
-              step={1}
-              value={pct}
+              step={STEP * 100}
+              value={Math.round(toStep(local) * 100)}
               onChange={(e) => commitStrength(Number(e.target.value) / 100)}
               aria-label="força da lente"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={pct}
               aria-valuetext={`${lensLabel(local)}, ${pct}%`}
-              className={`mt-2 h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent ${FOCUS} [&::-moz-range-thumb]:h-[26px] [&::-moz-range-thumb]:w-[26px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-drift-text [&::-moz-range-thumb]:bg-drift-surface [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-thumb]:-mt-[11px] [&::-webkit-slider-thumb]:h-[26px] [&::-webkit-slider-thumb]:w-[26px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-drift-text [&::-webkit-slider-thumb]:bg-drift-surface`}
-              style={{
-                background: `linear-gradient(to right, var(--drift-text) 0%, var(--drift-text) ${pct}%, var(--drift-surf2, var(--drift-surface-2)) ${pct}%, var(--drift-surf2, var(--drift-surface-2)) 100%) center / 100% 4px no-repeat`,
-              }}
+              className="drift-v31-range mt-1"
+              style={{ ['--fill' as string]: String(toStep(local)) }}
             />
+            {/* 5 marcas, alinhadas ao centro do polegar em cada degrau. */}
+            <div aria-hidden="true" className="relative mx-[11px] h-2" data-testid="lens-ticks">
+              {STEPS.map((s) => (
+                <span
+                  key={s}
+                  className={`absolute top-0 h-2 w-0.5 -translate-x-1/2 rounded-full ${
+                    s <= local ? 'bg-drift-text' : 'bg-drift-muted'
+                  }`}
+                  style={{ left: `${s * 100}%` }}
+                />
+              ))}
+            </div>
 
-            {/* Pontos 0/50/100: tocar leva ao ponto. */}
+            {/* Atalhos 0/50/100: tocar leva ao degrau. */}
             <div className="-mx-1 flex justify-between">
-              {SNAP_STOPS.map((stop) => {
-                const at = Math.abs(local - stop) < SNAP_THRESHOLD
+              {LENS_STOPS.map((stop) => {
+                const at = local === stop
                 return (
                   <button
                     key={stop}

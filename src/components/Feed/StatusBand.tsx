@@ -4,7 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
-import { statusBandState, SYNC_GRACE_MS } from '../../lib/status-band'
+import { statusBandState, syncGraceMs } from '../../lib/status-band'
 import { useSyncStore } from '../../lib/sync'
 import { useOutboxStore } from '../../lib/outbox'
 import { useBootStore } from '../../lib/bootstrap'
@@ -25,15 +25,20 @@ function useOnline(): boolean {
   return online
 }
 
-/** true depois de o sync ficar inativo por SYNC_GRACE_MS seguidos. */
+/**
+ * true depois de o sync ficar inativo pela tolerância seguida: 20 s na
+ * abertura (até o primeiro relay responder), 8 s depois (`syncGraceMs`).
+ */
 function useSyncGraceOver(syncActive: boolean): boolean {
   const [over, setOver] = useState(false)
+  const everActive = useRef(false)
   useEffect(() => {
     if (syncActive) {
+      everActive.current = true
       setOver(false)
       return
     }
-    const t = setTimeout(() => setOver(true), SYNC_GRACE_MS)
+    const t = setTimeout(() => setOver(true), syncGraceMs(everActive.current))
     return () => clearTimeout(t)
   }, [syncActive])
   return over
@@ -103,7 +108,7 @@ export function StatusBand({ onOpenStatus }: { onOpenStatus: () => void }) {
       <button
         type="button"
         onClick={onOpenStatus}
-        className="min-h-11 px-2 font-semibold underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
+        className="min-h-11 min-w-11 px-2 font-semibold underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-text"
       >
         Ver
       </button>

@@ -26,8 +26,26 @@ import { VOTE_MIN_ANTIQUITY_WEEKS, VOTE_MIN_WEIGHT } from './vote-rules'
  * é a antiguidade (ver `events.ts:recomputeRankingOnce`).
  */
 export function countedSpreaderSql(alias: string): string {
+  // Revisão 2026-12-10 (A2): também saem quem você bloqueou (schema.sql:
+  // "bloquear = esconder posts E spreads/buries") e quem deu Sink depois do
+  // Drift — a ação líquida é Sink (empate: Sink vence, como em ranking.ts).
+  // Nenhum número de Sink aparece: o Sink só tira a pessoa da conta.
   return `EXISTS (SELECT 1 FROM users u WHERE u.npub = ${alias}.spreader_pub
-    AND u.weight >= ? AND u.weight - u.engagement >= ? - 1e-9)`
+    AND u.weight >= ? AND u.weight - u.engagement >= ? - 1e-9)
+    AND NOT EXISTS (SELECT 1 FROM blocked bl WHERE bl.npub = ${alias}.spreader_pub)
+    AND NOT EXISTS (SELECT 1 FROM buries bu WHERE bu.post_id = ${alias}.post_id
+      AND bu.burier_pub = ${alias}.spreader_pub AND bu.created_at >= ${alias}.created_at)`
+}
+
+/**
+ * Revisão A3: a malha usa a PRIMEIRA chegada de cada pessoa. A linha de
+ * `spreads` guarda o Drift mais recente (ação líquida do ranking); a
+ * primeira fica em `first_at`/`first_location` (linhas antigas: null, cai
+ * no valor da linha).
+ */
+export function firstSpreadCols(alias: string): string {
+  return `COALESCE(${alias}.first_at, ${alias}.created_at) AS created_at,
+    CASE WHEN ${alias}.first_at IS NULL THEN ${alias}.location ELSE ${alias}.first_location END AS location`
 }
 export const countedSpreaderParams: readonly number[] = [VOTE_MIN_WEIGHT, VOTE_MIN_ANTIQUITY_WEEKS]
 
@@ -117,9 +135,9 @@ export async function loadPostReach(postId: string): Promise<PostReach> {
       [postId],
     ),
     db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
-      `SELECT s.spreader_pub, s.created_at, s.location FROM spreads s
+      `SELECT s.spreader_pub, ${firstSpreadCols('s')} FROM spreads s
         WHERE s.post_id = ? AND ${countedSpreaderSql('s')}
-        ORDER BY s.created_at ASC, s.spreader_pub ASC`,
+        ORDER BY 2 ASC, s.spreader_pub ASC`,
       [postId, ...countedSpreaderParams],
     ),
   ])

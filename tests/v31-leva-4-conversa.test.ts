@@ -33,7 +33,7 @@ vi.mock('../src/hooks/useThread', async () => {
 })
 vi.mock('../src/lib/protocol', () => ({
   commentOnPost: vi.fn(async () => {}),
-  COMMENT_MAX_CHARS: 256,
+  COMMENT_MAX_CHARS: 250,
   COMMENT_IMAGE_ONLY_PLACEHOLDER: '📷',
 }))
 // jsdom não mede altura: a lista virtual renderiza todos os itens.

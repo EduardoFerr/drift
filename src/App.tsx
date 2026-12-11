@@ -35,7 +35,8 @@ import {
   type PendingDeferred,
 } from './lib/deferred-action'
 import { decideShortcut, isTextField } from './lib/drift-shortcuts'
-import { UndoToast, ShortcutConfirmPopover } from './components/Feed/UndoToast'
+import { UndoToast, ShortcutConfirmPopover, DriftSentToast, type DriftSent } from './components/Feed/UndoToast'
+import { driftCountsInReach } from './lib/vote-rules'
 import { StatusBand } from './components/Feed/StatusBand'
 import { Icon, Wordmark } from './components/Brand/Brand'
 import {
@@ -89,6 +90,7 @@ const InstallSheet = lazy(() =>
 )
 import { BootScreen } from './components/Boot/BootScreen'
 import { openOutboxScreen } from './components/Outbox/outbox-layer'
+import { QueuedNotice, type QueuedReason, type QueuedWhat } from './components/Outbox/QueuedNotice'
 import { OPEN_PATH_EVENT } from './components/Post/ReachPill'
 import { useOutboxStore } from './lib/outbox'
 import { listenForTabTakeover } from './components/Boot/tab-takeover'
@@ -224,6 +226,10 @@ function App() {
   )
 
   const [publishing, setPublishing] = useState(false)
+  // UX v3.1 item 2: aviso discreto quando o post vai para a fila (sem modal).
+  const [queuedReason, setQueuedReason] = useState<QueuedReason | null>(null)
+  const [queuedWhat, setQueuedWhat] = useState<QueuedWhat>('post')
+  const clearQueuedNotice = useCallback(() => setQueuedReason(null), [])
   const [pending, setPending] = useState<Record<string, 'spread' | 'bury'>>({})
   // Última ação confirmada do user atual por post — semântica "última ação
   // vale" (manifesto §23 — Mudança de opinião). Populado a partir do SQLite
@@ -239,6 +245,8 @@ function App() {
   const deferredPostsRef = useRef(new Map<string, Post>())
   const deferredRunRef = useRef<(kind: DeferredKind, postId: string) => void>(() => {})
   const [pendingDeferred, setPendingDeferred] = useState<PendingDeferred | null>(null)
+  // Item 1 da revisão de UX: "Drift enviado" depois da janela de Desfazer.
+  const [driftSent, setDriftSent] = useState<DriftSent | null>(null)
   const deferredRef = useRef<DeferredAction | null>(null)
   if (!deferredRef.current) {
     deferredRef.current = createDeferredAction({
@@ -284,7 +292,11 @@ function App() {
         onOpenPost: (postId: string) => {
           void import('./lib/feed').then(async ({ getPostById }) => {
             const post = await getPostById(postId)
-            if (post) setDeepLinkedPost(post)
+            if (!post) return
+            // Revisão A4: fecha o Perfil (como no perfil de outra pessoa),
+            // senão o post abre por baixo dele e nada muda na tela.
+            popLayer({ id: 'profile' })
+            setDeepLinkedPost(post)
           })
         },
       },
@@ -298,6 +310,8 @@ function App() {
   // mecanismo via key especial '__publish__' (não colide com event.id hex).
   const [gpsCapturing, setGpsCapturing] = useState<Set<string>>(new Set())
   const [showCreate, setShowCreate] = useState(false)
+  // Algum painel cobre o feed: camada (seção, folha, tela cheia) ou o Novo drift.
+  const feedCovered = layerCount > 0 || showCreate
 
   // v3.1 leva 3 (14d): "Usar aqui" em outra aba pede para esta parar.
   useEffect(() => {
@@ -358,11 +372,12 @@ function App() {
       component: OnboardingOverlay,
       dismiss: [],
       props: {
-        onOpenIdentity: () => {
+        onOpenIdentity: (tab?: 'backup' | 'import') => {
           popLayer({ id: 'onboarding' })
           // O painel precisa da identidade (sem ela, quebra em nsecBech32).
+          // "Já tenho uma chave" abre direto a aba Importar (UX v3.1, item 9).
           const identity = useBootStore.getState().identity
-          if (identity) pushLayer({ id: 'identity', component: IdentityPanel, props: { identity } })
+          if (identity) pushLayer({ id: 'identity', component: IdentityPanel, props: { identity, initialTab: tab ?? 'backup' } })
         },
       },
     })
@@ -959,19 +974,19 @@ function App() {
       showPublishedTab()
     } catch (err) {
       if (err instanceof PublishFailedError) {
-        // Nenhum relay aceitou: o evento JÁ ASSINADO vai para a fila e é
-        // reenviado sozinho (issue #5). O compose fecha — tentar de novo
-        // à mão criaria outro post. O indicador "↻ pendente" no topo
-        // mostra a fila.
+        // Nenhum relay aceitou (ou sem rede, ou ninguém respondeu no prazo):
+        // o evento JÁ ASSINADO vai para a fila e é reenviado sozinho
+        // (issue #5). O compose fecha — tentar de novo à mão criaria outro
+        // post. O indicador "↻ pendente" no topo mostra a fila.
         console.warn('publish failed — post na fila de reenvio', err)
         try {
           const { enqueue } = await import('./lib/outbox')
           await enqueue(err.event, err.message)
           setShowCreate(false)
-          // v3.1 leva 4: a faixa e a tela Fila mostram o item; um aviso curto basta.
-          await dialog.alert('O post ficou na fila de reenvio e sai sozinho quando a conexão voltar.', {
-            title: 'Post na fila',
-          })
+          // UX v3.1 item 2: aviso discreto (role=status), sem modal. O
+          // compositor offline já tinha avisado que o texto iria para a fila.
+          setQueuedWhat('post')
+          setQueuedReason(err.reason ?? 'rejected')
           return
         } catch (queueErr) {
           // Fila indisponível: cai no caminho antigo (aviso + texto no compose).
@@ -1066,8 +1081,23 @@ function App() {
         authorPub: post.authorPub,
         ...(location ? { location } : {}),
       })
+      // Saiu: confirma como um "Repostado". Conta nova é avisada de que o
+      // "espalharam" ainda não sobe com o Drift dela (mesma regra do card).
+      setDriftSent({ key: Date.now(), newAccount: !driftCountsInReach(userWeight) })
     } catch (err) {
       clearTimeout(safetyTimeout)
+      // Revisão A1: sem rede/sem relay o Drift não "foi enviado". O evento
+      // assinado vai para a fila de reenvio e o aviso diz isso.
+      if (err instanceof PublishFailedError) {
+        try {
+          const { enqueue } = await import('./lib/outbox')
+          await enqueue(err.event, err.message)
+          setQueuedWhat('drift')
+          setQueuedReason(err.reason ?? 'rejected')
+        } catch (queueErr) {
+          console.error('outbox enqueue failed', queueErr)
+        }
+      }
       console.error('spread failed', err)
       setPending((p) => {
         const { [post.id]: _omit, ...rest } = p
@@ -1114,6 +1144,13 @@ function App() {
       await buryPost({ postId: post.id })
     } catch (err) {
       clearTimeout(safetyTimeout)
+      // Sink sem rede também vai para a fila (sem aviso: o Sink é silencioso
+      // e o post já saiu da tela).
+      if (err instanceof PublishFailedError) {
+        void import('./lib/outbox')
+          .then((m) => m.enqueue(err.event, err.message))
+          .catch((queueErr) => console.error('outbox enqueue failed', queueErr))
+      }
       console.error('bury failed', err)
       setPending((p) => {
         const { [post.id]: _omit, ...rest } = p
@@ -1134,9 +1171,13 @@ function App() {
   function requestDriftAction(kind: DeferredKind, post: Post) {
     if (pending[post.id]) return
     if (myActions[post.id] === kind) return
+    // Já há um Drift/Sink deste post na fila de reenvio: não assina outro.
+    const queuedKind = kind === 'spread' ? 9079 : 9080
+    if (useOutboxStore.getState().items.some((i) => i.kind === queuedKind && i.targetId === post.id)) return
     const cur = deferredRef.current!.pending
     if (cur && cur.postId === post.id && cur.kind === kind) return
     deferredPostsRef.current.set(post.id, post)
+    setDriftSent(null)
     deferredRef.current!.schedule(kind, post.id)
   }
 
@@ -1161,6 +1202,7 @@ function App() {
     // User feedback 2026-05-08.
     <div className="mx-auto flex h-[100dvh] max-w-md flex-col border-drift-border font-sans text-sm sm:border-x">
       <HomeHeader
+        covered={feedCovered}
         identity={boot.identity}
         userWeight={userWeight}
         devSeedActive={boot.devSeedActive}
@@ -1240,6 +1282,11 @@ function App() {
         className={`relative min-h-0 flex-1 overflow-hidden ${
           slimMode ? 'p-0' : 'px-4 pt-3 pb-[88px]'
         }`}
+        // Painel por cima (Mapa, Atividade, Perfil, folhas, Novo drift):
+        // o feed sai da árvore de acessibilidade e do Tab (a11y N3).
+        aria-hidden={feedCovered || undefined}
+        // @ts-expect-error -- inert é atributo HTML válido; React 18 não tipa
+        inert={feedCovered ? '' : undefined}
       >
         {/* V-6 (2026-05-29, Lily): GPS-error banner FLUTUANTE. Overlay
             absolute (não reflow) ancorado ao topo de <main> — como <main>
@@ -1354,9 +1401,12 @@ function App() {
                     next: nextHomePost,
                   }}
                   myAction={
+                    // Janela de Desfazer → enviando → confirmado: o botão
+                    // fica "dado" o tempo todo (sem piscar de volta enquanto
+                    // o evento não volta dos relays).
                     pendingDeferred?.postId === currentPost.id
                       ? pendingDeferred.kind
-                      : (myActions[currentPost.id] ?? null)
+                      : (pending[currentPost.id] ?? myActions[currentPost.id] ?? null)
                   }
                   onSpread={() => requestDriftAction('spread', currentPost)}
                   onBury={() => requestDriftAction('bury', currentPost)}
@@ -1372,6 +1422,15 @@ function App() {
         ) : null}
       </main>
       <UndoToast pending={pendingDeferred} onUndo={() => deferredRef.current?.undo()} />
+      <QueuedNotice reason={queuedReason} what={queuedWhat} onOpenQueue={openOutboxScreen} onDone={clearQueuedNotice} />
+      <DriftSentToast
+        sent={pendingDeferred ? null : driftSent}
+        onDone={() => setDriftSent(null)}
+        onExplain={() => {
+          setDriftSent(null)
+          pushLayer({ id: 'guia', component: GuideCard, props: { initialSection: 'algos' } })
+        }}
+      />
       <ShortcutConfirmPopover kind={shortcutConfirm} />
 
       {/* V9 — Compose overlay full-page (substitui o modal V7).
@@ -1504,6 +1563,7 @@ function App() {
  * Em V8, esses callbacks NÃO são consumidos — apenas tipados.
  */
 function HomeHeader({
+  covered = false,
   identity,
   userWeight,
   devSeedActive,
@@ -1513,6 +1573,8 @@ function HomeHeader({
   onOpenProfile,
   onActiveTabTap,
 }: {
+  /** Um painel cobre o feed: o cabeçalho sai do leitor de tela e do Tab. */
+  covered?: boolean
   identity: DriftIdentity | null
   userWeight: { weight: number; engagement: number; antiquity: number; maxSubposts: number }
   /** Dev-seed ativo (Sprint N+5): mostra badge "DEV SEED" pra distinguir
@@ -1553,9 +1615,9 @@ function HomeHeader({
       className="relative z-20 shrink-0 pt-2"
       animate={{ y: slim ? '-110%' : '0%', opacity: slim ? 0 : 1 }}
       transition={{ type: 'spring', stiffness: 260, damping: 30, mass: 0.8 }}
-      aria-hidden={slim || undefined}
+      aria-hidden={slim || covered || undefined}
       // @ts-expect-error -- inert é HTML attribute valid mas React 18 não tipa
-      inert={slim ? '' : undefined}
+      inert={slim || covered ? '' : undefined}
       style={{
         // Slim: header sai do layout flow (position: fixed-like) pra card
         // expandir realmente. Sem isso, header `shrink-0` mantém o slot
@@ -1625,7 +1687,7 @@ function FeedSnapshotAgeBadge() {
       : `${Math.floor(ageMin / 1440)}d`
   return (
     <div
-      className="font-sans text-[10px] uppercase tracking-meta text-drift-warning/70"
+      className="font-sans text-[10px] text-drift-warning/70"
       title="snapshot do feed; toque ↻ atualizar pra refresh"
       aria-live="polite"
     >

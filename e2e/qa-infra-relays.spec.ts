@@ -4,7 +4,7 @@
  *   npx playwright test -c e2e/qa-infra.config.ts qa-infra-relays
  *
  * `page.routeWebSocket(/^wss:\/\//)` intercepta TODO WebSocket wss:// do app
- * (os 3 seeds: relay.damus.io, nos.lol, relay.nostr.band) e liga cada um a
+ * (os 3 seeds: relay.damus.io, nos.lol, relay.primal.net) e liga cada um a
  * um `RelayCore` em memória (`e2e/qa-infra-relay.ts`). Nenhum byte vai para
  * a rede pública. Cada teste roda num BrowserContext limpo (OPFS novo).
  */
@@ -18,7 +18,7 @@ const received = (n: number) => new RegExp(`Eventos recebidos nesta sessão\\s*$
 
 test.describe('QA-Infra · relays no app real', () => {
   test('PROVA leitura multi-relay + CONTRAPROVA assinatura inválida', async ({ page }) => {
-    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'forger', 'relay.nostr.band': 'down' })
+    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'forger', 'relay.primal.net': 'down' })
     const ok = post('QA-INFRA-VALIDO-damus')
     net.cores['relay.damus.io'].store.set(ok.id, ok)
     const ok2 = post('QA-INFRA-VALIDO-noslol')
@@ -50,7 +50,7 @@ test.describe('QA-Infra · relays no app real', () => {
   })
 
   test('PROVA publish multi-relay: 3 relays honestos recebem; post volta pelo eco', async ({ page }) => {
-    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'honest' })
+    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.primal.net': 'honest' })
     await boot(page)
     await publishViaUi(page, 'QA-INFRA-PUB-OK')
     for (const s of SEEDS) {
@@ -62,7 +62,7 @@ test.describe('QA-Infra · relays no app real', () => {
   })
 
   test('PROVA redundância: 1 relay rejeita, 1 caído, 1 honesto → post publicado e visível', async ({ page }) => {
-    const net = await fakeNet(page, { 'relay.damus.io': 'reject', 'nos.lol': 'honest', 'relay.nostr.band': 'down' })
+    const net = await fakeNet(page, { 'relay.damus.io': 'reject', 'nos.lol': 'honest', 'relay.primal.net': 'down' })
     await boot(page)
     await publishViaUi(page, 'QA-INFRA-PUB-PARCIAL')
     await expect.poll(() => receivedTexts(net.cores['nos.lol']).join('|'), { timeout: 20_000 }).toContain('QA-INFRA-PUB-PARCIAL')
@@ -70,7 +70,7 @@ test.describe('QA-Infra · relays no app real', () => {
   })
 
   test('CONTRAPROVA (INF-2 corrigido): TODOS os relays rejeitam → post vai para a fila e o indicador mostra 1 pendente', async ({ page }) => {
-    const net = await fakeNet(page, { 'relay.damus.io': 'reject', 'nos.lol': 'reject', 'relay.nostr.band': 'reject' })
+    const net = await fakeNet(page, { 'relay.damus.io': 'reject', 'nos.lol': 'reject', 'relay.primal.net': 'reject' })
     await boot(page)
     await publishViaUi(page, 'QA-INFRA-PUB-REJEITADO')
     // Os 3 relays receberam o EVENT e responderam OK false…
@@ -79,20 +79,18 @@ test.describe('QA-Infra · relays no app real', () => {
     }
     // …o app avisa que o post ficou pendente (issue #5)…
     await expect(page.getByText(/ficou na fila de reenvio/i).first()).toBeVisible({ timeout: 20_000 })
-    await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
     // …e o indicador mostra 1 pendente; o post não finge estar no feed.
     await expect(outboxIndicator(page, 1)).toBeVisible()
     expect(await feedText(page)).not.toContain('QA-INFRA-PUB-REJEITADO')
   })
 
   test('OFFLINE (INF-3 corrigido, issue #5): post sem rede vai para a fila; ao voltar a rede é reenviado e o indicador some', async ({ page }) => {
-    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'honest' })
+    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.primal.net': 'honest' })
     await boot(page)
     await expect.poll(() => net.sockets.length).toBeGreaterThanOrEqual(3)
     await net.cut()
     await publishViaUi(page, 'QA-INFRA-OFFLINE')
     await expect(page.getByText(/ficou na fila de reenvio/i).first()).toBeVisible({ timeout: 30_000 })
-    await page.getByRole('button', { name: /^ok$/i }).first().click().catch(() => {})
     const indicator = outboxIndicator(page, 1)
     await expect(indicator).toBeVisible()
     // A fila mostra o post e o último erro.
@@ -112,7 +110,7 @@ test.describe('QA-Infra · relays no app real', () => {
   })
 
   test('RECONCILIAÇÃO (INF-5 corrigido): após queda, a sync ao vivo volta sozinha e traz o que perdeu', async ({ page }) => {
-    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.nostr.band': 'honest' })
+    const net = await fakeNet(page, { 'relay.damus.io': 'honest', 'nos.lol': 'honest', 'relay.primal.net': 'honest' })
     await boot(page)
     await expect.poll(() => net.sockets.length).toBeGreaterThanOrEqual(3)
     await net.cut()

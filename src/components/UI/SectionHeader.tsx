@@ -34,7 +34,7 @@ export function SectionHeader({ title, expanded, onToggle }: SectionHeaderProps)
   if (!onToggle) {
     return (
       <div className="rounded-2xl border border-drift-border/40 bg-drift-surface/50 px-5 py-3.5">
-        <span className="font-display text-[14px] font-bold uppercase tracking-tag text-drift-accent">
+        <span className="font-display text-[14px] font-bold first-letter:uppercase text-drift-accent">
           {title}
         </span>
       </div>
@@ -46,7 +46,7 @@ export function SectionHeader({ title, expanded, onToggle }: SectionHeaderProps)
       aria-expanded={expanded}
       className="flex w-full items-center gap-3 rounded-2xl border border-drift-border/40 bg-drift-surface/50 px-5 py-3.5 text-left transition-colors"
     >
-      <span className="flex-1 font-display text-[14px] font-bold uppercase tracking-tag text-drift-accent">
+      <span className="flex-1 font-display text-[14px] font-bold first-letter:uppercase text-drift-accent">
         {title}
       </span>
       <span

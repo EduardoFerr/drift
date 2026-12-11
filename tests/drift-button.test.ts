@@ -100,7 +100,7 @@ describe('driftButtonSizeClass', () => {
     expect(cls).not.toContain('tracking-')
   })
 
-  it('md = px-3 py-[5px] text-[12px] uppercase tracking-[2px] (default — match FECHAR)', () => {
+  it('md = px-3 py-[5px] text-[12px], sem caixa alta espaçada (regra de produto)', () => {
     const cls = driftButtonSizeClass('md')
     expect(cls).toContain('px-3')
     expect(cls).toContain('py-[5px]')
@@ -108,17 +108,17 @@ describe('driftButtonSizeClass', () => {
     // abaixo do limiar de 12px de legibilidade mobile. Bump pra 12px (1px
     // visual delta) leva legível de 53% pra 83%, passa audit.
     expect(cls).toContain('text-[12px]')
-    expect(cls).toContain('uppercase')
-    expect(cls).toContain('tracking-[2px]')
+    expect(cls).not.toMatch(/(^|\s)uppercase\b/)
+    expect(cls).not.toContain('tracking-')
   })
 
-  it('lg = px-4 py-2 text-xs uppercase tracking-widest (CTA principal)', () => {
+  it('lg = px-4 py-2 text-xs, sem caixa alta espaçada (CTA principal)', () => {
     const cls = driftButtonSizeClass('lg')
     expect(cls).toContain('px-4')
     expect(cls).toContain('py-2')
     expect(cls).toContain('text-xs')
-    expect(cls).toContain('uppercase')
-    expect(cls).toContain('tracking-widest')
+    expect(cls).not.toMatch(/(^|\s)uppercase\b/)
+    expect(cls).not.toContain('tracking-')
   })
 
   it('todas as sizes distintas produzem strings diferentes', () => {

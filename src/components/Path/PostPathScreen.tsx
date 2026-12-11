@@ -12,9 +12,9 @@ import { useEffect, useState } from 'react'
 import { FullPageCard } from '../UI/FullPageCard'
 import { derivePostPath, formatDuration, pathHeadline, pathTimelineRows, type PostPath } from '../../lib/post-path'
 import { fallbackName, loadNames, loadPostPath } from '../Map/loaders'
-import { FOCUS_RING, Segmented } from '../Map/ScreenShell'
+import { Segmented } from '../Map/ScreenShell'
 import { hhmm } from '../../lib/map-view'
-import { PathRings } from './PathRings'
+import { axisLabels, PathRings } from './PathRings'
 
 export interface PostPathScreenProps {
   onClose: () => void
@@ -137,7 +137,7 @@ function PathRingsPanel({ path }: { path: PostPath }) {
   const [frac, setFrac] = useState(1)
   const T = Math.max(60, path.durationSec)
   const cursorSec = frac * T
-  const endLabel = T < 3600 ? `${Math.max(1, Math.round(T / 60))} min` : `${Math.round(T / 3600)} h`
+  const [startLabel, endLabel] = axisLabels(T)
   return (
     <>
       <div className="mx-4 mt-2.5 flex justify-center rounded-[14px] border border-drift-line bg-drift-surface px-0.5 py-1">
@@ -145,7 +145,7 @@ function PathRingsPanel({ path }: { path: PostPath }) {
       </div>
       <div className="mx-4 mt-3 text-[12px] font-semibold text-drift-muted" id="path-time-label">Tempo desde a publicação</div>
       <div className="mx-4 mt-1 flex items-center gap-2.5">
-        <span className="font-mono text-[12px] font-medium text-drift-muted">0 h</span>
+        <span className="font-mono text-[12px] font-medium text-drift-muted">{startLabel}</span>
         <input
           type="range"
           min={0}
@@ -154,8 +154,8 @@ function PathRingsPanel({ path }: { path: PostPath }) {
           onChange={(e) => setFrac(Number(e.target.value) / 1000)}
           aria-labelledby="path-time-label"
           aria-valuetext={formatDuration(cursorSec)}
-          className={`drift-v31-range flex-1 ${FOCUS_RING}`}
-          style={{ ['--fill' as string]: `${frac * 100}%` }}
+          className="drift-v31-range flex-1"
+          style={{ ['--fill' as string]: String(frac) }}
         />
         <span className="font-mono text-[12px] font-medium text-drift-text">{endLabel}</span>
       </div>

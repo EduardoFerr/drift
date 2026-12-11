@@ -201,7 +201,9 @@ export function resolvePlace(p: Pick<GeoPoint, 'lat' | 'lng'>): ResolvedPlace {
   if (c && bestKm <= REGION_RADIUS_KM) return { city: null, region: regionPlace(c[3]) }
   // Sem nome conhecido: balde de 5° (~550 km), no centro do balde.
   const bLat = Math.round(p.lat / 5) * 5
-  const bLng = Math.round(p.lng / 5) * 5
+  // 180° O e 180° L são a mesma linha: uma célula só (revisão B6).
+  const bLngRaw = Math.round(p.lng / 5) * 5
+  const bLng = bLngRaw === -180 ? 180 : bLngRaw
   return {
     city: null,
     region: {

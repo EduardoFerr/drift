@@ -29,7 +29,7 @@ vi.mock('../src/config/relays', () => {
   const SEED_RELAY_CONFIGS = [
     { url: 'wss://relay.damus.io', onion: 'wss://damus.onion' },
     { url: 'wss://nos.lol' }, // sem .onion
-    { url: 'wss://relay.nostr.band', onion: 'wss://band.onion' },
+    { url: 'wss://relay.primal.net', onion: 'wss://primal.onion' },
   ]
   const RELAYS = SEED_RELAY_CONFIGS.map((r) => r.url)
   return { SEED_RELAY_CONFIGS, RELAYS }
@@ -103,7 +103,7 @@ describe('activeReadRelays com NetworkMode', () => {
       list: [
         rec('wss://relay.damus.io'),
         rec('wss://nos.lol'),
-        rec('wss://relay.nostr.band'),
+        rec('wss://relay.primal.net'),
       ],
       loaded: true,
     })
@@ -111,7 +111,7 @@ describe('activeReadRelays com NetworkMode', () => {
     expect(out).toEqual([
       'wss://relay.damus.io',
       'wss://nos.lol',
-      'wss://relay.nostr.band',
+      'wss://relay.primal.net',
     ])
   })
 
@@ -121,7 +121,7 @@ describe('activeReadRelays com NetworkMode', () => {
       list: [
         rec('wss://relay.damus.io'), // tem onion
         rec('wss://nos.lol'),         // sem onion → fallback clearnet
-        rec('wss://relay.nostr.band'),// tem onion
+        rec('wss://relay.primal.net'),// tem onion
       ],
       loaded: true,
     })
@@ -129,7 +129,7 @@ describe('activeReadRelays com NetworkMode', () => {
     expect(out).toEqual([
       'wss://damus.onion',
       'wss://nos.lol',
-      'wss://band.onion',
+      'wss://primal.onion',
     ])
   })
 
@@ -139,12 +139,12 @@ describe('activeReadRelays com NetworkMode', () => {
       list: [
         rec('wss://relay.damus.io'),
         rec('wss://nos.lol'),         // sem onion → DROP
-        rec('wss://relay.nostr.band'),
+        rec('wss://relay.primal.net'),
       ],
       loaded: true,
     })
     const out = activeReadRelays()
-    expect(out).toEqual(['wss://damus.onion', 'wss://band.onion'])
+    expect(out).toEqual(['wss://damus.onion', 'wss://primal.onion'])
     expect(out).not.toContain('wss://nos.lol')
   })
 
@@ -154,13 +154,13 @@ describe('activeReadRelays com NetworkMode', () => {
       list: [
         rec('wss://relay.damus.io', { read: false }), // out
         rec('wss://nos.lol'),
-        rec('wss://relay.nostr.band'),
+        rec('wss://relay.primal.net'),
       ],
       loaded: true,
     })
     const out = activeReadRelays()
     expect(out).not.toContain('wss://damus.onion')
-    expect(out).toEqual(['wss://nos.lol', 'wss://band.onion'])
+    expect(out).toEqual(['wss://nos.lol', 'wss://primal.onion'])
   })
 })
 
@@ -186,7 +186,7 @@ describe('activeWriteRelays com NetworkMode', () => {
       list: [
         rec('wss://relay.damus.io', { write: false }),
         rec('wss://nos.lol', { write: false }),
-        rec('wss://relay.nostr.band', { write: false }),
+        rec('wss://relay.primal.net', { write: false }),
       ],
       loaded: true,
     })
@@ -195,7 +195,7 @@ describe('activeWriteRelays com NetworkMode', () => {
     expect(out).toEqual([
       'wss://damus.onion',
       'wss://nos.lol',
-      'wss://band.onion',
+      'wss://primal.onion',
     ])
   })
 })

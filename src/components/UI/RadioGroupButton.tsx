@@ -92,7 +92,7 @@ export function RadioGroupButton<T extends string>({
             }}
             disabled={disabled}
             title={opt.hint}
-            className={`rounded-xl border px-3 py-3 font-sans text-[12px] uppercase tracking-meta transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
+            className={`rounded-xl border px-3 py-3 font-sans text-[12px] first-letter:uppercase transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40 ${
               active
                 ? 'border-drift-accent bg-drift-accent/15 text-drift-accent'
                 : 'border-drift-border/50 bg-drift-surface/40 text-drift-muted hover:border-drift-accent2 hover:text-drift-text'

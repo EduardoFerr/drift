@@ -71,7 +71,7 @@ export function DiscoverRelaysCard({ onClose }: CardProps) {
 
         {/* Footer note global — §17 adendo + link manifesto */}
         <div className="rounded-xl border border-drift-warning/20 bg-drift-warning/5 px-4 py-3 font-sans text-[10px] leading-relaxed text-drift-warning">
-          <strong className="font-bold uppercase tracking-meta">§17 adendo:</strong>{' '}
+          <strong className="font-bold first-letter:uppercase">§17 adendo:</strong>{' '}
           drift não escaneia seu conteúdo. relay operator pode. veja política
           de cada relay no badge antes de adicionar.
         </div>
@@ -89,7 +89,7 @@ export function DiscoverRelaysCard({ onClose }: CardProps) {
                 key={tab}
                 role="tab"
                 onClick={() => setActiveTab(tab)}
-                className={`grow basis-[28%] rounded-xl px-3 py-2 font-sans text-[11px] uppercase tracking-meta transition-colors ${
+                className={`grow basis-[28%] rounded-xl px-3 py-2 font-sans text-[11px] first-letter:uppercase transition-colors ${
                   isActive
                     ? 'bg-drift-accent2 text-drift-bg'
                     : 'text-drift-muted/70 hover:text-drift-text'
@@ -197,7 +197,7 @@ function RelayCard({
             {entry.url}
           </span>
           <RelayTierBadge tier={tier} size="xs" />
-          <span className="rounded-md bg-drift-border/20 px-1.5 py-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/60">
+          <span className="rounded-md bg-drift-border/20 px-1.5 py-0.5 font-sans text-[10px] first-letter:uppercase text-drift-muted/60">
             {entry.cost === 'free' ? 'grátis' : 'pago'}
           </span>
         </div>
@@ -215,7 +215,7 @@ function RelayCard({
         <button
           onClick={() => void handleAdd()}
           disabled={adding || alreadyAdded}
-          className={`flex-1 rounded-lg px-3 py-1.5 font-sans text-[11px] uppercase tracking-meta transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`flex-1 rounded-lg px-3 py-1.5 font-sans text-[11px] first-letter:uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
             alreadyAdded
               ? 'border border-drift-spread/30 bg-drift-spread/10 text-drift-spread'
               : 'bg-drift-accent2 text-drift-bg hover:bg-drift-accent2/85'
@@ -225,7 +225,7 @@ function RelayCard({
         </button>
         <button
           onClick={onTapDetail}
-          className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-3 py-1.5 font-sans text-[11px] uppercase tracking-meta text-drift-muted/70 transition-colors hover:text-drift-text"
+          className="rounded-lg border border-drift-border/30 bg-drift-surface/30 px-3 py-1.5 font-sans text-[11px] first-letter:uppercase text-drift-muted/70 transition-colors hover:text-drift-text"
         >
           detalhes
         </button>
@@ -278,7 +278,7 @@ function RelayDetailModal({
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <RelayTierBadge tier={entry.policy} size="sm" />
-            <span className="rounded-md bg-drift-border/20 px-2 py-0.5 font-sans text-[10px] uppercase tracking-meta text-drift-muted/60">
+            <span className="rounded-md bg-drift-border/20 px-2 py-0.5 font-sans text-[10px] first-letter:uppercase text-drift-muted/60">
               {entry.cost === 'free' ? 'grátis' : 'pago'}
             </span>
             {latency !== null && (
@@ -300,7 +300,7 @@ function RelayDetailModal({
               href={entry.source}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-3 inline-block font-sans text-[10px] uppercase tracking-meta text-drift-accent2 hover:underline"
+              className="mt-3 inline-block font-sans text-[10px] first-letter:uppercase text-drift-accent2 hover:underline"
             >
               ↗ fonte / política
             </a>
@@ -364,7 +364,7 @@ function Nip11Display({ info }: { info: Nip11Info }) {
       )}
       {info.drift_policy && (
         <div className="mt-2 rounded-lg border border-drift-accent2/30 bg-drift-accent2/5 px-3 py-2">
-          <div className="mb-1 font-bold uppercase tracking-meta text-drift-accent2">
+          <div className="mb-1 font-bold first-letter:uppercase text-drift-accent2">
             drift_policy declarada
           </div>
           {info.drift_policy.classifiers && info.drift_policy.classifiers.length > 0 && (
@@ -391,7 +391,7 @@ function Nip11Display({ info }: { info: Nip11Info }) {
 function KV({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] uppercase tracking-meta text-drift-muted/50">
+      <span className="text-[10px] first-letter:uppercase text-drift-muted/50">
         {label}
       </span>
       <span className="break-all text-drift-text/80">{value}</span>

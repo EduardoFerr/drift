@@ -23,11 +23,12 @@ import { Icon } from '../Brand/Brand'
 import { useBootStore } from '../../lib/bootstrap'
 import { pushLayer } from '../../lib/layer-stack'
 import { getMapLegend } from '../Feed/MapExplainerCard'
-import { DAY_SEC, deriveAreaMap, hhmm, postMapModel, type MapMode, type MapModel } from '../../lib/map-view'
+import { DAY_SEC, dayTime, deriveAreaMap, hhmm, postMapModel, type MapMode, type MapModel } from '../../lib/map-view'
 import { derivePostPath, plural, reachFromPath, type PostPath } from '../../lib/post-path'
 import { useFeedStore } from '../../lib/feed'
 import { rolledUpNote } from '../../lib/map-places'
 import { usePrefsStore } from '../../lib/prefs'
+import { getLastFailureReason } from '../../lib/geolocation'
 import { useMapExternalOff } from '../../lib/map-base-pref'
 import { buildMapStyle, hasWebGL, OPENFREEMAP_ATTRIBUTION_URL, OSM_COPYRIGHT_URL, usesDefaultTiles, type MapStyle } from '../../lib/map-tiles'
 import { countFollows, fallbackName, loadAreaPosts, loadAreaSpreads, loadNames, loadPostPath } from './loaders'
@@ -36,6 +37,7 @@ import { MapTimeline, usePlayCursor } from './MapTimeline'
 import { FOCUS_RING, ScreenShell, Segmented, type SegmentedOption } from './ScreenShell'
 import { PostPathScreen } from '../Path/PostPathScreen'
 import type { MapFailReason } from './useMapInstance'
+import type { LocationGranularity } from '../../types/drift'
 
 // Ajustes › Mapa › "Mapa de fundo" (SettingsCards carrega daqui, sob demanda).
 export { MapBaseSettings } from './MapBaseSettings'
@@ -44,6 +46,48 @@ export { MapBaseSettings } from './MapBaseSettings'
 // com mapa de fundo ligado. Nada deles é importado estaticamente aqui.
 const SpreadMap = lazy(() => import('./SpreadMap').then((m) => ({ default: m.SpreadMap })))
 const MapViewCard = lazy(() => import('../Settings/SettingsCards').then((m) => ({ default: m.MapViewCard })))
+const LocationCard = lazy(() => import('../Settings/SettingsCards').then((m) => ({ default: m.LocationCard })))
+
+/** Estado do "Local padrão" no chip do topo (mesmos nomes de Ajustes). */
+export const LOCATION_CHIP_LABEL: Record<LocationGranularity, string> = {
+  off: 'Desligado',
+  country: 'País',
+  city: 'Cidade',
+  precise: 'Ponto exato',
+}
+
+/** Texto do chip: "Seu local: Desligado". */
+export function locationChipText(g: LocationGranularity | undefined, denied = false): string {
+  // Revisão B3: com o local ligado mas a permissão negada, o post sai sem
+  // local — o chip diz isso em vez de "Cidade".
+  if (denied && g && g !== 'off') return 'Seu local: Sem permissão'
+  return `Seu local: ${(g && LOCATION_CHIP_LABEL[g]) || LOCATION_CHIP_LABEL.off}`
+}
+
+/** Permissão de local negada no navegador (ou a última captura falhou por isso). */
+function useLocationDenied(): boolean {
+  const [denied, setDenied] = useState(() => getLastFailureReason() === 'permission')
+  useEffect(() => {
+    let status: PermissionStatus | null = null
+    let alive = true
+    const update = () => {
+      if (alive && status) setDenied(status.state === 'denied')
+    }
+    navigator.permissions
+      ?.query({ name: 'geolocation' as PermissionName })
+      .then((s) => {
+        status = s
+        update()
+        s.addEventListener('change', update)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+      status?.removeEventListener('change', update)
+    }
+  }, [])
+  return denied
+}
 
 /** Por que o Mapa está no desenho local, e não no mapa de fundo. */
 export type MapBaseState = 'gl' | 'pending' | 'off' | 'no-webgl' | 'offline' | MapFailReason
@@ -115,7 +159,10 @@ export interface MapScreenProps {
   initialMode?: MapMode
   /** 'layer' (padrão, tela cheia) ou 'page' (aba da barra). */
   variant?: 'layer' | 'page' | 'section'
-  /** Ícone de ajustes no topo (local deste aparelho). Sem ele, o ícone some. */
+  /**
+   * @deprecated Sem efeito. O chip "Seu local" do topo abre direto a folha
+   * "Local padrão" (Ajustes › Local padrão), não os Ajustes inteiros.
+   */
   onOpenLocationSettings?: () => void
 }
 
@@ -129,7 +176,7 @@ export function mapModeTitle(mode: MapMode): string {
   return mode === 'post' ? 'Este post' : mode === 'network' ? 'Sua rede' : 'Global'
 }
 
-export function MapScreen({ onClose, postId = null, initialMode = 'global', variant = 'layer', onOpenLocationSettings }: MapScreenProps) {
+export function MapScreen({ onClose, postId = null, initialMode = 'global', variant = 'layer' }: MapScreenProps) {
   const me = useBootStore((s) => s.identity?.npub ?? null)
   const [mode, setMode] = useState<MapMode>(initialMode === 'network' && !me ? 'global' : initialMode)
   const [view, setView] = useState<'map' | 'list'>('map')
@@ -192,6 +239,8 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
   // Mapa de fundo (MapLibre) ou desenho local (CityMap).
   const { externalOff, loaded: prefLoaded } = useMapExternalOff()
   const tileTemplate = usePrefsStore((s) => s.map_tile_url_template)
+  const locationGranularity = usePrefsStore((s) => s.location_granularity)
+  const locationDenied = useLocationDenied()
   const framing = usePrefsStore((s) => s.map_view)
   const dark = useDarkTheme()
   const online = useOnline()
@@ -226,11 +275,20 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
       <button type="button" onClick={() => setView('map')} className={`min-h-11 rounded-lg px-1 text-[14px] font-semibold text-drift-text ${FOCUS_RING}`}>
         Ver no mapa
       </button>
-    ) : onOpenLocationSettings ? (
-      <button type="button" onClick={onOpenLocationSettings} aria-label="Local deste aparelho" className={`-mr-2.5 flex h-11 w-11 items-center justify-center rounded-full ${FOCUS_RING}`}>
-        <Icon name="ajustes" size={22} />
+    ) : (
+      // Chip com o estado (padrão Snap Map / Google Maps: o controle diz o
+      // que está valendo e abre direto a escolha), não um ícone de ajustes.
+      <button
+        type="button"
+        onClick={() => pushLayer({ id: 'location', component: LocationCard })}
+        className={`-mr-1 flex min-h-11 flex-none items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-drift-text shadow-[inset_0_0_0_1.5px_var(--drift-line,var(--drift-border))] ${FOCUS_RING}`}
+        data-testid="map-location-chip"
+      >
+        <Icon name="local" size={16} />
+        <span>{locationChipText(locationGranularity, locationDenied)}</span>
+        <span aria-hidden="true">›</span>
       </button>
-    ) : null
+    )
 
   return (
     <ScreenShell title="Mapa" onClose={onClose} right={right} variant={variant}>
@@ -352,15 +410,15 @@ function MapBody({
         onToggle={clock.toggle}
         reduced={clock.reduced}
         sliderLabel={isPost ? 'Hora no caminho do post' : 'Tempo nas últimas 24 horas'}
-        valueText={isPost ? hhmm(model.startAt + (model.endAt - model.startAt) * clock.cursor) : hoursAgo === 0 ? 'agora' : `há ${hoursAgo} h`}
-        startLabel={isPost ? <span className="font-mono">{hhmm(model.startAt)}</span> : <>há <span className="font-mono">24</span> h</>}
-        endLabel={isPost ? <span className="font-mono">{hhmm(model.endAt)}</span> : 'agora'}
+        valueText={isPost ? dayTime(Math.round(model.startAt + (model.endAt - model.startAt) * clock.cursor)) : hoursAgo === 0 ? 'agora' : `há ${hoursAgo} h`}
+        startLabel={isPost ? dayTime(model.startAt) : <>há <span className="font-mono">24</span> h</>}
+        endLabel={isPost ? dayTime(model.endAt) : 'agora'}
       >
         {isPost && path ? (
           <span data-testid="map-caption">
             <b className="font-mono font-semibold text-drift-text">{reach!.people}</b> {plural(reach!.people, 'espalhou', 'espalharam')} ·{' '}
             <b className="font-mono font-semibold text-drift-text">{reach!.cities}</b> {plural(reach!.cities, 'cidade', 'cidades')} ·{' '}
-            <button type="button" onClick={() => onOpenPath(path.postId)} className={`whitespace-nowrap rounded font-semibold text-drift-text ${FOCUS_RING}`}>
+            <button type="button" onClick={() => onOpenPath(path.postId)} className={`-my-3 inline-flex min-h-11 items-center whitespace-nowrap rounded font-semibold text-drift-text ${FOCUS_RING}`}>
               Ver caminho ›
             </button>
           </span>

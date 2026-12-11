@@ -564,7 +564,7 @@ export function BlobsCard({ onClose }: CardProps) {
           {useIpfs && !stats && !loading && (
             <button
               onClick={() => void refresh()}
-              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] first-letter:uppercase font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               ⊕ inicializar helia
             </button>
@@ -602,7 +602,7 @@ export function BlobsCard({ onClose }: CardProps) {
               <div className="mt-3 flex gap-2">
                 <button
                   onClick={() => void refresh()}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-2.5 text-[12px] first-letter:uppercase text-drift-muted transition-colors hover:text-drift-text focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                 >
                   <RefreshIcon size={14} /> atualizar
                 </button>
@@ -610,7 +610,7 @@ export function BlobsCard({ onClose }: CardProps) {
                   <button
                     onClick={() => void handleStop()}
                     disabled={stopping}
-                    className="flex-1 rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-3 py-2.5 text-[12px] uppercase tracking-meta text-drift-danger transition-colors hover:bg-drift-danger/10 disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/30"
+                    className="flex-1 rounded-xl border border-drift-danger/20 bg-drift-danger/5 px-3 py-2.5 text-[12px] first-letter:uppercase text-drift-danger transition-colors hover:bg-drift-danger/10 disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-danger/30"
                   >
                     {stopping ? 'desligando…' : '⊗ desligar'}
                   </button>
@@ -635,7 +635,7 @@ function Row({
 }) {
   return (
     <div className="flex items-center justify-between">
-      <span className="text-[11px] uppercase tracking-meta text-drift-muted/50">
+      <span className="text-[11px] first-letter:uppercase text-drift-muted/50">
         {label}
       </span>
       <span className={`text-[12px] ${valueClass}`}>{value}</span>
@@ -875,7 +875,7 @@ export function PeersCard({ onClose }: CardProps) {
             </div>
             <button
               onClick={() => void handleCopyLink()}
-              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+              className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] first-letter:uppercase font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
             >
               {copied ? '✓ copiado' : typeof navigator.share === 'function' ? '↗ compartilhar link' : '⎘ copiar link'}
             </button>
@@ -897,7 +897,7 @@ export function PeersCard({ onClose }: CardProps) {
           <div className="space-y-2">
               <div id={scanDivId} className="hidden" />
               <div className="flex gap-2">
-                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus-within:ring-2 focus-within:ring-drift-accent2/40">
+                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] first-letter:uppercase text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus-within:ring-2 focus-within:ring-drift-accent2/40">
                   ◉ câmera
                   <input
                     type="file"
@@ -907,7 +907,7 @@ export function PeersCard({ onClose }: CardProps) {
                     className="sr-only"
                   />
                 </label>
-                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-muted transition-colors hover:border-drift-accent2/25 hover:text-drift-accent2 focus-within:ring-2 focus-within:ring-drift-accent2/40">
+                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-border/30 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] first-letter:uppercase text-drift-muted transition-colors hover:border-drift-accent2/25 hover:text-drift-accent2 focus-within:ring-2 focus-within:ring-drift-accent2/40">
                   ▣ galeria
                   <input
                     type="file"
@@ -937,7 +937,7 @@ export function PeersCard({ onClose }: CardProps) {
               <button
                 onClick={() => void handleConnect()}
                 disabled={connecting || !peerInput.trim()}
-                className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                className="w-full rounded-xl bg-drift-accent2 px-4 py-3 font-sans text-[12px] first-letter:uppercase font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 active:bg-drift-accent2/75 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
               >
                 {connecting ? 'conectando…' : connectOk ? '✓ conectado' : '⊕ conectar'}
               </button>
@@ -965,11 +965,11 @@ export function PeersCard({ onClose }: CardProps) {
                 <button
                   onClick={() => void handleExport()}
                   disabled={exporting || !identity}
-                  className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                  className="flex-1 rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] first-letter:uppercase text-drift-accent2 transition-colors hover:bg-drift-accent2/10 disabled:cursor-not-allowed disabled:opacity-25 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                 >
                   {exporting ? 'exportando…' : '↑ exportar'}
                 </button>
-                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] uppercase tracking-meta text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus-within:ring-2 focus-within:ring-drift-accent2/40">
+                <label className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-drift-accent2/25 bg-drift-surface/30 px-3 py-3 font-sans text-[12px] first-letter:uppercase text-drift-accent2 transition-colors hover:bg-drift-accent2/10 focus-within:ring-2 focus-within:ring-drift-accent2/40">
                   {importing ? 'importando…' : '↓ importar'}
                   <input
                     type="file"
@@ -1296,7 +1296,7 @@ export function PermissionsCard({ onClose }: CardProps) {
                     <button
                       onClick={() => void handleRequest(item)}
                       disabled={isRequesting}
-                      className="shrink-0 rounded-lg bg-drift-accent2 px-3.5 py-1.5 font-sans text-[11px] uppercase tracking-meta font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
+                      className="shrink-0 rounded-lg bg-drift-accent2 px-3.5 py-1.5 font-sans text-[11px] first-letter:uppercase font-medium text-drift-bg transition-colors hover:bg-drift-accent2/85 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-drift-accent2/40"
                     >
                       {isRequesting ? '…' : 'solicitar'}
                     </button>
@@ -1320,8 +1320,9 @@ export function PermissionsCard({ onClose }: CardProps) {
 // ─── SovereigntyCard ─────────────────────────────────────────────
 //
 // v3.1 (Rodada 2 · F5): "Servidores próprios". Endereço do servidor de
-// imagens, limite fixo de denúncias e o registro de data no Bitcoin
-// (OpenTimestamps). Campos com rótulo visível, Salvar/Limpar em Btn.
+// imagens e limite fixo de denúncias. O registro de data no Bitcoin
+// (OpenTimestamps) foi para Ajustes › Privacidade (UX v3.1, item 6).
+// Campos com rótulo visível, Salvar/Limpar em Btn.
 
 interface SovereigntyFieldProps {
   id: string
@@ -1441,17 +1442,8 @@ export function SovereigntyCard({ onClose }: CardProps) {
           />
         </Group>
 
-        <Group title="Data da identidade">
-          <ToggleRow
-            label="Registrar a data no Bitcoin"
-            sub="Prova há quanto tempo sua identidade existe. Sem isso, sua antiguidade fica zero."
-            checked={prefs.ots_stamping_enabled}
-            onChange={(v) => void setPref('ots_stamping_enabled', v)}
-          />
-        </Group>
         <Note>
-          Ligado, o app manda um resumo do seu post mais antigo a serviços públicos de registro de data, que veem
-          seu IP. Um registro já publicado continua valendo se você desligar.
+          O registro da data da conta no Bitcoin fica em Ajustes › Privacidade.
         </Note>
       </div>
     </FullPageCard>

@@ -33,7 +33,7 @@
 
 import { signDriftEvent, publishToRelays, isHermeticPublish } from './nostr'
 import type { PublishResult } from './transport'
-import { DRIFT_KIND, CLIENT_ID, DRIFT_VERSION } from '../config/constants'
+import { DRIFT_KIND, CLIENT_ID, DRIFT_VERSION, DRIFT_LIMITS } from '../config/constants'
 import { normalizeLayout } from '../types/drift'
 import { buildImetaTag } from './nip94'
 import type { BlobMeta } from './nip94'
@@ -102,16 +102,63 @@ export class PublishFailedError extends Error {
   constructor(
     readonly result: PublishResult,
     readonly event: SignedEvent,
+    /** 'offline': nem tentou (sem rede); 'timeout': ninguém respondeu no
+     *  prazo (`PUBLISH_DEADLINE_MS`); ausente: os relays responderam e
+     *  nenhum aceitou. */
+    readonly reason?: 'offline' | 'timeout',
   ) {
     const motivos = result.perRelay
       .map((r) => (r.ok ? null : `${r.url}: ${r.error ?? 'falhou'}`))
       .filter((m): m is string => m !== null)
     super(
-      result.perRelay.length === 0
-        ? 'nenhum relay de escrita configurado'
-        : `nenhum relay aceitou o post (${motivos.join('; ')})`,
+      reason === 'offline'
+        ? 'sem conexão'
+        : reason === 'timeout'
+          ? `nenhum relay respondeu em ${PUBLISH_DEADLINE_MS / 1000} s`
+          : result.perRelay.length === 0
+            ? 'nenhum relay de escrita configurado'
+            : `nenhum relay aceitou (${motivos.join('; ')})`,
     )
     this.name = 'PublishFailedError'
+  }
+}
+
+/**
+ * Espera máxima, somando todos os relays, antes de o post cair na fila de
+ * reenvio (UX v3.1, item 2). Um relay morto fazia o botão ficar em
+ * "Publicando…" até o timeout dele.
+ */
+export const PUBLISH_DEADLINE_MS = 8_000
+
+const EMPTY_RESULT: PublishResult = { ok: 0, failed: 0, perRelay: [] }
+
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+}
+
+/**
+ * Publica com prazo. Se o prazo vence, devolve 'timeout' e deixa o envio
+ * seguir: se um relay aceitar depois, a fila reenvia na hora (mesmo id,
+ * relays deduplicam) e o item sai dela.
+ */
+async function publishWithDeadline(event: SignedEvent): Promise<PublishResult | 'timeout'> {
+  const pub = publishToRelays(event)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), PUBLISH_DEADLINE_MS)
+  })
+  try {
+    const first = await Promise.race([pub, deadline])
+    if (first === 'timeout') {
+      pub
+        .then((late) => {
+          if (late.ok > 0) return import('./outbox').then((m) => m.flushOutbox(event.id))
+        })
+        .catch(() => {})
+    }
+    return first
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -159,7 +206,11 @@ export async function createPost(input: CreatePostInput): Promise<SignedEvent> {
     },
     input.signWithNpub ? { signWithNpub: input.signWithNpub } : undefined,
   )
-  const result = await publishToRelays(event)
+  // Sem rede: nem tenta — vai direto para a fila (UX v3.1, item 2). Vale
+  // também no dev-seed, para a tela mostrar o mesmo caminho.
+  if (isOffline()) throw new PublishFailedError(EMPTY_RESULT, event, 'offline')
+  const result = await publishWithDeadline(event)
+  if (result === 'timeout') throw new PublishFailedError(EMPTY_RESULT, event, 'timeout')
   // Dev-seed (hermetic) não publica de propósito: ok=0 ali não é falha.
   if (result.ok === 0 && !isHermeticPublish()) {
     throw new PublishFailedError(result, event)
@@ -234,7 +285,28 @@ export async function spreadPost(input: SpreadPostInput): Promise<SignedEvent> {
     tags,
     content: '',
   })
-  await publishToRelays(event)
+  return publishOwnAction(event)
+}
+
+/**
+ * Publica um Drift/Sink com a mesma regra do post (revisão 2026-12-10, A1):
+ * sem rede nem tenta, há prazo, e "nenhum relay aceitou" é falha —
+ * `PublishFailedError` leva o evento assinado para a fila de reenvio. Antes
+ * o resultado era ignorado: a tela dizia "Drift enviado" e o Drift sumia.
+ * Aceito, o evento entra no banco local pela porta canônica (como o post),
+ * para o "Drift dado" não depender do eco do relay.
+ */
+async function publishOwnAction(event: SignedEvent): Promise<SignedEvent> {
+  if (isOffline()) throw new PublishFailedError(EMPTY_RESULT, event, 'offline')
+  const result = await publishWithDeadline(event)
+  if (result === 'timeout') throw new PublishFailedError(EMPTY_RESULT, event, 'timeout')
+  if (result.ok === 0 && !isHermeticPublish()) throw new PublishFailedError(result, event)
+  try {
+    const { onNostrEvent } = await import('./events')
+    await onNostrEvent(event)
+  } catch (err) {
+    console.warn('[protocol] ação publicada, mas a gravação local falhou (o eco do relay tenta de novo):', err)
+  }
   return event
 }
 
@@ -253,8 +325,7 @@ export async function buryPost(input: BuryPostInput): Promise<SignedEvent> {
     tags: [['e', input.postId]],
     content: '',
   })
-  await publishToRelays(event)
-  return event
+  return publishOwnAction(event)
 }
 
 // ─── Report (kind 9081) ──────────────────────────────────────────────
@@ -276,11 +347,12 @@ export interface ReportPostInput {
  */
 const NIP22_COMMENT_KIND = 1111
 
-/** Cap em chars de content de comment (Drift convention).
- *  Uniformizado com DRIFT_LIMITS.TEXT_MAX_CHARS (post text limit) em
- *  2026-05-08 (user feedback): mesma constante pra ambos previne
- *  divergência visual + força brevidade. 256 = power-of-2 byte-economy. */
-export const COMMENT_MAX_CHARS = 256
+/** Cap em chars de content de comment (Drift convention) ao ESCREVER.
+ *  É o mesmo limite do texto do post (DRIFT_LIMITS.TEXT_MAX_CHARS = 250):
+ *  antes era 256 e o contador mostrava "/250" no post e "/256" na
+ *  resposta. Quem recebe aceita até 1000 (`events.ts`), então baixar o
+ *  limite de escrita não quebra nada do que já existe na rede. */
+export const COMMENT_MAX_CHARS = DRIFT_LIMITS.TEXT_MAX_CHARS
 
 /**
  * Placeholder mínimo usado quando reply é só-imagem (texto vazio + blob).
