@@ -7,7 +7,7 @@
  */
 
 import { useMemo } from 'react'
-import { fitProjection, pointAppearAt, timeFraction, type MapMode, type MapModel } from '../../lib/map-view'
+import { fitProjection, modelCoords, pointAppearAt, timeFraction, type MapMode, type MapModel } from '../../lib/map-view'
 import { FAINT_ALPHA } from '../../lib/map-color'
 import { placeMapLabels, unlabeledNote, type LabelPoint, type PlacedLabel } from '../../lib/map-labels'
 
@@ -36,8 +36,8 @@ export function CityMap({
   label: string
 }) {
   const proj = useMemo(
-    () => fitProjection(model.points.map((p) => p.place), MAP_W, MAP_H),
-    [model.points],
+    () => fitProjection(modelCoords(model), MAP_W, MAP_H),
+    [model],
   )
   const maxCount = Math.max(1, ...model.points.map((p) => p.count))
   const frac = (at: number) => timeFraction(at, model.startAt, model.endAt)
