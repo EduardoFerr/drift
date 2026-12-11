@@ -176,6 +176,15 @@ export function PathRings({ path: countPath, drawPath, cursorSec, spanSec, nowSe
       if (box[0] < 2 || box[2] > RINGS_W - 2) continue
       if (boxes.some((b) => b[0] < box[2] && box[0] < b[2] && b[1] < box[3] && box[1] < b[3])) continue
       if (hitsNode(box, i)) continue
+      // O nome tem de ler como do próprio ponto: nenhum outro ponto mais
+      // perto da caixa (revisão técnica do PR #22). Sem posição assim, sem
+      // nome — melhor que nome no ponto errado; a Linha do tempo tem todos.
+      // Mede pelo texto (sem a folga do contorno), que é o que se lê.
+      const tw = textW(p.place!.label)
+      const tx0 = t.anchor === 'start' ? t.lx : t.lx - tw
+      const gap = (px: number, py: number) => Math.hypot(px - Math.max(tx0, Math.min(px, tx0 + tw)), py - Math.max(box[1], Math.min(py, box[3])))
+      const own = gap(x, y)
+      if (pos.some(([qx, qy], j) => j !== i && gap(qx, qy) < own)) continue
       boxes.push(box)
       labelAt.set(i, { x: t.lx, y: y + t.dy + 4, anchor: t.anchor })
       break

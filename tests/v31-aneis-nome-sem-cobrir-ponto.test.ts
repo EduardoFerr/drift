@@ -37,6 +37,21 @@ function circles(svg: Element) {
     .map((c) => ({ el: c, x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')), r: Number(c.getAttribute('r')) }))
     .filter((c) => !(c.x === 160 && c.y === 160 && c.r > 40)) // anéis de tempo
 }
+/** Nomes mais perto de outro ponto que do próprio (leitura ambígua). */
+function ambiguous(svg: Element) {
+  const out: string[] = []
+  const all = circles(svg)
+  for (const l of labelBoxes(svg)) {
+    const [x0, y0, x1, y1] = l.box
+    const d = (c: { x: number; y: number }) => Math.hypot(c.x - Math.max(x0, Math.min(c.x, x1)), c.y - Math.max(y0, Math.min(c.y, y1)))
+    const own = d({ x: Number(l.owner.getAttribute('cx')), y: Number(l.owner.getAttribute('cy')) })
+    for (const c of all) {
+      if (c.el.parentElement === l.owner.parentElement) continue
+      if (d(c) < own) { out.push(`${l.name} mais perto de ${c.x.toFixed(0)},${c.y.toFixed(0)}`); break }
+    }
+  }
+  return out
+}
 function overlaps(svg: Element) {
   const out: string[] = []
   for (const l of labelBoxes(svg)) {
@@ -99,6 +114,17 @@ describe('Anéis · nome não cobre ponto', () => {
     for (let k = 1; k <= 200; k++) {
       const o = overlaps(draw(sintetico(k)))
       if (o.length) ruins.push(`#${k}: ${o[0]}`)
+      cleanup()
+    }
+    expect(ruins).toEqual([])
+  })
+
+  it('PROVA: nenhum nome fica mais perto de outro ponto que do próprio (caso do relato e 200 sintéticos)', () => {
+    const ruins: string[] = ambiguous(draw(barney)).map((x) => `relato: ${x}`)
+    cleanup()
+    for (let k = 1; k <= 200; k++) {
+      const a = ambiguous(draw(sintetico(k)))
+      if (a.length) ruins.push(`#${k}: ${a[0]}`)
       cleanup()
     }
     expect(ruins).toEqual([])
