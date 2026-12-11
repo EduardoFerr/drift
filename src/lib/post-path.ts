@@ -70,6 +70,10 @@ export interface PathPerson {
   descendants: number
   /** 0 = origem, 1 = direto da origem, 2+ = via outra pessoa. */
   generation: number
+  /** Drift de conta nova (só no desenho: ponto e linha claros). */
+  faint?: boolean
+  /** Conta nova que deu Drift e também comentou. */
+  talked?: boolean
 }
 
 export interface PathPlace {
@@ -134,6 +138,8 @@ export function derivePostPath(input: PathInput): PostPath {
     .map(([pub, at]) => ({ pub, at }))
     .sort((a, b) => a.at - b.at || (a.pub < b.pub ? -1 : 1))
 
+  const commenters = new Set((input.comments ?? []).map((c) => c.pub))
+
   // k-anonimato sobre origem + quem espalhou (quem conversou não tem local).
   const located = [
     { pub: post.authorPub, loc: post.location, faint: false },
@@ -145,6 +151,7 @@ export function derivePostPath(input: PathInput): PostPath {
     { pub: post.authorPub, role: 'origin', at: post.createdAt, place: display[0] ?? null, parent: null, descendants: 0, generation: 0 },
     ...spreads.map((s, i): PathPerson => ({
       pub: s.pub, role: 'spread', at: s.createdAt, place: display[i + 1] ?? null, parent: null, descendants: 0, generation: 1,
+      ...(s.faint ? { faint: true, ...(commenters.has(s.pub) ? { talked: true } : {}) } : {}),
     })),
     ...talkers.map((t): PathPerson => ({
       pub: t.pub, role: 'talk', at: t.at, place: null, parent: null, descendants: 0, generation: 1,
@@ -192,10 +199,11 @@ export function derivePostPath(input: PathInput): PostPath {
     child.parent = best
     child.generation = people[best]!.generation + 1
   }
-  // Descendentes (só quem espalhou conta).
+  // Descendentes (só quem espalhou e conta: conta nova não soma em
+  // "N pessoas a partir de X" nem no tamanho do ponto).
   for (let i = spreadEnd; i >= 1; i--) {
     const p = people[i]!
-    if (p.parent !== null) people[p.parent]!.descendants += 1 + p.descendants
+    if (p.parent !== null) people[p.parent]!.descendants += (p.faint ? 0 : 1) + p.descendants
   }
 
   // Lugares (origem + quem espalhou com local).
@@ -377,7 +385,7 @@ export interface PathTimelineRow {
   who: string
   place: Place | null
   detail: string
-  kind: 'origin' | 'spread' | 'group' | 'talk'
+  kind: 'origin' | 'spread' | 'group' | 'talk' | 'faint'
   generation: number
 }
 
@@ -398,6 +406,16 @@ export function pathTimelineRows(path: PostPath, nameOf: (pub: string) => string
     const parent = p.parent !== null ? path.people[p.parent]! : null
     if (p.role === 'talk') {
       rows.push({ key: `t:${p.pub}`, at: p.at, who: nameOf(p.pub), place: null, detail: 'conversou, sem espalhar', kind: 'talk', generation: p.generation })
+      return
+    }
+    // Conta nova (de-para 2026-12-11): linha própria, nunca em grupo com
+    // quem conta, e sem "espalhou" — o Drift ainda não entra na conta.
+    if (p.faint) {
+      rows.push({
+        key: `f:${p.pub}`, at: p.at, who: nameOf(p.pub), place: p.place,
+        detail: p.talked ? 'deu Drift e conversou · conta nova' : 'deu Drift · conta nova',
+        kind: 'faint', generation: p.generation,
+      })
       return
     }
     if (p.generation <= 1 || !parent) {

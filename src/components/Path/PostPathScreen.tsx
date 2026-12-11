@@ -27,7 +27,7 @@ export interface PostPathScreenProps {
 type State =
   | { status: 'loading' }
   | { status: 'missing' }
-  | { status: 'ready'; path: PostPath; text: string; names: Map<string, string> }
+  | { status: 'ready'; path: PostPath; drawPath: PostPath; text: string; names: Map<string, string> }
 
 export function PostPathScreen({ onClose, postId, initialTab = 'timeline' }: PostPathScreenProps) {
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -40,8 +40,13 @@ export function PostPathScreen({ onClose, postId, initialTab = 'timeline' }: Pos
       const loaded = await loadPostPath(postId).catch(() => null)
       if (!loaded) { if (!cancelled) setState({ status: 'missing' }); return }
       const path = derivePostPath(loaded.input)
-      const names = await loadNames(path.people.map((p) => p.pub)).catch(() => new Map<string, string>())
-      if (!cancelled) setState({ status: 'ready', path, text: loaded.text, names })
+      // De-para 2026-12-11 (como no Mapa › Este post): o desenho inclui os
+      // Drifts de conta nova, claros; números e escala ficam com `path`.
+      const drawPath = loaded.newSpreads.length > 0
+        ? derivePostPath({ ...loaded.input, spreads: [...loaded.input.spreads, ...loaded.newSpreads.map((s) => ({ ...s, faint: true }))] })
+        : path
+      const names = await loadNames(drawPath.people.map((p) => p.pub)).catch(() => new Map<string, string>())
+      if (!cancelled) setState({ status: 'ready', path, drawPath, text: loaded.text, names })
     })()
     return () => { cancelled = true }
   }, [postId])
@@ -55,16 +60,18 @@ export function PostPathScreen({ onClose, postId, initialTab = 'timeline' }: Pos
         <p className="mx-4 mt-4 text-[15px] text-drift-body">Este post ainda não chegou a este aparelho.</p>
       )}
       {state.status === 'ready' && (
-        <PathBody path={state.path} text={state.text} nameOf={(p) => state.names.get(p) ?? fallbackName(p)} tab={tab} onTab={setTab} />
+        <PathBody path={state.path} drawPath={state.drawPath} text={state.text} nameOf={(p) => state.names.get(p) ?? fallbackName(p)} tab={tab} onTab={setTab} />
       )}
     </FullPageCard>
   )
 }
 
 export function PathBody({
-  path, text, nameOf, tab, onTab,
+  path, drawPath, text, nameOf, tab, onTab,
 }: {
   path: PostPath
+  /** Caminho com os Drifts de conta nova (desenho). Padrão: `path`. */
+  drawPath?: PostPath
   text: string
   nameOf: (pub: string) => string
   tab: 'timeline' | 'rings'
@@ -91,7 +98,7 @@ export function PathBody({
           options={[{ value: 'timeline', label: 'Linha do tempo' }, { value: 'rings', label: 'Anéis' }]}
         />
       </div>
-      {tab === 'timeline' ? <PathTimeline path={path} nameOf={nameOf} /> : <PathRingsPanel path={path} />}
+      {tab === 'timeline' ? <PathTimeline path={drawPath ?? path} nameOf={nameOf} /> : <PathRingsPanel path={path} drawPath={drawPath ?? path} />}
     </div>
   )
 }
@@ -121,14 +128,16 @@ export function PathTimeline({ path, nameOf, nowSec }: { path: PostPath; nameOf:
                   <span className="h-3.5 w-3.5 rounded-full bg-drift-red shadow-[0_0_0_3px_var(--drift-bg),0_0_0_4.5px_var(--drift-red,var(--drift-accent))]" />
                 ) : r.kind === 'talk' ? (
                   <span className="h-2.5 w-2.5 rounded-full border-[1.6px] border-drift-text bg-drift-bg" />
+                ) : r.kind === 'faint' ? (
+                  <span className="h-2 w-2 rounded-full bg-drift-text opacity-[0.35]" data-faint="true" />
                 ) : (
                   <span className="rounded-full bg-drift-text" style={{ width: size, height: size }} />
                 )}
               </span>
               <div className="min-w-0">
-                <div className="text-[14px] font-semibold text-drift-text">
+                <div className={`text-[14px] font-semibold ${r.kind === 'faint' ? 'text-drift-muted' : 'text-drift-text'}`}>
                   {r.who}
-                  {r.place && <span className="font-normal text-drift-body"> · {r.place.label}</span>}
+                  {r.place && <span className={`font-normal ${r.kind === 'faint' ? 'text-drift-muted' : 'text-drift-body'}`}> · {r.place.label}</span>}
                 </div>
                 <div className="mt-0.5 text-[12px] text-drift-muted">{r.detail}</div>
               </div>
@@ -139,11 +148,16 @@ export function PathTimeline({ path, nameOf, nowSec }: { path: PostPath; nameOf:
       <p className="mx-4 mt-3 text-[12px] leading-[1.45] text-drift-muted">
         Quem passou para quem é estimado pela hora e pelo lugar: o drift não registra de quem cada um viu. Cidade com menos de 3 pessoas aparece como o estado.
       </p>
+      {rows.some((r) => r.kind === 'faint') && (
+        <p className="mx-4 mt-1 text-[12px] leading-[1.45] text-drift-muted" data-testid="path-faint-note">
+          Ponto claro: conta nova, ainda não entra em “espalharam”.
+        </p>
+      )}
     </>
   )
 }
 
-function PathRingsPanel({ path }: { path: PostPath }) {
+function PathRingsPanel({ path, drawPath }: { path: PostPath; drawPath: PostPath }) {
   const [frac, setFrac] = useState(1)
   // Exercício B6: escala da publicação ao último acontecimento (com quem
   // só conversou) e, sem ninguém espalhando, até agora — não "0 min — 1 min".
@@ -155,7 +169,7 @@ function PathRingsPanel({ path }: { path: PostPath }) {
   return (
     <>
       <div className="mx-4 mt-2.5 flex justify-center rounded-[14px] border border-drift-line bg-drift-surface px-0.5 py-1">
-        <PathRings path={path} cursorSec={cursorSec} spanSec={T} nowSec={now} />
+        <PathRings path={path} drawPath={drawPath} cursorSec={cursorSec} spanSec={T} nowSec={now} />
       </div>
       <div className="mx-4 mt-3 text-[12px] font-semibold text-drift-muted" id="path-time-label">Tempo desde a publicação</div>
       <div className="mx-4 mt-1 flex items-center gap-2.5">
@@ -176,6 +190,11 @@ function PathRingsPanel({ path }: { path: PostPath }) {
       <p className="mx-4 mt-2.5 text-[12px] leading-[1.45] text-drift-muted">
         Origem: ponto vermelho com anel. Ponto vazado: conversou sem espalhar. Tamanho: quantas pessoas alcançou. Arraste a barra para ver o caminho no tempo.
       </p>
+      {drawPath.people.some((p) => p.faint) && (
+        <p className="mx-4 mt-1 text-[12px] leading-[1.45] text-drift-muted" data-testid="rings-faint-note">
+          Ponto e linha claros: conta nova, ainda não entra em “espalharam”.
+        </p>
+      )}
     </>
   )
 }

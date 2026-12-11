@@ -13,6 +13,7 @@
  */
 
 import { pathSpanSec, ringsAriaLabel, type PostPath } from '../../lib/post-path'
+import { FAINT_ALPHA } from '../../lib/map-color'
 
 export const RINGS_W = 320
 
@@ -75,15 +76,22 @@ export function ringsScaleSec(path: PostPath, nowSec?: number): number {
   return Math.max(60, pathSpanSec(path, nowSec))
 }
 
-export function PathRings({ path, cursorSec, spanSec, nowSec }: {
+export function PathRings({ path: countPath, drawPath, cursorSec, spanSec, nowSec }: {
+  /** Caminho de quem conta: escala e leitura de tela. */
   path: PostPath
+  /**
+   * Caminho do desenho, com os Drifts de conta nova (de-para 2026-12-11):
+   * ponto e linha claros, como no Mapa. Padrão: `path`.
+   */
+  drawPath?: PostPath
   cursorSec: number
   /** Escala T (s); padrão `ringsScaleSec(path, nowSec)`. */
   spanSec?: number
   nowSec?: number
 }) {
   const c = RINGS_W / 2
-  const T = spanSec ?? ringsScaleSec(path, nowSec)
+  const T = spanSec ?? ringsScaleSec(countPath, nowSec)
+  const path = drawPath ?? countPath
   const n = path.people.length
   // Peso de cada nó = 1 + filhos (inclui quem conversou) para dividir ângulo.
   const children: number[][] = path.people.map(() => [])
@@ -108,7 +116,9 @@ export function PathRings({ path, cursorSec, spanSec, nowSec }: {
     const r = Math.max(18, ringRadius(p.at - path.startAt, T))
     return [c + Math.cos(angle[i]!) * r, c + Math.sin(angle[i]!) * r] as const
   })
-  const visible = (i: number) => path.people[i]!.at - path.startAt <= cursorSec + 1e-6
+  // Barra no fim: tudo aparece (conta nova depois do último Drift que conta
+  // fica no anel de fora — a escala é só de quem conta).
+  const visible = (i: number) => path.people[i]!.at - path.startAt <= cursorSec + 1e-6 || cursorSec >= T - 1e-6
   const ringLabels = ringLabelTexts(T)
   const ringLabelPos = RING_R.map((r, i) => {
     const a = ([300, 72, 72][i]! * Math.PI) / 180
@@ -134,7 +144,8 @@ export function PathRings({ path, cursorSec, spanSec, nowSec }: {
       seenPlace.add(p.place.key)
       return true
     })
-    .sort((a, b) => b.p.descendants - a.p.descendants || a.i - b.i)
+    // Quem conta tem prioridade no nome; conta nova depois.
+    .sort((a, b) => Number(!!a.p.faint) - Number(!!b.p.faint) || b.p.descendants - a.p.descendants || a.i - b.i)
   for (const { p, i } of candidates) {
     const [x, y] = pos[i]!
     const r = 3.5 + Math.min(6, p.descendants) * 1.3
@@ -152,7 +163,7 @@ export function PathRings({ path, cursorSec, spanSec, nowSec }: {
   const origin = path.people[0]!
 
   return (
-    <svg viewBox={`0 0 ${RINGS_W} ${RINGS_W}`} width="100%" className="block h-auto w-full" role="img" aria-label={ringsAriaLabel(path, nowSec)} data-testid="path-rings">
+    <svg viewBox={`0 0 ${RINGS_W} ${RINGS_W}`} width="100%" className="block h-auto w-full" role="img" aria-label={ringsAriaLabel(countPath, nowSec)} data-testid="path-rings">
       <g aria-hidden="true">
         {RING_R.map((r, i) => (
           <circle key={r} cx={c} cy={c} r={r} fill="none" stroke={LINE} strokeWidth={1} strokeDasharray={i === 2 ? undefined : '3 4'} />
@@ -160,6 +171,9 @@ export function PathRings({ path, cursorSec, spanSec, nowSec }: {
         {path.people.map((p, i) => {
           if (p.parent === null || !visible(i)) return null
           const [x1, y1] = pos[p.parent]!, [x2, y2] = pos[i]!
+          if (p.faint) {
+            return <path key={`e${i}`} d={`M${x1} ${y1}L${x2} ${y2}`} stroke={INK} strokeOpacity={FAINT_ALPHA} strokeWidth={1.5} strokeLinecap="round" data-faint="true" />
+          }
           const direct = p.parent === 0 && p.role === 'spread'
           return (
             <path key={`e${i}`} d={`M${x1} ${y1}L${x2} ${y2}`} stroke={direct ? INK : MUTED} strokeWidth={direct ? 2.4 : 1.6} strokeLinecap="round" strokeDasharray={p.role === 'talk' ? '2 3' : undefined} />
@@ -170,6 +184,19 @@ export function PathRings({ path, cursorSec, spanSec, nowSec }: {
           const [x, y] = pos[i]!
           if (p.role === 'talk') {
             return <circle key={`n${i}`} cx={x} cy={y} r={3.4} fill={BG} stroke={INK} strokeWidth={1.6} data-role="talk" />
+          }
+          if (p.faint) {
+            return (
+              <g key={`n${i}`} data-role="spread" data-faint="true">
+                <circle cx={x} cy={y} r={3.5} fill={INK} fillOpacity={0.4} />
+                {p.talked && <circle cx={x} cy={y} r={6.5} fill="none" stroke={INK} strokeOpacity={0.4} strokeWidth={1.2} />}
+                {labelAt.has(i) && p.place && (
+                  <text x={labelAt.get(i)!.x} y={y + 4} textAnchor={labelAt.get(i)!.anchor} fill={MUTED} stroke={BG} strokeWidth={6} strokeLinejoin="round" paintOrder="stroke" className="font-sans text-[12px] font-semibold">
+                    {p.place.label}
+                  </text>
+                )}
+              </g>
+            )
           }
           const r = 3.5 + Math.min(6, p.descendants) * 1.3
           return (
