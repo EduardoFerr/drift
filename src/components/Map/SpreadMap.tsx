@@ -18,11 +18,12 @@
 
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useMemo, useRef } from 'react'
-import type { MapMode, MapModel } from '../../lib/map-view'
+import { pointAppearAt, type MapMode, type MapModel } from '../../lib/map-view'
 import type { MapStyle } from '../../lib/map-tiles'
 import {
   arcColor,
   buildVisSegs,
+  DRAW_FRAC,
   FAINT_ALPHA,
   glowColor,
   glowDensityFactor,
@@ -71,12 +72,19 @@ interface DotDatum {
   halo: boolean
 }
 
-/** Pontos visíveis no cursor (mesma regra do CityMap: aparecem quando chegam). */
+/** Aqui a linha de horário t sai em t e chega em t + DRAW_FRAC (buildVisSegs). */
+export const spreadDrawWindow = (t: number): [number, number] => [t, t >= 1 ? 1 : Math.min(1, t + DRAW_FRAC)]
+
+/**
+ * Pontos visíveis no cursor. Ponto que recebe uma linha só surge quando a
+ * linha chega (pointAppearAt); antes, surgia na saída e a linha vinha depois.
+ */
 export function visibleDots(model: MapModel, mode: MapMode, cursor: number): DotDatum[] {
   const maxCount = Math.max(1, ...model.points.map((p) => p.count))
+  const appear = pointAppearAt(model, spreadDrawWindow)
   const out: DotDatum[] = []
   for (const p of model.points) {
-    const visible = p.isOrigin || frac(p.firstAt, model.startAt, model.endAt) <= cursor + 1e-9
+    const visible = p.isOrigin || (appear.get(p.place.key) ?? frac(p.firstAt, model.startAt, model.endAt)) <= cursor + 1e-9
     if (!visible) continue
     const k = 1 + 8 * Math.sqrt(p.count / maxCount)
     out.push({
