@@ -24,7 +24,7 @@ import { useBootStore } from '../../lib/bootstrap'
 import { pushLayer } from '../../lib/layer-stack'
 import { getMapLegend } from '../Feed/MapExplainerCard'
 import { DAY_SEC, dayTime, deriveAreaMap, hhmm, postMapModel, type MapMode, type MapModel } from '../../lib/map-view'
-import { derivePostPath, plural, reachFromPath, type PostPath } from '../../lib/post-path'
+import { derivePostPath, formatDuration, plural, reachFromPath, type PostPath } from '../../lib/post-path'
 import { useFeedStore } from '../../lib/feed'
 import { rolledUpNote } from '../../lib/map-places'
 import { usePrefsStore } from '../../lib/prefs'
@@ -472,7 +472,8 @@ export function MapList({ mode, model, path }: { mode: MapMode; model: MapModel;
   // ninguém espalhando, é a idade do post (escala do mapa): um post de
   // 29 h não diz mais "1 hora".
   const postSpanSec = path && path.spreaderCount > 0 ? path.durationSec : model.endAt - model.startAt
-  const postHours = Math.max(1, Math.round(postSpanSec / 3600))
+  // Exercício 2 (N4): mesma conta dos Anéis — 17 min não vira "1 hora".
+  const [postSpanN, ...postSpanUnit] = formatDuration(postSpanSec).split(' ')
   return (
     <section aria-label="Mapa como lista">
       <p className="tracking-head mx-4 mt-3 font-display text-[16px] font-semibold leading-snug text-drift-text">
@@ -480,7 +481,7 @@ export function MapList({ mode, model, path }: { mode: MapMode; model: MapModel;
           <>
             <span className="font-mono">{path.spreaderCount}</span> {plural(path.spreaderCount, 'pessoa', 'pessoas')},{' '}
             <span className="font-mono">{rows.length}</span> {plural(rows.length, 'lugar', 'lugares')},{' '}
-            <span className="font-mono">{postHours}</span> {plural(postHours, 'hora', 'horas')}
+            <span className="font-mono">{postSpanN}</span> {postSpanUnit.join(' ')}
           </>
         ) : (
           <>

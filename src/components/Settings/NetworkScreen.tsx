@@ -76,10 +76,8 @@ export function NetworkScreen({ onClose }: { onClose: () => void }) {
   const p2p = usePrefsStore((s) => s.p2p_auto_follows)
   const [postCount, setPostCount] = useState<number | null>(null)
 
-  const active = list.filter((r) => r.enabled)
-  const writeCount = active.filter((r) => r.write).length
   const relayStatus = useRelayStatus()
-  const summary = relayStatusSummary(relayStatus, writeCount)
+  const summary = relayStatusSummary(relayStatus, relayStatus.writing)
 
   useEffect(() => {
     let cancelled = false
