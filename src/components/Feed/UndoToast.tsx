@@ -65,7 +65,12 @@ export interface DriftSent {
   newAccount: boolean
 }
 
-export const DRIFT_SENT_TEXT = 'Drift enviado. Quem segue você já vê.'
+/**
+ * Exercício em produção (B3): seguir sozinho pesa 0,5 e o feed pede 0,8,
+ * então quem só segue você NÃO vê o Drift em Seguindo / Boca a boca. Só
+ * quem tem laço de confiança com você. O texto diz isso, sem prometer mais.
+ */
+export const DRIFT_SENT_TEXT = 'Drift enviado. O post segue para quem confia em você.'
 /** Quanto o aviso fica: curto como um "Repostado"; mais com a nota da conta nova. */
 export const DRIFT_SENT_MS = 4000
 export const DRIFT_SENT_NEW_ACCOUNT_MS = 8000

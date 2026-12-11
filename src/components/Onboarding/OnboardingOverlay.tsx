@@ -161,7 +161,7 @@ export function OnboardingOverlay({ onClose, onOpenIdentity }: OnboardingOverlay
               </span>
               <div>
                 <p className="text-[16px] font-semibold text-drift-text">Drift</p>
-                <p className="text-[14px] leading-[1.4] text-drift-body">passa o post adiante. Quem segue você vê.</p>
+                <p className="text-[14px] leading-[1.4] text-drift-body">passa o post adiante, para quem confia em você.</p>
               </div>
             </li>
             <li className="flex items-center gap-3.5">

@@ -335,7 +335,7 @@ function OwnProfile({
               {/* Peso zero (conta nova): sem "0,0" — o que a pessoa já pode fazer. */}
               <span className="text-[14px] font-semibold text-drift-text">Seu peso na rede</span>
               <p className="mt-1.5 text-[13px] leading-[1.5] text-drift-body" data-testid="profile-weight-new">
-                Você já pode postar, dar Drift e conversar. Seu Drift leva o post a quem segue você.
+                Você já pode postar, dar Drift e conversar. Seu Drift leva o post a quem confia em você.
               </p>
               <p className="mt-1 text-[13px] leading-[1.5] text-drift-body">{NEW_ACCOUNT_DRIFT_NOTE}</p>
             </>

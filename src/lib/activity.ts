@@ -144,9 +144,14 @@ function push<K, V>(m: Map<K, V[]>, k: K, v: V): void {
   else m.set(k, [v])
 }
 
-/** Frase principal do item, sem marcação ("Iara levou seu post para Salvador"). */
+/**
+ * Frase principal do item, sem marcação ("Iara Souza levou seu post para
+ * Salvador"). Nome de exibição INTEIRO, como no card (exercício B8: "Teste"
+ * sozinho não dizia se era "Teste QA" ou "Teste QA 2"). A tela corta o
+ * nome comprido visualmente (truncate), não o texto.
+ */
 export function activityText(item: ActivityItem, nameOf: (pub: string) => string): string {
-  const who = firstName(nameOf(item.actor))
+  const who = nameOf(item.actor).trim()
   switch (item.type) {
     case 'spread':
       return item.place ? `${who} levou seu post para ${item.place.label}` : `${who} espalhou seu post`
@@ -157,21 +162,53 @@ export function activityText(item: ActivityItem, nameOf: (pub: string) => string
   }
 }
 
-/** Linha de apoio do item. */
-export function activityDetail(item: ActivityItem, nameOf: (pub: string) => string): string {
+/**
+ * Linha de apoio do item. Resposta diz em qual post ("no seu post “Feira
+ * de sábado…”"); sem o texto do post (só imagem, ou fora do banco), "na
+ * conversa".
+ */
+export function activityDetail(
+  item: ActivityItem,
+  nameOf: (pub: string) => string,
+  postTextOf?: (postId: string) => string | null | undefined,
+): string {
   switch (item.type) {
     case 'spread':
       return fromPersonText(item.descendants, firstName(nameOf(item.actor)))
-    case 'reply':
-      return 'na conversa'
+    case 'reply': {
+      const t = postTextOf?.(item.postId)?.replace(/\s+/g, ' ').trim()
+      return t ? `no seu post “${shorten(t, POST_EXCERPT_MAX)}”` : 'na conversa'
+    }
     case 'follow':
       return ''
   }
 }
 
-function shorten(s: string, max: number): string {
+/** Tamanho máximo do trecho do post na linha de apoio. */
+export const POST_EXCERPT_MAX = 40
+
+/**
+ * Texto do post (1º subpost com texto) a partir do `content` JSON da
+ * tabela `posts`. Sem texto ou JSON inválido: null.
+ */
+export function postTextFromContent(content: string | null | undefined): string | null {
+  if (!content) return null
+  try {
+    const parsed = JSON.parse(content) as { subposts?: Array<{ text?: unknown }> }
+    if (!Array.isArray(parsed.subposts)) return null
+    for (const sp of parsed.subposts) {
+      if (typeof sp?.text === 'string' && sp.text.trim()) return sp.text.trim()
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Uma linha só, cortada em `max` caracteres com "…". */
+export function shorten(s: string, max: number): string {
   const t = s.replace(/\s+/g, ' ').trim()
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
 }
 
 /** "agora", "12 min", "3 h", "2 d", "08/12". */

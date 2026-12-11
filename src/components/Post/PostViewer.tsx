@@ -754,7 +754,7 @@ export function PostViewer({
               </RailButton>
               <RailButton
                 label="Conversa"
-                ariaLabel={`Conversa${commentCount > 0 ? ` (${commentCount} comentários)` : ''}`}
+                ariaLabel={`Conversa${commentCount > 0 ? ` (${commentCount} ${commentCount === 1 ? 'comentário' : 'comentários'})` : ''}`}
                 overImage={overImage}
                 badge={commentCount > 0 ? commentCount : undefined}
                 inert={preview}

@@ -36,7 +36,8 @@
  *                           body=resto. Se não tem '. ', title='',
  *                           body=text inteiro.
  *
- * TAG synthesis: post.category || post.location?.city || post.contentWarning.
+ * TAG synthesis: post.category · lugar (de lat/lng, `useCardPlace`) ||
+ * post.contentWarning || "Deriva".
  * Sempre uppercase + tracking 2.5px (mockup .c-tag).
  */
 
@@ -50,6 +51,7 @@ import { ReachPill } from './ReachPill'
 import { AuthorChip } from '../UI/AuthorChip'
 import { ContagionViaChip } from './ContagionViaChip'
 import { contentWarningLabel } from '../Create/ContentWarningChips'
+import { cachedCardPlace, loadCardPlace, validPoint } from '../../lib/card-place'
 
 export interface SubpostLayoutProps {
   subpost: Subpost
@@ -95,20 +97,56 @@ function assertNever(x: never): never {
 
 /**
  * Synthesize tag row do post. Determinístico.
- * Ex.: "DERIVA · SÃO PAULO" (location), "PENSAMENTO · INTERIOR" (category),
- *      "⚠ Sensível" (contentWarning, rótulo em português), "Deriva" (fallback).
+ * Ex.: "Notícias · Bahia" (categoria + lugar), "⚠ Sensível" (contentWarning,
+ *      rótulo em português), "Deriva" (fallback).
+ *
+ * `place`: lugar resolvido de lat/lng (`useCardPlace`). O app grava `city`
+ * vazia na tag `location`; `post.location.city` só vale para evento de
+ * outro cliente que mande o nome, e só quando não há lugar resolvido.
  */
-export function synthesizeTag(post: Post): string {
+export function synthesizeTag(post: Post, place?: string | null): string {
   // v3.1: "Notícias · Recife" — sem caixa alta, primeira letra maiúscula.
   const cap = (t: string) => (t ? t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1) : t)
   const parts: string[] = []
   if (post.category) parts.push(cap(post.category))
-  if (post.location?.city) parts.push(cap(post.location.city))
+  const where = place?.trim() || post.location?.city?.trim()
+  if (where) parts.push(cap(where))
   if (parts.length === 0 && post.contentWarning) {
     return `⚠ ${cap(contentWarningLabel(String(post.contentWarning)))}`
   }
   if (parts.length === 0) return 'Deriva'
   return parts.join(' · ')
+}
+
+/**
+ * Lugar do card a partir de lat/lng (B4). O gazetteer entra por import
+ * dinâmico (card-place.ts) para não pesar no chunk de entrada; até
+ * resolver (ou sem local), devolve null e a tag fica "Deriva".
+ */
+export function useCardPlace(location: Post['location']): string | null {
+  const lat = location?.lat
+  const lng = location?.lng
+  const point = validPoint({ lat, lng }) ? { lat: lat as number, lng: lng as number } : null
+  const [place, setPlace] = useState<string | null>(() => (point ? cachedCardPlace(point) ?? null : null))
+  useEffect(() => {
+    if (lat === undefined || lng === undefined || !validPoint({ lat, lng })) {
+      setPlace(null)
+      return
+    }
+    const hit = cachedCardPlace({ lat, lng })
+    if (hit !== undefined) {
+      setPlace(hit)
+      return
+    }
+    let alive = true
+    loadCardPlace({ lat, lng })
+      .then((p) => alive && setPlace(p))
+      .catch(() => alive && setPlace(null))
+    return () => {
+      alive = false
+    }
+  }, [lat, lng])
+  return place
 }
 
 /**
@@ -202,7 +240,8 @@ function CardText({
   /** Toggle handler — only fired pelos botões "ver mais"/"ver menos". */
   onToggleExpanded?: () => void
 }) {
-  const tag = synthesizeTag(post)
+  const place = useCardPlace(post.location)
+  const tag = synthesizeTag(post, place)
   const { title, body } = splitTitleBody(subpost.text)
   // V9.4 — detecta overflow do body com clamp pra mostrar "ver mais".
   // V9.8 (2026-05-15, Lighthouse forced-reflow audit): movido de

@@ -11,9 +11,18 @@
  *  - sem probe ainda, vale o último contato registrado (`lastOkAt`/`lastErr`).
  *
  * `relayStatusSummary` é pura: "Tudo certo" só quando TODOS respondem.
+ *
+ * Exercício em produção (B10): Ajustes dizia "3 relays · tudo certo" com
+ * relay.damus.io devolvendo HTTP 503 em toda conexão e nos.lol 429. Duas
+ * causas: (1) o teste NIP-11 contava QUALQUER resposta HTTP (até 503/429)
+ * como "respondeu"; (2) o teste HTTP passava por cima da falha do
+ * WebSocket. Agora 429/5xx não contam, e se o último contato WebSocket com
+ * o relay falhou (relay-health, em memória e sempre atual) ele não está
+ * respondendo, diga o teste HTTP o que disser.
  */
 import { useEffect } from 'react'
 import { create } from 'zustand'
+import { getHealth, type RelayHealth } from './relay-health'
 import { useRelaysStore, type RelayRecord } from './relays'
 
 /** Intervalo mínimo entre dois testes de alcance do mesmo relay. */
@@ -62,7 +71,11 @@ export interface RelayStatusSummary {
 export function relayOk(
   r: Pick<RelayRecord, 'lastOkAt' | 'lastErr'> & { lastErrAt?: number | null },
   probe: RelayProbe | undefined,
+  health?: Pick<RelayHealth, 'lastFailureAt' | 'lastSuccessAt'> | null,
 ): boolean | null {
+  // Último contato WebSocket (conexão, publicação, teste de saúde) falhou:
+  // o relay não está respondendo, mesmo que o HTTP do NIP-11 responda.
+  if (wsFailedLast(health)) return false
   if (probe && probe !== 'checking') return probe.reachable
   if (r.lastErr) {
     const errAfterOk = r.lastOkAt === null || r.lastErrAt == null || r.lastErrAt >= r.lastOkAt
@@ -72,10 +85,28 @@ export function relayOk(
   return null
 }
 
+/** A falha mais recente do WebSocket é mais nova que o último sucesso? */
+export function wsFailedLast(h: Pick<RelayHealth, 'lastFailureAt' | 'lastSuccessAt'> | null | undefined): boolean {
+  if (!h || h.lastFailureAt == null) return false
+  return h.lastSuccessAt == null || h.lastFailureAt >= h.lastSuccessAt
+}
+
+/**
+ * O teste HTTP respondeu de verdade? 429 (limite de pedidos) e 5xx (ex.:
+ * 503) mostram um servidor vivo que recusa atender: não é "respondendo".
+ */
+export function probeAnswered(r: { reachable: boolean; status?: number | null }): boolean {
+  if (!r.reachable) return false
+  const st = r.status
+  if (typeof st === 'number' && (st === 429 || st >= 500)) return false
+  return true
+}
+
 /** Pura: junta a lista de relays e os testes num estado só. */
 export function computeRelayStatus(
   list: readonly RelayRecord[],
   probes: Readonly<Record<string, RelayProbe>>,
+  healthOf: (url: string) => Pick<RelayHealth, 'lastFailureAt' | 'lastSuccessAt'> | null = getHealth,
 ): RelayStatus {
   const byUrl: Record<string, RelayUrlStatus> = {}
   let responding = 0
@@ -85,7 +116,7 @@ export function computeRelayStatus(
     if (!r.enabled) continue
     total++
     const probe = probes[r.url]
-    const ok = relayOk(r, probe)
+    const ok = relayOk(r, probe, healthOf(r.url))
     if (ok === true) responding++
     else if (ok === null) checking++
     byUrl[r.url] = { ok, latencyMs: probe && probe !== 'checking' ? probe.latencyMs : null }
@@ -185,7 +216,8 @@ export async function refreshRelayProbes(
       let result: RelayProbe
       try {
         const r = await probe(u)
-        result = { reachable: r.reachable, latencyMs: r.latencyMs }
+        const answered = probeAnswered(r)
+        result = { reachable: answered, latencyMs: answered ? r.latencyMs : null }
       } catch {
         result = { reachable: false, latencyMs: null }
       }
