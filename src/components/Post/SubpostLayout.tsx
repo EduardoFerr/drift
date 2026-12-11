@@ -138,6 +138,8 @@ export function useCardPlace(location: Post['location']): string | null {
       setPlace(hit)
       return
     }
+    // Ponto novo ainda sem nome: nada do post anterior fica na tag.
+    setPlace(null)
     let alive = true
     loadCardPlace({ lat, lng })
       .then((p) => alive && setPlace(p))

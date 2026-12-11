@@ -466,10 +466,13 @@ export function MapList({ mode, model, path }: { mode: MapMode; model: MapModel;
   const rows = useMemo(() => model.points, [model.points])
   const isPost = mode === 'post'
   const totalPosts = rows.reduce((n, p) => n + p.count, 0)
-  // Exercício B6: a mesma escala da linha do tempo do mapa (`postMapModel`
-  // → `pathSpanSec`). Sem ninguém espalhando, é a idade do post — um post
-  // de 29 h não diz mais "1 hora".
-  const postHours = Math.max(1, Math.round((model.endAt - model.startAt) / 3600))
+  // Exercício B6: com gente espalhando, as horas são as do Caminho
+  // ("espalharam em 9 horas", `durationSec`, até o último Drift — revisão
+  // do PR #17: antes contava até o último comentário e divergia). Sem
+  // ninguém espalhando, é a idade do post (escala do mapa): um post de
+  // 29 h não diz mais "1 hora".
+  const postSpanSec = path && path.spreaderCount > 0 ? path.durationSec : model.endAt - model.startAt
+  const postHours = Math.max(1, Math.round(postSpanSec / 3600))
   return (
     <section aria-label="Mapa como lista">
       <p className="tracking-head mx-4 mt-3 font-display text-[16px] font-semibold leading-snug text-drift-text">

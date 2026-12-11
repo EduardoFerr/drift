@@ -134,9 +134,13 @@ export function deriveAreaMap(
       { at: first.createdAt, loc: first.from },
       ...idx.map((k) => ({ at: mesh[k]!.createdAt, loc: mesh[k]!.to })),
     ]
-    const scale = cascadeScale(nodes)
+    // Conta nova nunca é pai de quem conta (revisão do PR #17): a linha
+    // cheia sai da origem ou de outra pessoa que conta. Escala só de quem conta.
+    const isNew = (j: number) => j >= 1 && mesh[idx[j - 1]!]!.counts === false
+    const scale = cascadeScale(nodes.filter((_, j) => !isNew(j)))
     idx.forEach((k, n) => {
-      const j = nearestPredecessor(nodes, n + 1, scale)
+      const eligible = isNew(n + 1) ? () => true : (j: number) => !isNew(j)
+      const j = nearestPredecessor(nodes, n + 1, scale, eligible)
       parentOf[k] = j === 0 ? -1 : idx[j - 1]!
     })
   }

@@ -175,13 +175,18 @@ export function derivePostPath(input: PathInput): PostPath {
     set.add(following)
   }
   const nodes = people.map((p, i) => ({ at: p.at, loc: i <= spreadEnd ? locs[i] ?? null : null }))
-  const scale = cascadeScale(nodes.slice(0, spreadEnd + 1))
+  // Conta nova (`faint`, só no desenho do Mapa) nunca é pai de quem conta:
+  // a árvore de quem conta é a mesma do Caminho, com ou sem contas novas
+  // (revisão do PR #17). A escala também sai só de quem conta.
+  const isFaint = (j: number) => j >= 1 && j <= spreadEnd && !!spreads[j - 1]!.faint
+  const scale = cascadeScale(nodes.slice(0, spreadEnd + 1).filter((_, j) => !isFaint(j)))
   for (let i = 1; i < people.length; i++) {
     const child = people[i]!
     let best = 0
     if (child.role === 'spread') {
-      best = nearestPredecessor(nodes, i, scale)
-      const byFollow = parentByFollow(people, i, followsOf.get(child.pub), post.authorPub)
+      const eligible = isFaint(i) ? () => true : (j: number) => !isFaint(j)
+      best = nearestPredecessor(nodes, i, scale, eligible)
+      const byFollow = parentByFollow(people, i, followsOf.get(child.pub), post.authorPub, eligible)
       if (byFollow !== null) best = byFollow
     }
     child.parent = best
@@ -263,12 +268,13 @@ function parentByFollow(
   i: number,
   follows: ReadonlySet<string> | undefined,
   authorPub: string,
+  eligible: (j: number) => boolean = () => true,
 ): number | null {
   if (!follows || follows.size === 0) return null
   const at = people[i]!.at
   for (let j = i - 1; j >= 1; j--) {
     const q = people[j]!
-    if (q.role === 'spread' && q.at < at && follows.has(q.pub)) return j
+    if (q.role === 'spread' && q.at < at && follows.has(q.pub) && eligible(j)) return j
   }
   return follows.has(authorPub) ? 0 : null
 }

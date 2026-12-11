@@ -16,7 +16,7 @@
 
 import type { GeoPoint } from '../types/drift'
 import type { Place } from './map-places'
-import { derivePostPath, firstName, fromPersonText, type FollowLink, type PostPath } from './post-path'
+import { derivePostPath, fromPersonText, type FollowLink, type PostPath } from './post-path'
 
 export const KIND_POST = 9078
 export const KIND_DRIFT = 9079
@@ -174,7 +174,7 @@ export function activityDetail(
 ): string {
   switch (item.type) {
     case 'spread':
-      return fromPersonText(item.descendants, firstName(nameOf(item.actor)))
+      return fromPersonText(item.descendants, nameOf(item.actor).trim())
     case 'reply': {
       const t = postTextOf?.(item.postId)?.replace(/\s+/g, ' ').trim()
       return t ? `no seu post “${shorten(t, POST_EXCERPT_MAX)}”` : 'na conversa'

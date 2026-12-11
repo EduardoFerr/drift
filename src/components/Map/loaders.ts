@@ -83,6 +83,8 @@ export async function loadAreaSpreads(since: number, followerPub?: string): Prom
   // Primeira chegada de cada pessoa (revisão A3), como o Caminho.
   // Exercício 2026-12-11: todo Drift mantido entra (conta nova sai em linha
   // clara, `counts` = 0); bloqueio e Sink depois do Drift continuam fora.
+  // No limite de 3000, quem conta vem primeiro: linha clara nunca tira do
+  // Mapa um Drift que entra em "espalharam" (revisão do PR #17).
   const base = `SELECT * FROM (SELECT s.post_id, p.author_pub, p.location AS from_loc, s.spreader_pub,
          CASE WHEN s.first_at IS NULL THEN s.location ELSE s.first_location END AS to_loc,
          COALESCE(s.first_at, s.created_at) AS created_at,
@@ -97,10 +99,10 @@ export async function loadAreaSpreads(since: number, followerPub?: string): Prom
         `${base}
            AND (s.spreader_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?)
              OR p.author_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?))
-         ORDER BY s.created_at ASC LIMIT 3000`,
+         ORDER BY s.counts DESC, s.created_at ASC LIMIT 3000`,
         [...countedSpreaderParams, since, followerPub, followerPub],
       )
-    : await db.exec<Row>(`${base} ORDER BY s.created_at ASC LIMIT 3000`, [...countedSpreaderParams, since])
+    : await db.exec<Row>(`${base} ORDER BY s.counts DESC, s.created_at ASC LIMIT 3000`, [...countedSpreaderParams, since])
   return rows.map((r) => ({
     postId: r.post_id,
     authorPub: r.author_pub,

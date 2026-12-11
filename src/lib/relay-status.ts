@@ -23,12 +23,20 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { getHealth, type RelayHealth } from './relay-health'
+import { PROBE_CACHE_TTL_MS } from './relay-probe'
 import { useRelaysStore, type RelayRecord } from './relays'
 
 /** Intervalo mínimo entre dois testes de alcance do mesmo relay. */
 export const RELAY_STATUS_MIN_INTERVAL_MS = 30_000
 
-export type RelayProbe = { reachable: boolean; latencyMs: number | null } | 'checking'
+export type RelayProbe =
+  | {
+      reachable: boolean
+      latencyMs: number | null
+      /** Quando o teste terminou (ms). Teste mais novo que a falha do WebSocket vale. */
+      at?: number
+    }
+  | 'checking'
 
 interface ProbeState {
   probes: Record<string, RelayProbe>
@@ -75,7 +83,14 @@ export function relayOk(
 ): boolean | null {
   // Último contato WebSocket (conexão, publicação, teste de saúde) falhou:
   // o relay não está respondendo, mesmo que o HTTP do NIP-11 responda.
-  if (wsFailedLast(health)) return false
+  // Revisão do PR #17: um teste que terminou DEPOIS dessa falha vale (o
+  // relay voltou); sem hora no teste, a falha do WebSocket vence. O teste
+  // pode vir do cache de até PROBE_CACHE_TTL_MS: só vale se mesmo a resposta
+  // mais velha possível for posterior à falha.
+  const probeAt = probe && probe !== 'checking' ? probe.at : undefined
+  const probeNewer =
+    probeAt != null && health?.lastFailureAt != null && probeAt - PROBE_CACHE_TTL_MS > health.lastFailureAt
+  if (wsFailedLast(health) && !probeNewer) return false
   if (probe && probe !== 'checking') return probe.reachable
   if (r.lastErr) {
     const errAfterOk = r.lastOkAt === null || r.lastErrAt == null || r.lastErrAt >= r.lastOkAt
@@ -217,9 +232,9 @@ export async function refreshRelayProbes(
       try {
         const r = await probe(u)
         const answered = probeAnswered(r)
-        result = { reachable: answered, latencyMs: answered ? r.latencyMs : null }
+        result = { reachable: answered, latencyMs: answered ? r.latencyMs : null, at: now() }
       } catch {
-        result = { reachable: false, latencyMs: null }
+        result = { reachable: false, latencyMs: null, at: now() }
       }
       useRelayProbeStore.setState((s) => ({ probes: { ...s.probes, [u]: result } }))
     }),
