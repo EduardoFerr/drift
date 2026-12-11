@@ -221,11 +221,6 @@ export interface Projection {
 const STEPS = [1, 2, 5, 10, 15, 20, 30, 45]
 
 /**
- * Projeção equiretangular ajustada aos pontos, com margem e a mesma escala
- * nos dois eixos (1° de longitude encolhe por cos(latitude média)). Sem
- * pontos: enquadra o Brasil.
- */
-/**
  * Tudo o que o mapa desenha: pontos e as duas pontas de cada arco. Um arco
  * claro (conta nova) pode ir até um lugar que não vira ponto; enquadrar só
  * os pontos deixava a linha sair da moldura no mapa reserva (exercício 2, N3).
@@ -236,6 +231,11 @@ export function modelCoords(model: MapModel): Array<{ lat: number; lng: number }
   return out
 }
 
+/**
+ * Projeção equiretangular ajustada aos pontos, com margem e a mesma escala
+ * nos dois eixos (1° de longitude encolhe por cos(latitude média)). Sem
+ * pontos: enquadra o Brasil.
+ */
 export function fitProjection(
   coords: ReadonlyArray<{ lat: number; lng: number }>,
   width: number,
