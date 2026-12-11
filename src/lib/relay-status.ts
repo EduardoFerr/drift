@@ -22,7 +22,7 @@
  */
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { getHealth, type RelayHealth } from './relay-health'
+import { getHealth, isDemoted, type RelayHealth } from './relay-health'
 import { PROBE_CACHE_TTL_MS } from './relay-probe'
 import { useRelaysStore, type RelayRecord } from './relays'
 
@@ -57,6 +57,8 @@ export interface RelayUrlStatus {
 export interface RelayStatus {
   /** Relays ativos. */
   total: number
+  /** Relays de escrita que o app usa agora (ativos, de escrita, fora de espera). */
+  writing: number
   responding: number
   checking: number
   byUrl: Record<string, RelayUrlStatus>
@@ -79,8 +81,14 @@ export interface RelayStatusSummary {
 export function relayOk(
   r: Pick<RelayRecord, 'lastOkAt' | 'lastErr'> & { lastErrAt?: number | null },
   probe: RelayProbe | undefined,
-  health?: Pick<RelayHealth, 'lastFailureAt' | 'lastSuccessAt'> | null,
+  health?: (Pick<RelayHealth, 'lastFailureAt' | 'lastSuccessAt'> & { demotedUntil?: number }) | null,
+  now: number = Date.now(),
 ): boolean | null {
+  // Exercício 2 (N1): relay em espera (rebaixado depois de falhas seguidas)
+  // não recebe posts nem leituras do app. Não conta como respondendo, diga o
+  // teste HTTP o que disser — o damus respondia 200 no NIP-11 e 503 no
+  // WebSocket, e Ajustes seguia em "Tudo certo · 3 relays".
+  if (health && health.demotedUntil != null && isDemoted({ ...(health as RelayHealth), demotedUntil: health.demotedUntil }, now)) return false
   // Último contato WebSocket (conexão, publicação, teste de saúde) falhou:
   // o relay não está respondendo, mesmo que o HTTP do NIP-11 responda.
   // Revisão do PR #17: um teste que terminou DEPOIS dessa falha vale (o
@@ -121,9 +129,11 @@ export function probeAnswered(r: { reachable: boolean; status?: number | null })
 export function computeRelayStatus(
   list: readonly RelayRecord[],
   probes: Readonly<Record<string, RelayProbe>>,
-  healthOf: (url: string) => Pick<RelayHealth, 'lastFailureAt' | 'lastSuccessAt'> | null = getHealth,
+  healthOf: (url: string) => (Pick<RelayHealth, 'lastFailureAt' | 'lastSuccessAt'> & { demotedUntil?: number }) | null = getHealth,
+  now: number = Date.now(),
 ): RelayStatus {
   const byUrl: Record<string, RelayUrlStatus> = {}
+  let writing = 0
   let responding = 0
   let checking = 0
   let total = 0
@@ -131,12 +141,14 @@ export function computeRelayStatus(
     if (!r.enabled) continue
     total++
     const probe = probes[r.url]
-    const ok = relayOk(r, probe, healthOf(r.url))
+    const h = healthOf(r.url)
+    const ok = relayOk(r, probe, h, now)
+    if (r.write && !(h?.demotedUntil != null && h.demotedUntil > now)) writing++
     if (ok === true) responding++
     else if (ok === null) checking++
     byUrl[r.url] = { ok, latencyMs: probe && probe !== 'checking' ? probe.latencyMs : null }
   }
-  return { total, responding, checking, byUrl }
+  return { total, writing, responding, checking, byUrl }
 }
 
 /**

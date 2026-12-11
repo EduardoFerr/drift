@@ -59,8 +59,7 @@ export function DiagnosticScreen({ onClose, identity: identityProp }: Diagnostic
   const sync = useSyncStore()
   const relays = useRelaysStore((s) => s.list)
   const relayStatus = useRelayStatus()
-  const writeCount = relays.filter((r) => r.enabled && r.write).length
-  const summary = relayStatusSummary(relayStatus, writeCount)
+  const summary = relayStatusSummary(relayStatus, relayStatus.writing)
   const [refreshing, setRefreshing] = useState(false)
   const [resyncing, setResyncing] = useState(false)
   const npub = identity?.npub ?? null
