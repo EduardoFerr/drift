@@ -590,6 +590,20 @@ const seenSpreadIds = new Set<string>()
 async function persistSpread(event: SignedEvent, deferSideEffects: boolean): Promise<void> {
   const postId = getTag(event, 'e')!
   const isFirstSeenSpread = !seenSpreadIds.has(event.id)
+  // Revisão A3: a 1ª chegada da pessoa fica em first_at/first_location para
+  // a malha (o LWW abaixo guarda a mais recente). Roda ANTES do upsert, com
+  // os valores antigos da linha: um Drift mais antigo que chega fora de
+  // ordem vira a 1ª; linha antiga (first_at null) parte do valor da linha.
+  // Linha nova: o INSERT abaixo já grava a 1ª.
+  const loc = serializeLocation(event)
+  await runWrite(
+    `UPDATE spreads SET
+       first_location = CASE WHEN ? < COALESCE(first_at, created_at) THEN ?
+                             WHEN first_at IS NULL THEN location ELSE first_location END,
+       first_at = MIN(COALESCE(first_at, created_at), ?)
+     WHERE post_id = ? AND spreader_pub = ?`,
+    [event.created_at, loc, event.created_at, postId, event.pubkey],
+  )
   await runWrite(
     // LWW por (post_id, spreader_pub): guarda o spread MAIS RECENTE.
     // Antes era `INSERT OR IGNORE`, que guardava o PRIMEIRO a chegar —
@@ -598,8 +612,8 @@ async function persistSpread(event: SignedEvent, deferSideEffects: boolean): Pro
     // 2026-11-03, A1/A2). Empate de created_at: menor event_id vence,
     // determinístico entre clientes.
     `INSERT INTO spreads
-     (post_id, spreader_pub, created_at, location, event_id, raw_event)
-     VALUES (?, ?, ?, ?, ?, ?)
+     (post_id, spreader_pub, created_at, location, event_id, raw_event, first_at, first_location)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(post_id, spreader_pub) DO UPDATE SET
        created_at = excluded.created_at,
        location   = excluded.location,
@@ -607,7 +621,7 @@ async function persistSpread(event: SignedEvent, deferSideEffects: boolean): Pro
        raw_event  = excluded.raw_event
      WHERE excluded.created_at > spreads.created_at
         OR (excluded.created_at = spreads.created_at AND excluded.event_id < spreads.event_id)`,
-    [postId, event.pubkey, event.created_at, serializeLocation(event), event.id, JSON.stringify(event)],
+    [postId, event.pubkey, event.created_at, serializeLocation(event), event.id, JSON.stringify(event), event.created_at, serializeLocation(event)],
   )
   await updateUserActivity(event.pubkey, event.created_at)
   // invalidateFeed direto + recomputação agendada.

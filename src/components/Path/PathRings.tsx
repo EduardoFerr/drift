@@ -25,8 +25,9 @@ const RING_LABEL_PAD = 8
 const textW = (t: string) => t.length * 7.4
 
 /** Raio para um tempo `dt` (s) dado o total `T`: anéis em T/9, T/3, T. */
-export function ringRadius(dt: number, T: number): number {
+export function ringRadius(dtRaw: number, T: number): number {
   if (T <= 0) return RING_R[2]
+  const dt = Math.max(0, dtRaw)
   const a = T / 9, b = T / 3
   if (dt <= a) return (dt / a) * RING_R[0]
   if (dt <= b) return RING_R[0] + ((dt - a) / (b - a)) * (RING_R[1] - RING_R[0])

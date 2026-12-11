@@ -3,8 +3,8 @@
  *
  * Só lê `posts`, `spreads`, `comments`, `follows` e `users_metadata`.
  * `follows` também dá o "quem passou para quem" (loadFollowLinks).
- * A tabela de sinks (`buries`) NÃO é lida aqui: nenhum número de Sink
- * aparece nessas telas. Contraprova em tests/v31-leva-5-*.test.ts.
+ * Nenhum número de Sink aparece nessas telas: `buries` só entra pela regra
+ * única (`countedSpreaderSql`), para tirar da conta quem deu Sink depois. Contraprova em tests/v31-leva-5-*.test.ts.
  */
 
 import { db } from '../../lib/db'
@@ -13,7 +13,7 @@ import type { GeoPoint } from '../../types/drift'
 import type { ActivityEvent } from '../../lib/activity'
 import type { AreaPostInput, AreaSpreadInput } from '../../lib/map-view'
 import type { FollowLink, PathInput } from '../../lib/post-path'
-import { countedSpreaderParams, countedSpreaderSql } from '../../lib/post-reach'
+import { countedSpreaderParams, countedSpreaderSql, firstSpreadCols } from '../../lib/post-reach'
 
 type Loc = Pick<GeoPoint, 'lat' | 'lng'>
 
@@ -58,6 +58,7 @@ export async function loadAreaPosts(since: number, followerPub?: string): Promis
     ? await db.exec<{ id: string; author_pub: string; created_at: number; location: string | null }>(
         `SELECT id, author_pub, created_at, location FROM posts
          WHERE location IS NOT NULL AND created_at >= ? AND score > -999
+           AND author_pub NOT IN (SELECT npub FROM blocked)
            AND author_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?)
          ORDER BY created_at ASC LIMIT 5000`,
         [since, followerPub],
@@ -65,6 +66,7 @@ export async function loadAreaPosts(since: number, followerPub?: string): Promis
     : await db.exec<{ id: string; author_pub: string; created_at: number; location: string | null }>(
         `SELECT id, author_pub, created_at, location FROM posts
          WHERE location IS NOT NULL AND created_at >= ? AND score > -999
+           AND author_pub NOT IN (SELECT npub FROM blocked)
          ORDER BY created_at ASC LIMIT 5000`,
         [since],
       )
@@ -78,19 +80,24 @@ export async function loadAreaPosts(since: number, followerPub?: string): Promis
  */
 export async function loadAreaSpreads(since: number, followerPub?: string): Promise<AreaSpreadInput[]> {
   type Row = { post_id: string; author_pub: string; from_loc: string | null; spreader_pub: string; to_loc: string | null; created_at: number }
-  const base = `SELECT s.post_id, p.author_pub, p.location AS from_loc, s.spreader_pub, s.location AS to_loc, s.created_at
+  // Primeira chegada de cada pessoa (revisão A3), como o Caminho.
+  const base = `SELECT * FROM (SELECT s.post_id, p.author_pub, p.location AS from_loc, s.spreader_pub,
+         CASE WHEN s.first_at IS NULL THEN s.location ELSE s.first_location END AS to_loc,
+         COALESCE(s.first_at, s.created_at) AS created_at
        FROM spreads s JOIN posts p ON p.id = s.post_id
-       WHERE s.created_at >= ? AND s.location IS NOT NULL AND p.location IS NOT NULL AND p.score > -999
-         AND ${countedSpreaderSql('s')}`
+       WHERE p.location IS NOT NULL AND p.score > -999
+         AND p.author_pub NOT IN (SELECT npub FROM blocked)
+         AND ${countedSpreaderSql('s')}) s
+       WHERE s.created_at >= ? AND s.to_loc IS NOT NULL`
   const rows = followerPub
     ? await db.exec<Row>(
         `${base}
            AND (s.spreader_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?)
              OR p.author_pub IN (SELECT following_pub FROM follows WHERE follower_pub = ?))
          ORDER BY s.created_at ASC LIMIT 3000`,
-        [since, ...countedSpreaderParams, followerPub, followerPub],
+        [...countedSpreaderParams, since, followerPub, followerPub],
       )
-    : await db.exec<Row>(`${base} ORDER BY s.created_at ASC LIMIT 3000`, [since, ...countedSpreaderParams])
+    : await db.exec<Row>(`${base} ORDER BY s.created_at ASC LIMIT 3000`, [...countedSpreaderParams, since])
   return rows.map((r) => ({
     postId: r.post_id,
     authorPub: r.author_pub,
@@ -155,8 +162,8 @@ export async function loadPostPath(postId: string): Promise<LoadedPost | null> {
   const [spreads, comments] = await Promise.all([
     db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
       // RS-02: o Caminho e "Este post" contam só quem tem Drift que vale.
-      `SELECT s.spreader_pub, s.created_at, s.location FROM spreads s
-        WHERE s.post_id = ? AND ${countedSpreaderSql('s')} ORDER BY s.created_at ASC`,
+      `SELECT s.spreader_pub, ${firstSpreadCols('s')} FROM spreads s
+        WHERE s.post_id = ? AND ${countedSpreaderSql('s')} ORDER BY 2 ASC`,
       [postId, ...countedSpreaderParams],
     ),
     db.exec<{ author_pub: string; created_at: number }>(
@@ -195,10 +202,12 @@ export async function loadActivityEvents(me: string): Promise<ActivityEvent[]> {
       [me],
     ),
     db.exec<{ id: number; post_id: string; spreader_pub: string; created_at: number; location: string | null; event_id: string }>(
-      `SELECT s.id, s.post_id, s.spreader_pub, s.created_at, s.location, s.event_id
+      // Regra única do alcance (revisão B1): conta nova, bloqueio e Sink
+      // depois do Drift ficam de fora, como no card e no Caminho.
+      `SELECT s.id, s.post_id, s.spreader_pub, ${firstSpreadCols('s')}, s.event_id
        FROM spreads s JOIN posts p ON p.id = s.post_id
-       WHERE p.author_pub = ? ORDER BY s.created_at DESC LIMIT 3000`,
-      [me],
+       WHERE p.author_pub = ? AND ${countedSpreaderSql('s')} ORDER BY 4 DESC LIMIT 3000`,
+      [me, ...countedSpreaderParams],
     ),
     db.exec<{ id: string; post_id: string; author_pub: string; created_at: number; content: string }>(
       `SELECT c.id, c.post_id, c.author_pub, c.created_at, c.content

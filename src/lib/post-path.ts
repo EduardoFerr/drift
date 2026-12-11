@@ -107,8 +107,11 @@ export function derivePostPath(input: PathInput): PostPath {
   const { post } = input
   // Quem espalhou: um por pessoa (o mais antigo), sem o próprio autor.
   const firstSpread = new Map<string, PathSpreadInput>()
-  for (const s of input.spreads) {
-    if (s.pub === post.authorPub) continue
+  for (const raw of input.spreads) {
+    if (raw.pub === post.authorPub) continue
+    // Revisão B4: relógio errado ou evento forjado com hora ANTES do post
+    // não gera tempo negativo — conta como chegada no instante do post.
+    const s = raw.createdAt < post.createdAt ? { ...raw, createdAt: post.createdAt } : raw
     const prev = firstSpread.get(s.pub)
     if (!prev || s.createdAt < prev.createdAt) firstSpread.set(s.pub, s)
   }

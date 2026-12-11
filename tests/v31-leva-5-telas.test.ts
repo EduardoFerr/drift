@@ -23,6 +23,11 @@ vi.mock('framer-motion', async (orig) => {
 })
 
 const sqlLog: string[] = []
+// Revisão A2 (2026-12-10): a regra única tira da conta quem deu Sink depois
+// do Drift com um `NOT EXISTS (… buries …)`. Isso não lê nenhum número de
+// Sink; fora essa cláusula, nenhuma consulta pode tocar a tabela.
+const SINK_EXCLUSION = /AND NOT EXISTS \(SELECT 1 FROM buries bu WHERE[\s\S]*?bu\.created_at >= \w+\.created_at\)/g
+const readsSinks = (s: string) => /buries|burier/i.test(s.replace(SINK_EXCLUSION, ''))
 vi.mock('../src/lib/db', () => ({
   db: { exec: vi.fn(), get: vi.fn(), run: vi.fn(), batch: vi.fn() },
 }))
@@ -263,7 +268,7 @@ describe('leva 5 · Caminho deste post', () => {
     expect(talk.textContent).toMatch(/Lia Campos.*conversou, sem espalhar/)
     fireEvent.click(screen.getByRole('tab', { name: 'Anéis' }))
     expect(screen.getByTestId('path-rings').querySelectorAll('[data-role="talk"]').length).toBe(1)
-    expect(sqlLog.some((s) => /buries/i.test(s))).toBe(false)
+    expect(sqlLog.some(readsSinks)).toBe(false)
   })
 })
 
@@ -291,7 +296,7 @@ describe('leva 5 · Atividade', () => {
     const { container } = render(createElement(ActivityScreen, {}))
     await screen.findByTestId('activity-list')
     expect(sqlLog.length).toBeGreaterThan(0)
-    expect(sqlLog.some((s) => /buries|burier/i.test(s))).toBe(false)
+    expect(sqlLog.some(readsSinks)).toBe(false)
     expect(container.textContent).not.toMatch(/sink|afund/i)
     expect(container.textContent).not.toMatch(IARA)
   })

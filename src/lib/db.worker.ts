@@ -589,6 +589,21 @@ function applyMigrations(schema: string) {
       column: 'score_base',
       sql: `ALTER TABLE posts ADD COLUMN score_base REAL DEFAULT 0`,
     },
+    {
+      // Revisão 2026-12-10 (A3): a linha de `spreads` guarda o Drift mais
+      // recente (ação líquida); a malha precisa da 1ª chegada de cada
+      // pessoa. Linhas antigas ficam null e caem no valor da linha.
+      name: 'add_first_at_to_spreads',
+      table: 'spreads',
+      column: 'first_at',
+      sql: `ALTER TABLE spreads ADD COLUMN first_at INTEGER`,
+    },
+    {
+      name: 'add_first_location_to_spreads',
+      table: 'spreads',
+      column: 'first_location',
+      sql: `ALTER TABLE spreads ADD COLUMN first_location TEXT`,
+    },
   ]
 
   let anyFailed = false
