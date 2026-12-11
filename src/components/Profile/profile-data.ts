@@ -6,7 +6,7 @@
  * `spreads.created_at` e `posts.created_at` estão em segundos unix.
  */
 import { db } from '../../lib/db'
-import { assignDisplayPlaces, countDisplayPlaces, resolvePlace } from '../../lib/map-places'
+import { assignDisplayPlaces, countDisplayPlaces, K_ANON, resolvePlace } from '../../lib/map-places'
 import { derivePostPath, reachFromPath } from '../../lib/post-path'
 import { countedSpreaderParams, countedSpreaderSql, firstSpreadCols } from '../../lib/post-reach'
 import { firstTextOf } from './profile-utils'
@@ -215,8 +215,8 @@ export async function loadPinnedPosts(authorPub?: string, limit = 30): Promise<P
 }
 
 export const WEEKS = 12
-/** Abaixo disto, a cidade some e a contagem vai para o país (k-anonimato). */
-export const MIN_PEOPLE_PER_CITY = 3
+/** Abaixo disto, a cidade some e a contagem vai para a região. Mesmo K do Mapa. */
+export const MIN_PEOPLE_PER_CITY = K_ANON
 
 export interface Stats16e {
   posts: number
