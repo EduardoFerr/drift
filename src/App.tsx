@@ -38,6 +38,7 @@ import { decideShortcut, isTextField } from './lib/drift-shortcuts'
 import { UndoToast, ShortcutConfirmPopover, DriftSentToast, type DriftSent } from './components/Feed/UndoToast'
 import { driftCountsInReach } from './lib/vote-rules'
 import { StatusBand } from './components/Feed/StatusBand'
+import { useMyActions, dropSunkOverlay } from './components/Feed/useMyActions'
 import { Icon, Wordmark } from './components/Brand/Brand'
 import {
   DeepLinkWaiting,
@@ -239,7 +240,8 @@ function App() {
   //      eventos no banco e nos relays)
   // Não impede ação oposta — user PODE mudar de opinião; scoring atualizado
   // (src/lib/scoring.ts) só considera a última ação líquida.
-  const [myActions, setMyActions] = useState<Record<string, 'spread' | 'bury' | null>>({})
+  // Mapa em useMyActions (abaixo de `deepLinkedPost`): inclui o post aberto
+  // por cima do feed (bug B5).
   // De-para v3.1 F25–F26: Drift e Sink só por botão, com Desfazer de 5 s.
   // O toque agenda; a assinatura só sai depois da janela (deferred-action).
   const deferredPostsRef = useRef(new Map<string, Post>())
@@ -328,6 +330,7 @@ function App() {
   // continua intocado. Se o post já está no feed, dedup repositioning
   // cursor em vez de overlay (ver effect de boot).
   const [deepLinkedPost, setDeepLinkedPost] = useState<Post | null>(null)
+  const [myActions, markMyAction] = useMyActions(posts, deepLinkedPost, boot.identity?.npub ?? null, getMyAction)
   // Rodada 2, item 3: id do post que você acabou de publicar, até ele
   // virar o card atual. Ver o efeito "foco no post publicado" abaixo.
   const [focusAfterPublish, setFocusAfterPublish] = useState<string | null>(null)
@@ -622,28 +625,7 @@ function App() {
     }
   }, [posts, pending, boot.identity])
 
-  // Popula `myActions` a cada mudança no feed/identity. Batch de N queries
-  // (uma por post) é aceitável até ~100 posts; se virar gargalo, dá pra
-  // mover pra view SQL única (LEFT JOIN spreads/buries por author atual).
-  // Nota: queries são serializadas no worker — em prática 50 queries leves
-  // levam <30ms. Sem early exit aqui pois posts podem ter sumido (moderação)
-  // e é importante limpar entradas stale.
-  useEffect(() => {
-    if (!boot.identity) return
-    const npub = boot.identity.npub
-    let cancelled = false
-    ;(async () => {
-      const next: Record<string, 'spread' | 'bury' | null> = {}
-      for (const post of posts) {
-        next[post.id] = await getMyAction(post.id, npub)
-      }
-      if (cancelled) return
-      setMyActions(next)
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [posts, boot.identity])
+  // `myActions` (lista + post aberto por cima): ver useMyActions.
 
   // V8 paradigm shift: home view = embedded card stack (não lista
   // vertical). currentIdx aponta pro post atualmente exibido (não há
@@ -1081,6 +1063,9 @@ function App() {
         authorPub: post.authorPub,
         ...(location ? { location } : {}),
       })
+      // Bug B5: marca já — o post aberto por cima do feed não está em
+      // `posts`, e sem isso "Drift dado" voltava a "Drift".
+      markMyAction(post.id, 'spread')
       // Saiu: confirma como um "Repostado". Conta nova é avisada de que o
       // "espalharam" ainda não sobe com o Drift dela (mesma regra do card).
       setDriftSent({ key: Date.now(), newAccount: !driftCountsInReach(userWeight) })
@@ -1140,8 +1125,13 @@ function App() {
       })
     }, OPTIMISTIC_TIMEOUT_MS)
 
+    // Bug B5: o post aberto por cima do feed (grade do perfil, link) não
+    // está em `posts`; o filtro acima não o tira da tela. Sai como no feed.
+    setDeepLinkedPost((cur) => dropSunkOverlay(cur, post.id))
+
     try {
       await buryPost({ postId: post.id })
+      markMyAction(post.id, 'bury')
     } catch (err) {
       clearTimeout(safetyTimeout)
       // Sink sem rede também vai para a fila (sem aviso: o Sink é silencioso
