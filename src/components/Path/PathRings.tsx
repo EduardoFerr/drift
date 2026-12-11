@@ -5,9 +5,14 @@
  *
  * Ponto cheio = espalhou (tamanho = quantas pessoas a partir dela).
  * Ponto vazado = conversou sem espalhar. Sink não existe aqui.
+ *
+ * Escala: `pathSpanSec` (post-path.ts) — da publicação ao último
+ * acontecimento (incluindo quem só conversou) e, sem ninguém espalhando,
+ * até agora. Antes era só até o último Drift (mín. 1 min): um post de 29 h
+ * sem ninguém virava "0 min — 1 min" e o ponto vazado ficava fora da escala.
  */
 
-import { formatDuration, type PostPath } from '../../lib/post-path'
+import { pathSpanSec, ringsAriaLabel, type PostPath } from '../../lib/post-path'
 
 export const RINGS_W = 320
 
@@ -65,9 +70,20 @@ export function axisLabels(T: number): [string, string] {
   return [`0 ${unit}`, end]
 }
 
-export function PathRings({ path, cursorSec }: { path: PostPath; cursorSec: number }) {
+/** Escala T (s) dos Anéis e da barra de tempo; nunca menos de 1 min. */
+export function ringsScaleSec(path: PostPath, nowSec?: number): number {
+  return Math.max(60, pathSpanSec(path, nowSec))
+}
+
+export function PathRings({ path, cursorSec, spanSec, nowSec }: {
+  path: PostPath
+  cursorSec: number
+  /** Escala T (s); padrão `ringsScaleSec(path, nowSec)`. */
+  spanSec?: number
+  nowSec?: number
+}) {
   const c = RINGS_W / 2
-  const T = Math.max(60, path.durationSec)
+  const T = spanSec ?? ringsScaleSec(path, nowSec)
   const n = path.people.length
   // Peso de cada nó = 1 + filhos (inclui quem conversou) para dividir ângulo.
   const children: number[][] = path.people.map(() => [])
@@ -136,7 +152,7 @@ export function PathRings({ path, cursorSec }: { path: PostPath; cursorSec: numb
   const origin = path.people[0]!
 
   return (
-    <svg viewBox={`0 0 ${RINGS_W} ${RINGS_W}`} width="100%" className="block h-auto w-full" role="img" aria-label={`Anéis do caminho: ${path.spreaderCount} pessoas espalharam em ${formatDuration(path.durationSec)}.`} data-testid="path-rings">
+    <svg viewBox={`0 0 ${RINGS_W} ${RINGS_W}`} width="100%" className="block h-auto w-full" role="img" aria-label={ringsAriaLabel(path, nowSec)} data-testid="path-rings">
       <g aria-hidden="true">
         {RING_R.map((r, i) => (
           <circle key={r} cx={c} cy={c} r={r} fill="none" stroke={LINE} strokeWidth={1} strokeDasharray={i === 2 ? undefined : '3 4'} />

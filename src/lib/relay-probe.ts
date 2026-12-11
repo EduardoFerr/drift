@@ -76,6 +76,13 @@ export interface ProbeReachResult {
   latencyMs: number | null
   /** Metadata NIP-11 se a resposta tinha JSON parseável. */
   nip11: Nip11Metadata | null
+  /**
+   * Status HTTP da resposta (modo cors). null/ausente: resposta opaca
+   * (no-cors) ou sem resposta. 429/5xx ainda contam como `reachable`
+   * (servidor vivo) aqui; a tela de status trata como "não respondendo"
+   * (relay-status.ts, exercício B10).
+   */
+  status?: number | null
 }
 
 interface CacheEntry {
@@ -166,7 +173,7 @@ export async function probeRelayReachable(
     })
     const latencyMs = Math.round(now() - start)
     const nip11 = await tryParseNip11(res)
-    result = { reachable: true, latencyMs, nip11 }
+    result = { reachable: true, latencyMs, nip11, status: res.status }
   } catch {
     // Fetch rejeitou. Pode ser CORS (TypeError) ou conn fail. Tenta
     // no-cors — se o servidor responder qualquer coisa, sabemos que

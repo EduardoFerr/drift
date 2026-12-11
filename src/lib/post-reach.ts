@@ -30,9 +30,27 @@ export function countedSpreaderSql(alias: string): string {
   // "bloquear = esconder posts E spreads/buries") e quem deu Sink depois do
   // Drift — a ação líquida é Sink (empate: Sink vence, como em ranking.ts).
   // Nenhum número de Sink aparece: o Sink só tira a pessoa da conta.
+  return `${spreaderCountsSql(alias)}
+    AND ${visibleSpreaderSql(alias)}`
+}
+
+/**
+ * A trava anti-fraude sozinha (peso e antiguidade mínimos), como expressão
+ * booleana. Usa os dois parâmetros de `countedSpreaderParams`.
+ */
+export function spreaderCountsSql(alias: string): string {
   return `EXISTS (SELECT 1 FROM users u WHERE u.npub = ${alias}.spreader_pub
-    AND u.weight >= ? AND u.weight - u.engagement >= ? - 1e-9)
-    AND NOT EXISTS (SELECT 1 FROM blocked bl WHERE bl.npub = ${alias}.spreader_pub)
+    AND u.weight >= ? AND u.weight - u.engagement >= ? - 1e-9)`
+}
+
+/**
+ * Exercício em produção (2026-12-11): o Mapa desenha TODO Drift que a pessoa
+ * ainda mantém — inclusive de conta nova, em linha clara —, mas nunca de quem
+ * você bloqueou nem de quem deu Sink depois. Sem parâmetros. Os números
+ * ("N espalharam", "N pessoas") continuam com `countedSpreaderSql`.
+ */
+export function visibleSpreaderSql(alias: string): string {
+  return `NOT EXISTS (SELECT 1 FROM blocked bl WHERE bl.npub = ${alias}.spreader_pub)
     AND NOT EXISTS (SELECT 1 FROM buries bu WHERE bu.post_id = ${alias}.post_id
       AND bu.burier_pub = ${alias}.spreader_pub AND bu.created_at >= ${alias}.created_at)`
 }

@@ -35,6 +35,7 @@
 import { SimplePool } from 'nostr-tools/pool'
 import { activeReadRelays, activeRelays, activeWriteRelays, recordRelayError, recordRelayOk } from '../relays'
 import { probeRelayReachable } from '../relay-probe'
+import { getHealth } from '../relay-health'
 import { settleRelayPublish } from './settle-publish'
 import type { SignedEvent } from '../../types/nostr'
 import type {
@@ -50,7 +51,23 @@ import type {
 // subs abertas a partir do último evento visto (nostr-tools). Sem isso a
 // sync ao vivo morria na primeira queda e só um reload recuperava
 // (QA INF-5). `pool.close()` (pagehide) desliga a reconexão daquele relay.
+//
+// Exercício em produção (B10): a falha do WebSocket (HTTP 503 / 429 no
+// upgrade) já entra no histórico pelo teste de saúde e pelo publish
+// (`recordRelayError`); Ajustes agora a lê (relay-status). A falha de
+// conexão do pool NÃO é gravada aqui de novo: o publish já grava a mesma
+// falha e contaria duas vezes (demote mais cedo). A VOLTA, sim: quando o
+// pool conecta num relay cuja última marca é falha, grava o sucesso — só
+// na transição, porque o gancho dispara a cada assinatura.
 const pool = new SimplePool({ enableReconnect: true })
+// O construtor do SimplePool só aceita enablePing/enableReconnect; o
+// gancho de conexão é campo público da instância.
+pool.onRelayConnectionSuccess = (url: string) => {
+  const h = getHealth(url.trim().replace(/\/$/, '').toLowerCase())
+  if (h && h.lastFailureAt != null && (h.lastSuccessAt == null || h.lastFailureAt >= h.lastSuccessAt)) {
+    void recordRelayOk(url).catch(() => {})
+  }
+}
 
 /** Acesso direto ao pool — em geral, prefira `wssTransport`. Mantido
  *  exportado pra casos como `rebuildIdentityHistory` que precisa de

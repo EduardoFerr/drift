@@ -32,6 +32,8 @@ export interface PathSpreadInput {
   pub: string
   createdAt: number
   location: Pick<GeoPoint, 'lat' | 'lng'> | null
+  /** Conta nova (ainda não conta): só desenho, linha clara; fora do K. */
+  faint?: boolean
 }
 
 export interface PathCommentInput {
@@ -85,6 +87,8 @@ export interface PathEdge {
   to: Place
   /** Hora da chegada (unix s). */
   at: number
+  /** Todos os Drifts deste trecho são de conta nova (linha clara no Mapa). */
+  faint?: boolean
 }
 
 export interface PostPath {
@@ -132,10 +136,10 @@ export function derivePostPath(input: PathInput): PostPath {
 
   // k-anonimato sobre origem + quem espalhou (quem conversou não tem local).
   const located = [
-    { pub: post.authorPub, loc: post.location },
-    ...spreads.map((s) => ({ pub: s.pub, loc: s.location })),
+    { pub: post.authorPub, loc: post.location, faint: false },
+    ...spreads.map((s) => ({ pub: s.pub, loc: s.location, faint: !!s.faint })),
   ]
-  const display = assignDisplayPlaces(located, (x) => x.loc, (x) => x.pub)
+  const display = assignDisplayPlaces(located, (x) => x.loc, (x) => x.pub, undefined, (x) => !x.faint)
 
   const people: PathPerson[] = [
     { pub: post.authorPub, role: 'origin', at: post.createdAt, place: display[0] ?? null, parent: null, descendants: 0, generation: 0 },
@@ -171,13 +175,18 @@ export function derivePostPath(input: PathInput): PostPath {
     set.add(following)
   }
   const nodes = people.map((p, i) => ({ at: p.at, loc: i <= spreadEnd ? locs[i] ?? null : null }))
-  const scale = cascadeScale(nodes.slice(0, spreadEnd + 1))
+  // Conta nova (`faint`, só no desenho do Mapa) nunca é pai de quem conta:
+  // a árvore de quem conta é a mesma do Caminho, com ou sem contas novas
+  // (revisão do PR #17). A escala também sai só de quem conta.
+  const isFaint = (j: number) => j >= 1 && j <= spreadEnd && !!spreads[j - 1]!.faint
+  const scale = cascadeScale(nodes.slice(0, spreadEnd + 1).filter((_, j) => !isFaint(j)))
   for (let i = 1; i < people.length; i++) {
     const child = people[i]!
     let best = 0
     if (child.role === 'spread') {
-      best = nearestPredecessor(nodes, i, scale)
-      const byFollow = parentByFollow(people, i, followsOf.get(child.pub), post.authorPub)
+      const eligible = isFaint(i) ? () => true : (j: number) => !isFaint(j)
+      best = nearestPredecessor(nodes, i, scale, eligible)
+      const byFollow = parentByFollow(people, i, followsOf.get(child.pub), post.authorPub, eligible)
       if (byFollow !== null) best = byFollow
     }
     child.parent = best
@@ -192,6 +201,12 @@ export function derivePostPath(input: PathInput): PostPath {
   // Lugares (origem + quem espalhou com local).
   const placeMap = new Map<string, PathPlace & { pubs: Set<string> }>()
   const edgeMap = new Map<string, PathEdge>()
+  // Lugar aonde alguém que conta chegou: a linha até ali nunca sai clara.
+  const countedPlaces = new Set<string>()
+  for (let i = 1; i <= spreadEnd; i++) {
+    const pl = people[i]!.place
+    if (pl && !spreads[i - 1]?.faint) countedPlaces.add(pl.key)
+  }
   for (let i = 0; i <= spreadEnd; i++) {
     const p = people[i]!
     if (!p.place) continue
@@ -215,7 +230,12 @@ export function derivePostPath(input: PathInput): PostPath {
       if (from && from.key !== p.place.key) {
         const k = `${from.key}>${p.place.key}`
         const prev = edgeMap.get(k)
-        if (!prev || p.at < prev.at) edgeMap.set(k, { from, to: p.place, at: p.at })
+        const faint = !!spreads[i - 1]?.faint && !countedPlaces.has(p.place.key)
+        if (!prev) edgeMap.set(k, faint ? { from, to: p.place, at: p.at, faint } : { from, to: p.place, at: p.at })
+        else {
+          if (p.at < prev.at) prev.at = p.at
+          if (prev.faint && !faint) delete prev.faint
+        }
       }
     }
   }
@@ -248,12 +268,13 @@ function parentByFollow(
   i: number,
   follows: ReadonlySet<string> | undefined,
   authorPub: string,
+  eligible: (j: number) => boolean = () => true,
 ): number | null {
   if (!follows || follows.size === 0) return null
   const at = people[i]!.at
   for (let j = i - 1; j >= 1; j--) {
     const q = people[j]!
-    if (q.role === 'spread' && q.at < at && follows.has(q.pub)) return j
+    if (q.role === 'spread' && q.at < at && follows.has(q.pub) && eligible(j)) return j
   }
   return follows.has(authorPub) ? 0 : null
 }
@@ -269,6 +290,31 @@ function parentByFollow(
 // A regra mora em post-reach (ver lá o porquê); re-exportada aqui para
 // as telas que já importam de post-path.
 export { reachFromPath }
+
+// ─── Escala de tempo ──────────────────────────────────────────────────
+
+/**
+ * Exercício em produção (B6, 2026-12-11): a escala de tempo dos Anéis
+ * ("Tempo desde a publicação") e o rótulo de duração não podem encolher para
+ * "1 minuto" quando ninguém espalhou. Um post de 29 h sem ninguém mostrava
+ * "0 min — 1 min". A escala vai:
+ *   - da publicação ao ÚLTIMO acontecimento do caminho — quem espalhou e
+ *     também quem só conversou (senão o ponto vazado de quem comentou depois
+ *     do último Drift cai fora da escala e não é desenhado; B7a);
+ *   - e, enquanto ninguém espalhou, até AGORA: o tempo que o post já tem.
+ * Com gente espalhando, o fim continua sendo o último acontecimento (é o
+ * desenho: "N pessoas espalharam em 9 horas"; um post de 3 semanas que
+ * espalhou nas 2 primeiras horas não vira um ponto só no centro).
+ */
+export function pathSpanSec(
+  path: Pick<PostPath, 'startAt' | 'durationSec' | 'spreaderCount' | 'people'>,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): number {
+  let last = path.startAt + Math.max(0, path.durationSec)
+  for (const p of path.people) if (p.at > last) last = p.at
+  if (path.spreaderCount === 0 && nowSec > last) last = nowSec
+  return Math.max(0, last - path.startAt)
+}
 
 // ─── Textos ───────────────────────────────────────────────────────────
 
@@ -296,6 +342,19 @@ export function pathHeadline(p: Pick<PostPath, 'spreaderCount' | 'placeCount' | 
   const who = `${people} ${plural(people, 'pessoa espalhou', 'pessoas espalharam')}`
   const where = cities > 0 ? `, em ${cities} ${plural(cities, 'cidade', 'cidades')}` : ''
   return `${who}${where}, em ${formatDuration(p.durationSec)}.`
+}
+
+/**
+ * Rótulo acessível dos Anéis. Sem ninguém espalhando, não diz "0 pessoas
+ * espalharam em 1 minuto": diz há quanto tempo o post saiu.
+ */
+export function ringsAriaLabel(
+  path: Pick<PostPath, 'startAt' | 'durationSec' | 'spreaderCount' | 'people'>,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): string {
+  const n = path.spreaderCount
+  if (n === 0) return `Anéis do caminho: ninguém espalhou ainda; publicado há ${formatDuration(pathSpanSec(path, nowSec))}.`
+  return `Anéis do caminho: ${n} ${plural(n, 'pessoa espalhou', 'pessoas espalharam')} em ${formatDuration(path.durationSec)}.`
 }
 
 /** "2 pessoas a partir de Carla" / "ninguém espalhou a partir de Diego ainda". */

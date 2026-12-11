@@ -97,7 +97,7 @@ export function RelaySettings({ onClose }: RelaySettingsProps) {
         return
       }
       await publishRelayList(entries)
-      setPublishMsg(`lista publicada (${entries.length} relays) — outros clientes Nostr podem descobrir`)
+      setPublishMsg(`lista publicada (${entries.length} ${entries.length === 1 ? 'relay' : 'relays'}) — outros clientes Nostr podem descobrir`)
     } catch (err) {
       setPublishMsg(err instanceof Error ? err.message : String(err))
     } finally {

@@ -13,8 +13,10 @@ import { DriftSymbol } from '../Brand/Brand'
 import { useBootStore } from '../../lib/bootstrap'
 import { pushLayer } from '../../lib/layer-stack'
 import { useModLocalStore } from '../../lib/moderation-local'
-import { activityDetail, activityText, deriveActivity, shortAgo, type ActivityFeed, type ActivityItem } from '../../lib/activity'
-import { firstName, formatDuration, plural, reachFromPath, type PostPath } from '../../lib/post-path'
+import { db } from '../../lib/db'
+import { activityDetail, deriveActivity, postTextFromContent, shortAgo, shorten, type ActivityFeed, type ActivityItem } from '../../lib/activity'
+import { formatDuration, plural, reachFromPath, type PostPath } from '../../lib/post-path'
+import { initialsOf } from '../Profile/profile-utils'
 import { fallbackName, loadActivityEvents, loadFollowLinks, loadNames } from '../Map/loaders'
 import { FOCUS_RING, ScreenShell } from '../Map/ScreenShell'
 import { PostPathScreen } from '../Path/PostPathScreen'
@@ -30,12 +32,38 @@ export interface ActivityScreenProps {
   onOpenProfile?: (pub: string) => void
 }
 
-type State = { status: 'loading' } | { status: 'ready'; feed: ActivityFeed; names: Map<string, string>; now: number }
+type State =
+  | { status: 'loading' }
+  | { status: 'ready'; feed: ActivityFeed; names: Map<string, string>; postTexts: Map<string, string>; now: number }
 
-function initials(name: string): string {
-  const parts = name.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean)
-  const s = parts.length >= 2 ? `${parts[0]![0]}${parts[1]![0]}` : (parts[0] ?? '?').slice(0, 2)
-  return s.toUpperCase()
+/**
+ * Iniciais do avatar: a MESMA regra do card (`initialsOf`, AuthorChip):
+ * "Teste QA 2" → "T2" (primeira e última palavra). Sem nome conhecido, as
+ * duas primeiras letras do nome de reserva.
+ */
+export function activityInitials(name: string | undefined, fallback: string): string {
+  const fromCard = initialsOf(name ? { displayName: name, name: null } : null, '')
+  if (fromCard) return fromCard
+  const parts = fallback.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean)
+  return (parts[0] ?? '?').slice(0, 2).toUpperCase()
+}
+
+/** Texto dos posts seus que receberam resposta (para "no seu post “…”"). */
+async function loadPostTexts(postIds: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const ids = [...new Set(postIds)]
+  for (let i = 0; i < ids.length; i += 400) {
+    const chunk = ids.slice(i, i + 400)
+    const rows = await db.exec<{ id: string; content: string | null }>(
+      `SELECT id, content FROM posts WHERE id IN (${chunk.map(() => '?').join(',')})`,
+      chunk,
+    )
+    for (const r of rows) {
+      const t = postTextFromContent(r.content)
+      if (t) out.set(r.id, t)
+    }
+  }
+  return out
 }
 
 export function ActivityScreen({ onClose, variant = 'layer', onCompose, onOpenPost, onOpenProfile }: ActivityScreenProps) {
@@ -47,20 +75,25 @@ export function ActivityScreen({ onClose, variant = 'layer', onCompose, onOpenPo
   useEffect(() => {
     let cancelled = false
     const now = Math.floor(Date.now() / 1000)
-    if (!me) { setState({ status: 'ready', feed: { hero: null, items: [] }, names: new Map(), now }); return }
+    if (!me) { setState({ status: 'ready', feed: { hero: null, items: [] }, names: new Map(), postTexts: new Map(), now }); return }
     setState({ status: 'loading' })
     void (async () => {
       const events = await loadActivityEvents(me).catch(() => [])
       const spreaders = events.filter((e) => e.kind === 9079).map((e) => e.pubkey)
       const follows = await loadFollowLinks([me, ...spreaders]).catch(() => [])
       const feed = deriveActivity(me, events, { hidden: new Set([...blocked, ...muted]), follows })
-      const names = await loadNames(feed.items.map((i) => i.actor)).catch(() => new Map<string, string>())
-      if (!cancelled) setState({ status: 'ready', feed, names, now })
+      const [names, postTexts] = await Promise.all([
+        loadNames(feed.items.map((i) => i.actor)).catch(() => new Map<string, string>()),
+        loadPostTexts(feed.items.flatMap((i) => (i.type === 'reply' ? [i.postId] : []))).catch(() => new Map<string, string>()),
+      ])
+      if (!cancelled) setState({ status: 'ready', feed, names, postTexts, now })
     })()
     return () => { cancelled = true }
   }, [me, blocked, muted])
 
-  const nameOf = (pub: string) => (state.status === 'ready' ? state.names.get(pub) : undefined) ?? fallbackName(pub)
+  const knownName = (pub: string) => (state.status === 'ready' ? state.names.get(pub) : undefined)
+  const nameOf = (pub: string) => knownName(pub) ?? fallbackName(pub)
+  const postTextOf = (postId: string) => (state.status === 'ready' ? state.postTexts.get(postId) : undefined)
   const openPath = (postId: string) => pushLayer({ id: 'post-path', component: PostPathScreen, props: { postId } })
 
   return (
@@ -94,6 +127,8 @@ export function ActivityScreen({ onClose, variant = 'layer', onCompose, onOpenPo
                 item={item}
                 now={state.now}
                 nameOf={nameOf}
+                initials={activityInitials(knownName(item.actor), nameOf(item.actor))}
+                postTextOf={postTextOf}
                 onOpen={
                   item.type === 'spread' ? () => openPath(item.postId)
                     : item.type === 'reply' && onOpenPost ? () => onOpenPost(item.postId)
@@ -122,23 +157,43 @@ function HeroLine({ path }: { path: PostPath }) {
   )
 }
 
-function ActivityRow({ item, now, nameOf, onOpen }: { item: ActivityItem; now: number; nameOf: (pub: string) => string; onOpen?: () => void }) {
+function ActivityRow({
+  item,
+  now,
+  nameOf,
+  initials,
+  postTextOf,
+  onOpen,
+}: {
+  item: ActivityItem
+  now: number
+  nameOf: (pub: string) => string
+  initials: string
+  postTextOf?: (postId: string) => string | undefined
+  onOpen?: () => void
+}) {
   const name = nameOf(item.actor)
-  const who = firstName(name)
-  const detail = activityDetail(item, nameOf)
+  const detail = activityDetail(item, nameOf, postTextOf)
+  // Nome inteiro, como no card; comprido demais corta com "…" (o nome
+  // completo segue no title para quem passa o mouse).
+  const who = (
+    <b title={name} className="inline-block max-w-[16ch] truncate align-bottom font-semibold text-drift-text">
+      {name}
+    </b>
+  )
   const sentence =
     item.type === 'spread' ? (
-      item.place ? <><b className="font-semibold text-drift-text">{who}</b> levou seu post para <b className="font-semibold text-drift-text">{item.place.label}</b></>
-        : <><b className="font-semibold text-drift-text">{who}</b> espalhou seu post</>
+      item.place ? <>{who} levou seu post para <b className="font-semibold text-drift-text">{item.place.label}</b></>
+        : <>{who} espalhou seu post</>
     ) : item.type === 'reply' ? (
-      <><b className="font-semibold text-drift-text">{who}</b> {activityText(item, nameOf).slice(who.length + 1)}</>
+      <>{who} respondeu: “{shorten(item.text, 120)}”</>
     ) : (
-      <><b className="font-semibold text-drift-text">{who}</b> começou a seguir você</>
+      <>{who} começou a seguir você</>
     )
   const body = (
     <>
       <span aria-hidden="true" className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full bg-drift-surf2 text-[12px] font-semibold text-drift-text shadow-[inset_0_0_0_1px_var(--drift-line,var(--drift-border))]">
-        {initials(name)}
+        {initials}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] leading-[1.4] text-drift-body">{sentence}</span>

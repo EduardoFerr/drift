@@ -177,13 +177,13 @@ describe('leva 5 · Atividade — prova', () => {
   it('Drift de Iara num post seu gera "Iara levou seu post para Salvador"', () => {
     const feed = deriveActivity(ELISA, activityEvents())
     const iara = feed.items.find((i) => i.actor === IARA)!
-    expect(activityText(iara, nameOf)).toBe('Iara levou seu post para Salvador')
+    expect(activityText(iara, nameOf)).toBe('Iara Souza levou seu post para Salvador')
     expect(activityDetail(iara, nameOf)).toMatch(/a partir de Iara/)
   })
   it('resposta e novo seguidor viram itens; "Seu post pegou" com o caminho', () => {
     const feed = deriveActivity(ELISA, activityEvents())
-    expect(feed.items.some((i) => i.type === 'reply' && activityText(i, nameOf).startsWith('Lia respondeu: “Exato'))).toBe(true)
-    expect(feed.items.some((i) => i.type === 'follow' && activityText(i, nameOf) === 'Lia começou a seguir você')).toBe(true)
+    expect(feed.items.some((i) => i.type === 'reply' && activityText(i, nameOf).startsWith('Lia Campos respondeu: “Exato'))).toBe(true)
+    expect(feed.items.some((i) => i.type === 'follow' && activityText(i, nameOf) === 'Lia Campos começou a seguir você')).toBe(true)
     expect(feed.hero?.path.spreaderCount).toBe(14)
     // mais recente primeiro
     const ats = feed.items.map((i) => i.at)

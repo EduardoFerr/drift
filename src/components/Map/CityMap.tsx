@@ -8,6 +8,7 @@
 
 import { useMemo } from 'react'
 import { fitProjection, timeFraction, type MapMode, type MapModel } from '../../lib/map-view'
+import { FAINT_ALPHA } from '../../lib/map-color'
 import { placeMapLabels, unlabeledNote, type LabelPoint, type PlacedLabel } from '../../lib/map-labels'
 
 export const MAP_W = 336
@@ -62,8 +63,9 @@ export function CityMap({
           <line key={`y${v}`} x1={0} y1={proj.y(v)} x2={MAP_W} y2={proj.y(v)} stroke={LINE} strokeWidth={1} />
         ))}
 
-        {mode === 'post' &&
-          model.arcs.map((a) => {
+        {/* Linhas em todos os modos (antes: só Este post; Global e Sua rede
+            ficavam sem malha no desenho reserva). Conta nova: fina e clara. */}
+        {model.arcs.map((a) => {
             const x1 = proj.x(a.from.lng), y1 = proj.y(a.from.lat)
             const x2 = proj.x(a.to.lng), y2 = proj.y(a.to.lat)
             const mx = (x1 + x2) / 2 + (y2 - y1) * 0.18
@@ -78,7 +80,9 @@ export function CityMap({
                 d={`M${x1} ${y1}Q${mx} ${my} ${x2} ${y2}`}
                 fill="none"
                 stroke={INK}
-                strokeWidth={2}
+                strokeWidth={a.faint ? 1.5 : 2}
+                strokeOpacity={a.faint ? FAINT_ALPHA : 1}
+                data-faint={a.faint ? 'true' : undefined}
                 strokeLinecap="round"
                 pathLength={1}
                 strokeDasharray="1"

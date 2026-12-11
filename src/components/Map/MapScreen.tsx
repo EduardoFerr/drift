@@ -92,6 +92,9 @@ function useLocationDenied(): boolean {
 /** Por que o Mapa está no desenho local, e não no mapa de fundo. */
 export type MapBaseState = 'gl' | 'pending' | 'off' | 'no-webgl' | 'offline' | MapFailReason
 
+/** Legenda da linha clara (de-para 2026-12-11), só quando há uma na tela. */
+export const FAINT_NOTE = 'Linha clara: conta nova, ainda não entra em “espalharam”.'
+
 /** Decide entre o mapa de fundo (MapLibre) e o desenho local (CityMap). */
 export function mapBaseState(opts: { externalOff: boolean; prefLoaded: boolean; webgl: boolean; online: boolean; failed: MapFailReason | null }): MapBaseState {
   // Antes de saber a escolha, nenhum tile é pedido.
@@ -202,9 +205,13 @@ export function MapScreen({ onClose, postId = null, initialMode = 'global', vari
           const loaded = await loadPostPath(postId)
           if (!loaded) { if (!cancelled) setState({ status: 'none', reason: 'no-post' }); return }
           const path = derivePostPath(loaded.input)
+          // Conta nova: só no desenho, em linha clara (números seguem `path`).
+          const drawPath = loaded.newSpreads.length > 0
+            ? derivePostPath({ ...loaded.input, spreads: [...loaded.input.spreads, ...loaded.newSpreads.map((s) => ({ ...s, faint: true }))] })
+            : undefined
           const names = await loadNames([loaded.input.post.authorPub])
           if (!cancelled) setState({
-            status: 'ready', model: postMapModel(path), path, postText: loaded.text,
+            status: 'ready', model: postMapModel(path, now, drawPath), path, postText: loaded.text,
             authorName: names.get(loaded.input.post.authorPub) ?? fallbackName(loaded.input.post.authorPub),
           })
           return
@@ -427,6 +434,11 @@ function MapBody({
         )}
       </MapTimeline>
       <p className="mx-4 mt-2.5 text-[12px] leading-[1.45] text-drift-muted">{note}</p>
+      {model.arcs.some((a) => a.faint) && (
+        <p className="mx-4 mt-1 text-[12px] leading-[1.45] text-drift-muted" data-testid="map-faint-note">
+          {FAINT_NOTE}
+        </p>
+      )}
       <button type="button" onClick={onShowList} className={`mx-4 flex min-h-11 items-center rounded text-[13px] font-semibold text-drift-text ${FOCUS_RING}`}>
         Ver como lista ›
       </button>
@@ -454,6 +466,13 @@ export function MapList({ mode, model, path }: { mode: MapMode; model: MapModel;
   const rows = useMemo(() => model.points, [model.points])
   const isPost = mode === 'post'
   const totalPosts = rows.reduce((n, p) => n + p.count, 0)
+  // Exercício B6: com gente espalhando, as horas são as do Caminho
+  // ("espalharam em 9 horas", `durationSec`, até o último Drift — revisão
+  // do PR #17: antes contava até o último comentário e divergia). Sem
+  // ninguém espalhando, é a idade do post (escala do mapa): um post de
+  // 29 h não diz mais "1 hora".
+  const postSpanSec = path && path.spreaderCount > 0 ? path.durationSec : model.endAt - model.startAt
+  const postHours = Math.max(1, Math.round(postSpanSec / 3600))
   return (
     <section aria-label="Mapa como lista">
       <p className="tracking-head mx-4 mt-3 font-display text-[16px] font-semibold leading-snug text-drift-text">
@@ -461,7 +480,7 @@ export function MapList({ mode, model, path }: { mode: MapMode; model: MapModel;
           <>
             <span className="font-mono">{path.spreaderCount}</span> {plural(path.spreaderCount, 'pessoa', 'pessoas')},{' '}
             <span className="font-mono">{rows.length}</span> {plural(rows.length, 'lugar', 'lugares')},{' '}
-            <span className="font-mono">{Math.max(1, Math.round(path.durationSec / 3600))}</span> {plural(Math.max(1, Math.round(path.durationSec / 3600)), 'hora', 'horas')}
+            <span className="font-mono">{postHours}</span> {plural(postHours, 'hora', 'horas')}
           </>
         ) : (
           <>

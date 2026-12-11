@@ -64,6 +64,8 @@ function installDb() {
     }
     if (sql.includes('FROM follows WHERE following_pub')) return [{ follower_pub: LIA, created_at: T0 + 3 * H }] as never
     if (sql.includes('FROM posts WHERE author_pub')) return [{ id: POST_ID, created_at: T0, location: loc(PLACES.belem) }] as never
+    // Exercício B8: texto do post respondido ("no seu post “…”").
+    if (sql.includes('SELECT id, content FROM posts WHERE id IN')) return [{ id: POST_ID, content }] as never
     // RS-02: o Caminho lê `FROM spreads s WHERE s.post_id = ? AND <conta>`.
     if (sql.includes('FROM spreads WHERE post_id') || /FROM spreads s\s+WHERE s\.post_id/.test(sql)) {
       return SPREADS.map((s) => ({ spreader_pub: s.pub, created_at: s.createdAt, location: s.location ? loc(s.location) : null })) as never
@@ -278,9 +280,11 @@ describe('leva 5 · Atividade', () => {
     render(createElement(ActivityScreen, {}))
     expect((await screen.findByTestId('activity-hero')).textContent).toMatch(/Seu post pegou\.14 pessoas espalharam, em 7 cidades, em 9 horasVer caminho ›/)
     const list = screen.getByTestId('activity-list')
-    expect(list.textContent).toMatch(/Iara levou seu post para Salvador/)
-    expect(list.textContent).toMatch(/Lia respondeu: “Exato, por isso a previsão está tão alta\.”/)
-    expect(list.textContent).toMatch(/Lia começou a seguir você/)
+    // Exercício B8: nome de exibição inteiro, como no card.
+    expect(list.textContent).toMatch(/Iara Souza levou seu post para Salvador/)
+    expect(list.textContent).toMatch(/Lia Campos respondeu: “Exato, por isso a previsão está tão alta\.”/)
+    expect(list.textContent).toMatch(/no seu post “O preço do açaí na feira do Ver-o-Peso…”/)
+    expect(list.textContent).toMatch(/Lia Campos começou a seguir você/)
   })
 
   it('08b: sem identidade (ou sem nada), "Ainda só com você."', async () => {

@@ -137,7 +137,7 @@ describe('r2 · atribuição — prova', () => {
     const follows = await loadFollowLinks(events.filter((e) => e.kind === 9079).map((e) => e.pubkey).concat(ANA))
     const feed = deriveActivity(ANA, events, { follows })
     const caioItem = feed.items.find((i) => i.type === 'spread' && i.actor === CAIO)!
-    expect(activityDetail(caioItem, nameOf)).toBe('1 pessoa a partir de Caio')
+    expect(activityDetail(caioItem, nameOf)).toBe('1 pessoa a partir de Caio Prado') // nome inteiro (revisão do PR #17)
   })
 })
 

@@ -202,12 +202,15 @@ describe('r3 · RS-02 também no Caminho e no Mapa', () => {
     for (let i = 0; i < 5; i++) insertSpread(POST, pk(`f${i}`), T0 + 2 * HR + i, P.recife, 0)
   })
 
-  it('prova: a fazenda não entra no card, no Caminho nem na malha do Mapa', async () => {
+  it('prova: a fazenda não entra no card nem no Caminho; no Mapa só em linha clara', async () => {
     expect((await loadPostReach(POST)).people).toBe(1)
     const path = derivePostPath((await loadPostPath(POST))!.input)
     expect(path.spreaderCount).toBe(1)
+    // Exercício 2026-12-11 (de-para aprovado): o Mapa desenha a fazenda,
+    // marcada como conta nova (linha clara), sem entrar em número nenhum.
     const mesh = await loadAreaSpreads(T0 - 1)
-    expect(mesh.map((m) => m.spreaderPub)).toEqual([pk('s1')])
+    expect(mesh.filter((m) => m.counts).map((m) => m.spreaderPub)).toEqual([pk('s1')])
+    expect(mesh.filter((m) => !m.counts)).toHaveLength(5)
   })
 
   it('contraprova: com peso real, as mesmas contas entram nos três', async () => {

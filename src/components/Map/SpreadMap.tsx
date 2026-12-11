@@ -23,6 +23,7 @@ import type { MapStyle } from '../../lib/map-tiles'
 import {
   arcColor,
   buildVisSegs,
+  FAINT_ALPHA,
   glowColor,
   glowDensityFactor,
   mapPalette,
@@ -97,6 +98,7 @@ export function timedArcs(model: MapModel): TimedArc[] {
     to: [a.to.lng, a.to.lat],
     t: frac(a.at, model.startAt, model.endAt),
     count: a.count ?? 1,
+    ...(a.faint ? { faint: true } : {}),
   }))
 }
 
@@ -132,7 +134,8 @@ function makeLayers(
   return [
     new L.ArcLayer({
       id: 'malha-halo',
-      data: segs,
+      // Conta nova: sem brilho.
+      data: segs.filter((d) => !d.faint),
       getSourcePosition: (d: DrawArc) => d.from,
       getTargetPosition: (d: DrawArc) => d.tip,
       getHeight: (d: DrawArc) => 0.35 * d.draw,
@@ -151,7 +154,7 @@ function makeLayers(
       getTargetPosition: (d: DrawArc) => d.tip,
       getHeight: (d: DrawArc) => 0.35 * d.draw,
       greatCircle: false,
-      getWidth: (d: DrawArc) => 1.5 + Math.min(2.5, Math.log2(d.count + 1)),
+      getWidth: (d: DrawArc) => (d.faint ? 1.5 : 1.5 + Math.min(2.5, Math.log2(d.count + 1))),
       widthUnits: 'pixels',
       getSourceColor: (d: DrawArc) => arcColor(pal, d, 'source'),
       getTargetColor: (d: DrawArc) => arcColor(pal, d, 'target'),
@@ -165,7 +168,7 @@ function makeLayers(
       getPosition: (d: DrawArc) => d.to,
       getRadius: 3,
       radiusUnits: 'pixels',
-      getFillColor: (d: DrawArc) => withAlpha(pal.ink, 200 * d.recency),
+      getFillColor: (d: DrawArc) => withAlpha(pal.ink, 200 * d.recency * (d.faint ? FAINT_ALPHA : 1)),
       updateTriggers: { getFillColor: cursor },
     }),
     new L.ScatterplotLayer({
