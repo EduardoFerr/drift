@@ -135,7 +135,24 @@ export function PathRings({ path: countPath, drawPath, cursorSec, spanSec, nowSe
     .filter(([, , t]) => t !== '')
     .map(([x, y, t]) => [x - 3 - RING_LABEL_PAD, y - 15 - RING_LABEL_PAD / 2, x + textW(t) + 3 + RING_LABEL_PAD, y + 6 + RING_LABEL_PAD / 2])
   if (path.people[0]!.place) boxes.push([c + 13, c - 11, c + 19 + textW(path.people[0]!.place.label), c + 10])
-  const labelAt = new Map<number, { x: number; anchor: 'start' | 'end' }>()
+  // Raio desenhado de cada ponto (o da origem conta o anel vermelho). Um
+  // nome não cobre ponto de ninguém: caixa que toca um círculo é recusada
+  // (exercício em produção, 2026-12-11: "Portugal" cobria um ponto claro).
+  const nodeR = (i: number): number => {
+    const p = path.people[i]!
+    if (i === 0) return 12
+    if (p.role === 'talk') return 4.2
+    if (p.faint) return p.talked ? 7.1 : 3.5
+    return 3.5 + Math.min(6, p.descendants) * 1.3
+  }
+  const hitsNode = (box: readonly [number, number, number, number], self: number) =>
+    pos.some(([x, y], j) => {
+      if (j === self) return false
+      const r = nodeR(j) + 1
+      const dx = x - Math.max(box[0], Math.min(x, box[2])), dy = y - Math.max(box[1], Math.min(y, box[3]))
+      return dx * dx + dy * dy < r * r
+    })
+  const labelAt = new Map<number, { x: number; y: number; anchor: 'start' | 'end' }>()
   const seenPlace = new Set<string>()
   const candidates = path.people
     .map((p, i) => ({ p, i }))
@@ -148,15 +165,19 @@ export function PathRings({ path: countPath, drawPath, cursorSec, spanSec, nowSe
     .sort((a, b) => Number(!!a.p.faint) - Number(!!b.p.faint) || b.p.descendants - a.p.descendants || a.i - b.i)
   for (const { p, i } of candidates) {
     const [x, y] = pos[i]!
-    const r = 3.5 + Math.min(6, p.descendants) * 1.3
+    const r = nodeR(i)
     const w = textW(p.place!.label) + 6
-    for (const t of [{ x0: x + r + 2, lx: x + r + 5, anchor: 'start' as const }, { x0: x - r - 2 - w, lx: x - r - 5, anchor: 'end' as const }]) {
-      // texto em y + 4: caixa de y − 11 a y + 10 (com o contorno de 6).
-      const box: [number, number, number, number] = [t.x0, y - 11, t.x0 + w, y + 10]
+    // À direita, à esquerda; depois as mesmas um pouco acima e abaixo
+    // (o nome ainda lê como do ponto, e escapa do vizinho).
+    const sides = [{ x0: x + r + 2, lx: x + r + 5, anchor: 'start' as const }, { x0: x - r - 2 - w, lx: x - r - 5, anchor: 'end' as const }]
+    for (const t of [0, -12, 12].flatMap((dy) => sides.map((sd) => ({ ...sd, dy })))) {
+      // texto em y + 4 + dy: caixa de y + dy − 11 a y + dy + 10 (com o contorno de 6).
+      const box: [number, number, number, number] = [t.x0, y + t.dy - 11, t.x0 + w, y + t.dy + 10]
       if (box[0] < 2 || box[2] > RINGS_W - 2) continue
       if (boxes.some((b) => b[0] < box[2] && box[0] < b[2] && b[1] < box[3] && box[1] < b[3])) continue
+      if (hitsNode(box, i)) continue
       boxes.push(box)
-      labelAt.set(i, { x: t.lx, anchor: t.anchor })
+      labelAt.set(i, { x: t.lx, y: y + t.dy + 4, anchor: t.anchor })
       break
     }
   }
@@ -191,7 +212,7 @@ export function PathRings({ path: countPath, drawPath, cursorSec, spanSec, nowSe
                 <circle cx={x} cy={y} r={3.5} fill={INK} fillOpacity={0.4} />
                 {p.talked && <circle cx={x} cy={y} r={6.5} fill="none" stroke={INK} strokeOpacity={0.4} strokeWidth={1.2} />}
                 {labelAt.has(i) && p.place && (
-                  <text x={labelAt.get(i)!.x} y={y + 4} textAnchor={labelAt.get(i)!.anchor} fill={MUTED} stroke={BG} strokeWidth={6} strokeLinejoin="round" paintOrder="stroke" className="font-sans text-[12px] font-semibold">
+                  <text x={labelAt.get(i)!.x} y={labelAt.get(i)!.y} textAnchor={labelAt.get(i)!.anchor} fill={MUTED} stroke={BG} strokeWidth={6} strokeLinejoin="round" paintOrder="stroke" className="font-sans text-[12px] font-semibold">
                     {p.place.label}
                   </text>
                 )}
@@ -203,7 +224,7 @@ export function PathRings({ path: countPath, drawPath, cursorSec, spanSec, nowSe
             <g key={`n${i}`} data-role="spread">
               <circle cx={x} cy={y} r={r} fill={INK} />
               {labelAt.has(i) && p.place && (
-                <text x={labelAt.get(i)!.x} y={y + 4} textAnchor={labelAt.get(i)!.anchor} fill={INK} stroke={BG} strokeWidth={6} strokeLinejoin="round" paintOrder="stroke" className="font-sans text-[12px] font-semibold">
+                <text x={labelAt.get(i)!.x} y={labelAt.get(i)!.y} textAnchor={labelAt.get(i)!.anchor} fill={INK} stroke={BG} strokeWidth={6} strokeLinejoin="round" paintOrder="stroke" className="font-sans text-[12px] font-semibold">
                   {p.place.label}
                 </text>
               )}
