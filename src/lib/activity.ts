@@ -17,6 +17,7 @@
 import type { GeoPoint } from '../types/drift'
 import type { Place } from './map-places'
 import { derivePostPath, fromPersonText, type FollowLink, type PostPath } from './post-path'
+import { appElapsed } from '../config/time-scale'
 
 export const KIND_POST = 9078
 export const KIND_DRIFT = 9079
@@ -213,7 +214,8 @@ export function shorten(s: string, max: number): string {
 
 /** "agora", "12 min", "3 h", "2 d", "08/12". */
 export function shortAgo(at: number, now: number): string {
-  const d = Math.max(0, now - at)
+  // Idade exibida em tempo do APP (= real com escala 1; config/time-scale.ts).
+  const d = Math.max(0, appElapsed(now - at))
   if (d < 60) return 'agora'
   if (d < 3600) return `${Math.floor(d / 60)} min`
   if (d < 86400) return `${Math.floor(d / 3600)} h`

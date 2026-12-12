@@ -7,6 +7,7 @@
  * score — com o final daria para calcular o sink.
  */
 import { decayDivisor } from '../../lib/scoring'
+import { scaledSec } from '../../config/time-scale'
 import { FullPageCard } from '../UI/FullPageCard'
 
 export interface OrderTerms {
@@ -17,7 +18,7 @@ export interface OrderTerms {
 }
 
 export function orderTerms(t: OrderTerms) {
-  const ageHours = Math.max(0, (t.now - t.createdAt) / 3600)
+  const ageHours = Math.max(0, (t.now - t.createdAt) / scaledSec(3600))
   return {
     drift: t.spreads,
     conversa: t.comments,

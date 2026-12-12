@@ -14,6 +14,7 @@
 
 import { pathSpanSec, ringsAriaLabel, type PostPath } from '../../lib/post-path'
 import { FAINT_ALPHA } from '../../lib/map-color'
+import { appElapsed } from '../../config/time-scale'
 
 export const RINGS_W = 320
 
@@ -45,7 +46,8 @@ export function ringRadius(dtRaw: number, T: number): number {
  * usa segundos (como players e Strava), para não virar "1 min" três vezes.
  */
 export function shortDur(sec: number): string {
-  const s = Math.max(0, Math.round(sec))
+  // Duração exibida em tempo do APP (= real com escala 1; config/time-scale.ts).
+  const s = Math.max(0, Math.round(appElapsed(sec)))
   if (s < 60) return `${s} s`
   const min = Math.round(s / 60)
   if (min < 60) return `${min} min`

@@ -92,7 +92,8 @@ export function calculateScore(input: ScoreInput): number {
     return 0
   }
 
-  const ageHours = Math.max(0, (now - createdAt) / 3600)
+  // Idade em horas do APP (3600 s reais com escala 1; ver config/time-scale.ts).
+  const ageHours = Math.max(0, (now - createdAt) / scaledSec(3600))
   return scoreNumerator(spreadWeight, buryWeight) / decayDivisor(ageHours)
 }
 
@@ -134,6 +135,7 @@ export function calculateScoreNow(
 // Esta função pura recebe o `weightedTotal` já filtrado.
 
 import { COMMENTS_SCORE_CAP, ENGAGEMENT_POINTS } from '../config/constants'
+import { scaledSec } from '../config/time-scale'
 
 export interface CommentReceivedInput {
   /**

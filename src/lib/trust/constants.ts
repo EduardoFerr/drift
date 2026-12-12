@@ -44,6 +44,7 @@
  *   - Stage 2 Robin: relatoria empirical
  *   - Stage 3 5/5: 11/14 consensus + 2 dissents resolved
  */
+import { scaledMs } from '../../config/time-scale'
 
 export const PPR_PARAMS = {
   /** Max walk length (depth do random walk). */
@@ -67,8 +68,8 @@ export const PPR_PARAMS = {
  * existentes. User power que prefere reflectir "rede atual" liga manual.
  */
 export const PPR_DECAY = {
-  /** 30 dias em ms. */
-  HALF_LIFE_MS: 30 * 24 * 60 * 60 * 1000,
+  /** 30 dias do app em ms (escala em config/time-scale.ts; 1 em produção). */
+  HALF_LIFE_MS: scaledMs(30 * 24 * 60 * 60 * 1000),
 } as const
 
 /**

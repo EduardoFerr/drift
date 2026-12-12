@@ -74,6 +74,7 @@ export const DRIFT_VERSION = '1'
  * em SettingsRoot ("sobre" group) + DiagnosticPanel (status técnico).
  */
 import pkg from '../../package.json' with { type: 'json' }
+import { scaledMs } from './time-scale'
 export const CLIENT_VERSION = pkg.version
 
 /**
@@ -123,8 +124,13 @@ export const MAX_FUTURE_SKEW_SECONDS = 15 * 60
  */
 export const MODERATED_SCORE = -999
 
-/** Constantes de tempo em milissegundos. */
-export const MS_PER_DAY = 24 * 60 * 60 * 1000
+/**
+ * Constantes de tempo em milissegundos — tempo do APP (regra de negócio).
+ * Com `VITE_DRIFT_TIME_SCALE` (só dev) encolhem na proporção da escala;
+ * com escala 1 (sempre em produção) são os valores reais. Não use para
+ * timeout de rede, cache ou retenção: para isso, número literal.
+ */
+export const MS_PER_DAY = scaledMs(24 * 60 * 60 * 1000)
 export const MS_PER_DAY_30 = 30 * MS_PER_DAY
 export const MS_PER_WEEK = 7 * MS_PER_DAY
 
@@ -171,7 +177,7 @@ export const FEED_SNAPSHOT_STALE_MS = 10 * 60 * 1000
  * Gating: `UserPrefs.report_decay_enabled` default OFF. Padrão segue
  * `lens_ppr_decay_enabled` — opt-in até telemetria validar.
  */
-export const REPORT_DECAY_HALF_LIFE_MS = 48 * 60 * 60 * 1000
+export const REPORT_DECAY_HALF_LIFE_MS = scaledMs(48 * 60 * 60 * 1000)
 
 /**
  * Score acima do qual posts são auto-pinados em IPFS (§16

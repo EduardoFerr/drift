@@ -8,6 +8,9 @@ interface ImportMetaEnv {
    *  Comma-separated `turn:host:port?username=...&credential=...`.
    *  Default vazio (só STUN). Manifesto §28. */
   readonly VITE_TURN_SERVERS?: string
+  /** Só dev: encolhe as durações de regra do app (config/time-scale.ts).
+   *  Ignorada em build de produção. Ex.: 168 → 1 semana = 1 h. */
+  readonly VITE_DRIFT_TIME_SCALE?: string
 }
 
 interface ImportMeta {

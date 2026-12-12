@@ -138,8 +138,10 @@ describe('A expressão de decay do feed.ts não divergiu', () => {
     // Sem isto, qualquer edição na SQL passaria despercebida pelos
     // testes de paridade acima, que usam um literal próprio.
     expect(feed, 'feed.ts deve ordenar por score_base com decay').toMatch(
-      /score_base\s*\/\s*pow\(max\(0,\s*\(\?\s*-\s*p\.created_at\)\s*\/\s*3600\.0\)\s*\+\s*2,\s*1\.5\)/,
+      /score_base\s*\/\s*pow\(max\(0,\s*\(\?\s*-\s*p\.created_at\)\s*\/\s*(?:3600\.0|\$\{sqlReal\(APP_HOUR_S\)\})\)\s*\+\s*2,\s*1\.5\)/,
     )
+    // A hora do decaimento é a hora do APP (config/time-scale.ts): 3600 s com escala 1.
+    expect(feed).toMatch(/const APP_HOUR_S = scaledSec\(3600\)/)
   })
 
   it('as 4 queries do feed usam a ordenação canônica com tie-break', () => {

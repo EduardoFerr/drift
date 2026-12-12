@@ -52,6 +52,7 @@ import { AuthorChip } from '../UI/AuthorChip'
 import { ContagionViaChip } from './ContagionViaChip'
 import { contentWarningLabel } from '../Create/ContentWarningChips'
 import { cachedCardPlace, loadCardPlace, validPoint } from '../../lib/card-place'
+import { appElapsed } from '../../config/time-scale'
 
 export interface SubpostLayoutProps {
   subpost: Subpost
@@ -207,7 +208,8 @@ export function formatStat(n: number): string {
  * Determinístico — recebe `now` em segundos opcionalmente pra testes.
  */
 export function timeAgoCompact(unixSeconds: number, now = Math.floor(Date.now() / 1000)): string {
-  const diff = now - unixSeconds
+  // Idade exibida em tempo do APP (= real com escala 1; config/time-scale.ts).
+  const diff = appElapsed(now - unixSeconds)
   // v3.1: "há 6 h", "há 2 d" — minúsculas, com espaço.
   if (diff < 60) return `${Math.max(0, diff)} s`
   if (diff < 3600) return `${Math.floor(diff / 60)} min`
