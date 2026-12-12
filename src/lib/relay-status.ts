@@ -24,6 +24,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { getHealth, isDemoted, type RelayHealth } from './relay-health'
 import { PROBE_CACHE_TTL_MS } from './relay-probe'
+import { isHermeticPublish } from './hermetic'
 import { useRelaysStore, type RelayRecord } from './relays'
 
 /** Intervalo mínimo entre dois testes de alcance do mesmo relay. */
@@ -162,6 +163,9 @@ export function relayStatusSummary(
   writeCount?: number,
 ): RelayStatusSummary {
   const { total, responding, checking } = s
+  if (isHermeticPublish()) {
+    return { tone: 'checking', title: 'Modo fechado (testes)', text: 'Nesta sessão nada sai para os relays.' }
+  }
   const failed = Math.max(0, total - responding - checking)
   const saem =
     writeCount === undefined
@@ -201,6 +205,7 @@ export function relayStatusSummary(
 export function relayStatusShort(s: Pick<RelayStatus, 'total' | 'responding' | 'checking'>): string {
   const sum = relayStatusSummary(s)
   const n = `${s.total} ${s.total === 1 ? 'relay' : 'relays'}`
+  if (isHermeticPublish()) return `${n} · modo fechado`
   switch (sum.tone) {
     case 'ok':
       return `${n} · tudo certo`
@@ -221,6 +226,8 @@ export async function refreshRelayProbes(
   urls: readonly string[],
   opts: { force?: boolean; now?: () => number } = {},
 ): Promise<void> {
+  // Modo fechado: não testa (a sonda nem faz pedido) e não marca nada.
+  if (isHermeticPublish()) return
   const now = opts.now ?? Date.now
   const t = now()
   const due = urls.filter((u) => opts.force || t - (lastProbeAt[u] ?? -Infinity) >= RELAY_STATUS_MIN_INTERVAL_MS)

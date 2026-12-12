@@ -12,6 +12,7 @@
  */
 
 import { finalizeEvent, verifyEvent } from 'nostr-tools/pure'
+import { isHermeticPublish } from './hermetic'
 import type { Event as NostrEvent, EventTemplate } from 'nostr-tools'
 // V9.33: nip44 (ChaCha20-Poly1305 → @noble/ciphers heavy) ficou em
 // `nostr-dm.ts`. NÃO re-exporta daqui — re-export forçava o nip44 pra
@@ -131,17 +132,12 @@ export function verifyDriftEvent(event: NostrEvent): boolean {
  * boot dev-seed conectava clearnet + score-fidelity #3 publicava eventos
  * assinados pelas nsec determinísticas em relays reais. Gate só liga em DEV.
  */
-let hermetic = false
-export function setHermeticPublish(on: boolean): void {
-  hermetic = on
-}
-/** `true` em dev-seed: publish é no-op de propósito (ok=0 não é falha). */
-export function isHermeticPublish(): boolean {
-  return hermetic
-}
+// A chave vive em `./hermetic` (sem dependências) para valer também nos
+// pedidos HTTP de NIP-11; re-exportada aqui para os imports existentes.
+export { setHermeticPublish, isHermeticPublish } from './hermetic'
 
 export async function publishToRelays(event: NostrEvent): Promise<PublishResult> {
-  if (hermetic) {
+  if (isHermeticPublish()) {
     // Não publica. Retorna resultado vazio (nenhum relay contatado).
     return { ok: 0, failed: 0, perRelay: [] }
   }
