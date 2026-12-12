@@ -224,6 +224,11 @@ async function fechar(s: Sessao): Promise<void> {
   // nenhum pedido para fora de localhost
   // pedidos para fora foram barrados no navegador; nenhum podia levar evento
   expect(SEGURANCA.httpExterno.filter((x) => !x.startsWith('GET ')), 'HTTP para fora com corpo (POST etc.)').toEqual([])
+  // modo fechado: nem o NIP-11 pode sair para relay (corrigido em hermetic.ts)
+  expect(
+    SEGURANCA.httpExterno.filter((x) => /nostr\+json|relay\.damus\.io|nos\.lol|relay\.primal\.net/.test(x)),
+    'pedido HTTP a relay no modo fechado',
+  ).toEqual([])
   expect(SEGURANCA.wsBloqueados, 'tentativa de WebSocket para relay').toEqual([])
   await s.context.close()
 }
