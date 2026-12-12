@@ -10,7 +10,7 @@ import { cascadeScale, nearestPredecessor } from './cascade-parent'
 import type { GeoPoint } from '../types/drift'
 import { assignDisplayPlaces, type Place } from './map-places'
 import { pathSpanSec, type PostPath } from './post-path'
-import { scaledSec } from '../config/time-scale'
+import { appElapsed, scaledSec, TIME_SCALE } from '../config/time-scale'
 
 export type MapMode = 'global' | 'post' | 'network'
 
@@ -320,10 +320,24 @@ export function pointAppearAt(
   return out
 }
 
-/** "09:10" na hora local. */
-export function hhmm(at: number): string {
+/**
+ * Instante real → instante do relógio do app. Só muda com a escala de tempo
+ * (dev): a distância até `now` é esticada pela escala, então 21 h do app que
+ * passaram em 10,5 min reais aparecem 21 h antes de agora, e não "no mesmo
+ * minuto". Com escala 1 devolve `at` sem tocar (produção nunca muda).
+ */
+function appClockAt(at: number, now: number): number {
+  return TIME_SCALE === 1 ? at : now - appElapsed(now - at)
+}
+
+function clockHM(at: number): string {
   const d = new Date(at * 1000)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** "09:10" na hora local (do relógio do app, se a escala de tempo estiver ligada). */
+export function hhmm(at: number, now: number = Math.floor(Date.now() / 1000)): string {
+  return clockHM(appClockAt(at, now))
 }
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const
@@ -348,11 +362,12 @@ export function dayTime(at: number, now: number = Math.floor(Date.now() / 1000))
  * se fosse antes de "02:07" de hoje sem dizer o dia.
  */
 export function dayParts(at: number, now: number = Math.floor(Date.now() / 1000)): { day: string | null; time: string } {
-  const d = new Date(at * 1000)
+  const shifted = appClockAt(at, now)
+  const d = new Date(shifted * 1000)
   const today = new Date(now * 1000)
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
   const days = Math.round((startOf(today) - startOf(d)) / 86_400_000)
-  const time = hhmm(at)
+  const time = clockHM(shifted)
   if (days === 0) return { day: null, time }
   if (days === 1) return { day: 'ontem', time }
   if (days > 1 && days < 7) return { day: WEEKDAYS[d.getDay()]!, time }
