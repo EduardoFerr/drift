@@ -15,7 +15,12 @@ export function setHermeticPublish(on: boolean): void {
   hermetic = on
 }
 
-/** `true` em dev-seed: nada sai para relay (publicação nem NIP-11). */
+/**
+ * `true` em dev-seed. Quem respeita: publicação, pool de relays (leitura,
+ * `get`, rebroadcast), NIP-11, teste de saúde e upload de foto. Fora disso,
+ * o STUN do WebRTC (só com peers) e o compartilhar imagem do PostViewer
+ * ainda podem sair.
+ */
 export function isHermeticPublish(): boolean {
   return hermetic
 }

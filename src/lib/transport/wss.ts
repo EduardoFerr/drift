@@ -37,6 +37,7 @@ import { activeReadRelays, activeRelays, activeWriteRelays, recordRelayError, re
 import { probeRelayReachable } from '../relay-probe'
 import { getHealth } from '../relay-health'
 import { settleRelayPublish } from './settle-publish'
+import { isHermeticPublish } from '../hermetic'
 import type { SignedEvent } from '../../types/nostr'
 import type {
   Filter,
@@ -60,6 +61,11 @@ import type {
 // pool conecta num relay cuja última marca é falha, grava o sucesso — só
 // na transição, porque o gancho dispara a cada assinatura.
 const pool = new SimplePool({ enableReconnect: true })
+// Modo fechado (`?dev-seed`): o pool não abre conexão com relay nenhum —
+// leitura, publicação, `pool.get`, rebroadcast, NIP-65 e histórico passam
+// todos por aqui. Achado da revisão do PR #25 (2026-12-12): abrir
+// comentários, recalcular o ranking ou adicionar relay abria WS para fora.
+pool.allowConnectingToRelay = () => !isHermeticPublish()
 // O construtor do SimplePool só aceita enablePing/enableReconnect; o
 // gancho de conexão é campo público da instância.
 pool.onRelayConnectionSuccess = (url: string) => {
@@ -134,6 +140,8 @@ async function health(timeoutMs = 5000): Promise<TransportHealth[]> {
   return Promise.all(
     relays.map(
       async (url): Promise<TransportHealth> => {
+        // Modo fechado: não testa e não grava falha (evita demote falso).
+        if (isHermeticPublish()) return { url, ok: false, latencyMs: null }
         // HTTPS pre-probe — evita o `console.error` nativo do browser
         // quando `new WebSocket(...)` falha em conexão (DNS/TLS/refused).
         // Promise rejections do fetch são silenciáveis; o WS log de

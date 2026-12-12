@@ -35,8 +35,11 @@ import { finalizeEvent } from 'nostr-tools/pure'
 import type { EventTemplate } from 'nostr-tools'
 import { getOrCreateIdentity, nsecHexToBytes } from './identity'
 import { getPrefs } from './prefs'
+import { isHermeticPublish } from './hermetic'
 
 const NOSTR_BUILD_ENDPOINT_DEFAULT = 'https://nostr.build/api/v2/upload/files'
+/** Destino do upload no modo fechado (mesma origem). */
+export const HERMETIC_UPLOAD_PATH = '/__modo-fechado/api/v2/upload/files'
 
 /**
  * Endpoint efetivo pra upload — `UserPrefs.upload_endpoint` override
@@ -47,6 +50,10 @@ const NOSTR_BUILD_ENDPOINT_DEFAULT = 'https://nostr.build/api/v2/upload/files'
  * forçadamente. Marshall NEEDS-FIX A 2026-05-17.
  */
 function getUploadEndpoint(): string {
+  // Modo fechado: a foto vai para um caminho da própria origem (o vite
+  // responde 404; os specs E2E interceptam `**/api/v2/upload/files`).
+  // Nada sai da máquina e nenhum cabeçalho NIP-98 é assinado.
+  if (isHermeticPublish()) return HERMETIC_UPLOAD_PATH
   const custom = getPrefs().upload_endpoint
   return custom && custom.startsWith('https://') ? custom : NOSTR_BUILD_ENDPOINT_DEFAULT
 }
@@ -234,7 +241,7 @@ async function fetchWithProgress(
   try {
     // NIP-98 auth header — exigido pelo nostr.build /api/v2/upload/files.
     // Sem isso, server retorna 401 fail-fast (não-retryable).
-    const authHeader = await buildNip98Header(url, 'POST')
+    const authHeader = isHermeticPublish() ? null : await buildNip98Header(url, 'POST')
     const headers: Record<string, string> = {}
     if (authHeader) headers['Authorization'] = authHeader
 
