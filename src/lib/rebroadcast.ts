@@ -35,6 +35,7 @@
 import { db } from './db'
 import { pool } from './transport/wss'
 import { settleRelayPublish } from './transport/settle-publish'
+import { isHermeticPublish } from './hermetic'
 import type { SignedEvent } from '../types/nostr'
 
 const PUBLISH_GAP_MS = 20 // entre publishes pra não floodar
@@ -61,6 +62,8 @@ export async function rebroadcastToRelay(
   currentNpub: string,
 ): Promise<{ sent: number; failed: number; durationMs: number }> {
   const start = Date.now()
+  // Modo fechado: nenhum evento assinado sai para relay.
+  if (isHermeticPublish()) return { sent: 0, failed: 0, durationMs: 0 }
 
   const events = await collectMyEvents(currentNpub)
   if (events.length === 0) {

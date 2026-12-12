@@ -55,6 +55,8 @@
  * via cache TTL). Testáveis via mock de `fetch` global.
  */
 
+import { isHermeticPublish } from './hermetic'
+
 /** Timeout default por probe — curto pra não bloquear boot. */
 export const PROBE_TIMEOUT_MS = 3000
 
@@ -137,6 +139,10 @@ export async function probeRelayReachable(
   now: () => number = Date.now,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ProbeReachResult> {
+  // Modo hermético: nem o NIP-11 sai. Sem cache, para não sobrar
+  // "inalcançável" quando o modo desligar.
+  if (isHermeticPublish()) return { reachable: false, latencyMs: null, nip11: null }
+
   const cached = cache.get(wssUrl)
   const t = now()
   if (cached && t - cached.at < PROBE_CACHE_TTL_MS) {

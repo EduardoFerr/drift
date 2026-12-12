@@ -40,7 +40,11 @@ export function resolveTimeScale(env: { DEV?: boolean; PROD?: boolean; raw?: str
 function readTimeScale(): number {
   // O `if` com `DEV` literal precisa ficar em volta da leitura da variável:
   // no build de produção o ramo morre inteiro (verificado em dist/).
-  if (import.meta.env.DEV && !import.meta.env.PROD) {
+  // `typeof` primeiro: fora do Vite (Node puro do Playwright, que importa o
+  // seed nos specs E2E) `import.meta.env` não existe e ler `.DEV` quebrava o
+  // carregamento de todo spec. No Vite a expressão continua estática e o
+  // ramo morre no build de produção.
+  if (typeof import.meta.env !== 'undefined' && import.meta.env.DEV && !import.meta.env.PROD) {
     return resolveTimeScale({ DEV: true, PROD: false, raw: import.meta.env.VITE_DRIFT_TIME_SCALE })
   }
   return 1
