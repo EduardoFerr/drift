@@ -21,6 +21,7 @@
  */
 
 import { db } from './db'
+import { isHermeticPublish } from './hermetic'
 import {
   RELAY_DIRECTORY,
   getRelaysByTab,
@@ -161,6 +162,8 @@ export async function fetchNip11(wssUrl: string): Promise<{
   latencyMs: number | null
   ok: boolean
 }> {
+  // Modo hermético: nem o NIP-11 sai.
+  if (isHermeticPublish()) return { nip11: null, latencyMs: null, ok: false }
   // Suporta ws:// (onion) e wss:// (clearnet).
   const httpUrl = wssUrl.replace(/^wss?:\/\//, (m) => (m === 'wss://' ? 'https://' : 'http://'))
   const controller = new AbortController()
