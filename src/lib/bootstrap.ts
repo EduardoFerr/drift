@@ -271,6 +271,13 @@ async function doBootstrap(): Promise<void> {
       onSlow: () => setBoot((p) => ({ ...p, dbSlow: true })),
     })
     setBoot((p) => ({ ...p, hasOpfs, storage, dbProgress: null, dbSlow: false }))
+    // Preview publicado com escala (?escala=N): gancho para plantar âncoras
+    // antigas. Fora de preview o TIME_SCALE é 1 e nada é instalado.
+    if (!import.meta.env.DEV) {
+      void import('../config/time-scale').then(async ({ TIME_SCALE }) => {
+        if (TIME_SCALE !== 1) (await import('./preview-hook')).installPreviewHook()
+      })
+    }
     // Sem OPFS (nem localStorage no worker) o banco fica em memória: a
     // identidade gerada some no próximo reload. Não é fatal, mas o usuário
     // precisa saber ANTES de postar (QA-F2).

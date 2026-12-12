@@ -37,6 +37,49 @@ export function resolveTimeScale(env: { DEV?: boolean; PROD?: boolean; raw?: str
   return Math.min(n, MAX_TIME_SCALE)
 }
 
+/** Domínio de produção: NUNCA aceita escala, nem com `?escala=`. */
+export const PRODUCTION_HOSTS: readonly string[] = ['drift-wheat-one.vercel.app']
+
+/**
+ * Escala só para PREVIEW publicado (deploy de PR na Vercel), para exercitar
+ * espalhamento e envelhecimento sem esperar dias. Regras (pura, testável):
+ * o host precisa ser `*.vercel.app` e NÃO ser o de produção; o valor vem de
+ * `?escala=N` (ou do último valor guardado) e passa pela mesma validação do
+ * dev. Qualquer outro host → 1.
+ */
+export function resolvePreviewScale(input: {
+  hostname: string
+  search: string
+  stored?: string | null
+}): number {
+  const host = input.hostname.toLowerCase()
+  if (!host.endsWith('.vercel.app') || PRODUCTION_HOSTS.includes(host)) return 1
+  const fromUrl = new URLSearchParams(input.search).get('escala')
+  return resolveTimeScale({ DEV: true, PROD: false, raw: fromUrl ?? input.stored ?? undefined })
+}
+
+function readPreviewScale(): number {
+  if (typeof window === 'undefined' || !window.location) return 1
+  let stored: string | null = null
+  try {
+    stored = window.localStorage.getItem('drift.escala')
+  } catch {
+    /* sem storage: só vale a URL */
+  }
+  const n = resolvePreviewScale({
+    hostname: window.location.hostname,
+    search: window.location.search,
+    stored,
+  })
+  try {
+    if (n !== 1) window.localStorage.setItem('drift.escala', String(n))
+    else window.localStorage.removeItem('drift.escala')
+  } catch {
+    /* ignora */
+  }
+  return n
+}
+
 function readTimeScale(): number {
   // O `if` com `DEV` literal precisa ficar em volta da leitura da variável:
   // no build de produção o ramo morre inteiro (verificado em dist/).
@@ -47,7 +90,7 @@ function readTimeScale(): number {
   if (typeof import.meta.env !== 'undefined' && import.meta.env.DEV && !import.meta.env.PROD) {
     return resolveTimeScale({ DEV: true, PROD: false, raw: import.meta.env.VITE_DRIFT_TIME_SCALE })
   }
-  return 1
+  return readPreviewScale()
 }
 
 /** Escala ativa. 1 = tempo real (sempre em produção). */
