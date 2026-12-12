@@ -16,8 +16,10 @@ import { useBootStore } from '../../lib/bootstrap'
 import { setPref, usePrefsStore } from '../../lib/prefs'
 import { useFollowsStore } from '../../lib/follows'
 import { useLensStore } from '../../lib/trust-lens'
+import { scaledMs } from '../../config/time-scale'
 
-export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
+/** 7 dias do app (escala em config/time-scale.ts; 1 em produção). */
+export const SEVEN_DAYS_MS = scaledMs(7 * 24 * 60 * 60 * 1000)
 export const LENS_MIN_FOLLOWS = 10
 
 export type SuggestionKind = 'install' | 'discover' | 'lens'

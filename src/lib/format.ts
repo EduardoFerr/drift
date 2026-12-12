@@ -12,6 +12,7 @@
  * outra spec visual; assinatura ms (`LocalListsSettings.timeAgo`)
  * idem (input semanticamente diferente).
  */
+import { appElapsed } from '../config/time-scale'
 
 /**
  * "Tempo atrás" lowercase compacto (s/min/h/d) a partir de unix
@@ -23,7 +24,8 @@ export function timeAgo(
   unixSeconds: number,
   now: number = Math.floor(Date.now() / 1000),
 ): string {
-  const diff = now - unixSeconds
+  // Idade exibida em tempo do APP (= real com escala 1; config/time-scale.ts).
+  const diff = appElapsed(now - unixSeconds)
   if (diff < 60) return `${diff}s`
   if (diff < 3600) return `${Math.floor(diff / 60)}min`
   if (diff < 86400) return `${Math.floor(diff / 3600)}h`

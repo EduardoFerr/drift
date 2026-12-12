@@ -10,6 +10,7 @@ import { cascadeScale, nearestPredecessor } from './cascade-parent'
 import type { GeoPoint } from '../types/drift'
 import { assignDisplayPlaces, type Place } from './map-places'
 import { pathSpanSec, type PostPath } from './post-path'
+import { scaledSec } from '../config/time-scale'
 
 export type MapMode = 'global' | 'post' | 'network'
 
@@ -64,7 +65,8 @@ export interface MapModel {
   endAt: number
 }
 
-export const DAY_SEC = 24 * 3600
+/** Janela do mapa: 24 h do app (escala em config/time-scale.ts; 1 em produção). */
+export const DAY_SEC = scaledSec(24 * 3600)
 
 /**
  * Global / Sua rede: posts das últimas 24 h com local, por lugar exibido.

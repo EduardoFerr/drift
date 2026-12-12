@@ -22,6 +22,7 @@ import { getCurrentNpub } from './identity'
 import { normalizeLayout } from '../types/drift'
 import { parseImetaTag as parseImetaTagSync, type BlobMeta } from './nip94'
 import { FEED_INITIAL_LIMIT, FEED_QUEUE_CAP } from '../config/constants'
+import { scaledSec } from '../config/time-scale'
 import type {
   Post,
   Subpost,
@@ -61,7 +62,11 @@ import type {
  * virava NULL e jogava o post pro fim. O gate de `MAX_FUTURE_SKEW_SECONDS`
  * já barra o grosso; o clamp fecha a janela de tolerância.
  */
-const DECAYED_SCORE = `(p.score_base / pow(max(0, (? - p.created_at) / 3600.0) + 2, 1.5))`
+/** 1 hora do app em segundos reais (3600 com escala 1; ver config/time-scale.ts). */
+const APP_HOUR_S = scaledSec(3600)
+/** Literal REAL do SQLite: 3600 → "3600.0" (texto idêntico ao de antes com escala 1). */
+const sqlReal = (n: number): string => (Number.isInteger(n) ? `${n}.0` : String(n))
+const DECAYED_SCORE = `(p.score_base / pow(max(0, (? - p.created_at) / ${sqlReal(APP_HOUR_S)}) + 2, 1.5))`
 
 /**
  * O valor decaído é SELECIONADO como `score_now` e é ele que vira
@@ -183,7 +188,7 @@ export async function getFollowingFeed(limit = 50, now = Date.now()): Promise<Po
  * score acumulado alto somem; posts novos com bom score aparecem.
  */
 export async function getTrendingFeed(limit = 50, now = Date.now()): Promise<Post[]> {
-  const cutoffSeconds = Math.floor((now - TRENDING_WINDOW_HOURS * 3600 * 1000) / 1000)
+  const cutoffSeconds = Math.floor((now - TRENDING_WINDOW_HOURS * APP_HOUR_S * 1000) / 1000)
   const rows = await db.exec<PostRow>(
     `${POST_SELECT}
      WHERE p.score > -999 AND p.created_at >= ?
@@ -358,7 +363,7 @@ export interface UnseenContext {
  * baixado quando a aba é aberta, então o valor é repetido aqui e um teste
  * (tests/v31-r2-feed.test.ts) trava a igualdade.
  */
-export const UNSEEN_DIRECT_WINDOW_S = 72 * 3600
+export const UNSEEN_DIRECT_WINDOW_S = scaledSec(72 * 3600)
 
 /**
  * Em que abas um post recém-chegado conta como "novo" (rodada 2, item 8).
@@ -384,7 +389,7 @@ export function unseenTabsFor(p: UnseenPost, ctx: UnseenContext): FeedTab[] {
     tabs.push('following')
     if (age <= UNSEEN_DIRECT_WINDOW_S) tabs.push('contagio')
   }
-  if (age <= TRENDING_WINDOW_HOURS * 3600) tabs.push('trending')
+  if (age <= TRENDING_WINDOW_HOURS * APP_HOUR_S) tabs.push('trending')
   return tabs
 }
 

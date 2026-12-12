@@ -10,6 +10,10 @@ import { assignDisplayPlaces, countDisplayPlaces, K_ANON, resolvePlace } from '.
 import { derivePostPath, reachFromPath } from '../../lib/post-path'
 import { countedSpreaderParams, countedSpreaderSql, firstSpreadCols } from '../../lib/post-reach'
 import { firstTextOf } from './profile-utils'
+import { scaledSec } from '../../config/time-scale'
+
+/** 1 semana do app em segundos reais (escala em config/time-scale.ts; 1 em produção). */
+const APP_WEEK_S = scaledSec(7 * 86400)
 
 // Rodada 2 (item 5): "cidades" segue a regra única do alcance
 // (`reachFromPath`): lugares EXIBIDOS (k-anonimato K = 3) entre a origem e
@@ -231,7 +235,7 @@ export interface Stats16e {
 /** Estatísticas da tela 16e (só para o próprio perfil). */
 export async function loadStats16e(pub: string, nowSec: number = Math.floor(Date.now() / 1000)): Promise<Stats16e> {
   const base = await loadOwnStats(pub)
-  const since = nowSec - WEEKS * 7 * 86400
+  const since = nowSec - WEEKS * APP_WEEK_S
   // Regra única do alcance (B1): só quem conta, na 1ª chegada (hora e
   // lugar), como o card e o Caminho.
   const raw = await db.exec<{ spreader_pub: string; created_at: number; location: string | null }>(
@@ -280,7 +284,7 @@ export function aggregateStats(
   }
   for (const r of rows) {
     const t = r.created_at > 1e12 ? Math.floor(r.created_at / 1000) : r.created_at
-    const ago = Math.floor((nowSec - t) / (7 * 86400))
+    const ago = Math.floor((nowSec - t) / APP_WEEK_S)
     if (ago >= 0 && ago < WEEKS) weeks[WEEKS - 1 - ago]!.add(r.spreader_pub)
     if (r.city) {
       const e = byCity.get(r.city) ?? { country: r.country, region: r.region ?? null, people: new Set<string>() }

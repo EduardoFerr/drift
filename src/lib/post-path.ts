@@ -20,6 +20,7 @@ import type { GeoPoint } from '../types/drift'
 import { reachFromPath } from './post-reach'
 import { assignDisplayPlaces, type Place } from './map-places'
 import { cascadeScale, nearestPredecessor } from './cascade-parent'
+import { appElapsed } from '../config/time-scale'
 
 export interface PathPostInput {
   id: string
@@ -332,6 +333,8 @@ export function plural(n: number, one: string, many: string): string {
 
 /** "9 horas", "40 minutos", "2 dias". */
 export function formatDuration(sec: number): string {
+  // Duração exibida em tempo do APP (= real com escala 1; config/time-scale.ts).
+  sec = appElapsed(sec)
   const min = Math.round(sec / 60)
   if (min < 60) {
     const m = Math.max(1, min)

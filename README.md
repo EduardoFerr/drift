@@ -76,6 +76,19 @@ cloudflared tunnel --url http://localhost:5173
 
 URL `*.trycloudflare.com` tem cert válido — PWA instala em desktop e mobile.
 
+### Tempo acelerado (testar em minutos o que leva semanas)
+
+Só em desenvolvimento. `VITE_DRIFT_TIME_SCALE=S` encolhe na mesma proporção as durações de regra do app (fonte única: [`src/config/time-scale.ts`](src/config/time-scale.ts)):
+
+```bash
+VITE_DRIFT_TIME_SCALE=168 npx vite --port 5196   # 1 semana = 1 h · 48 h ≈ 17 min · 1 dia ≈ 8,6 min
+```
+
+- **Escala:** janelas do Boca a boca (48 h, 72 h, 14 d, 96 h), antiguidade (semanas desde a âncora OTS), virada diária dos pesos (`weightEpoch` e o recálculo agendado), base ativa de 30 d, meia-vida das denúncias (48 h) e da lente (30 d), decaimento e janela "Em alta" do feed, janela de 24 h do mapa, sugestões de 7 d, semanas das estatísticas do perfil e a idade exibida ("há 2 h"), para a tela bater com a regra.
+- **Não escala:** o relógio (`Date.now()`, `created_at` — relays e outros clientes não conhecem a escala), timeouts e reconexão de rede, retries, caches, janela de sync com relays, retenção/limpeza de armazenamento, carimbo OTS (o bloco Bitcoin é real) e o PRNG diário da lente.
+- Com escala ≠ 1 aparece a etiqueta **"Tempo acelerado ×S"** no topo. Em `vite build` a escala é sempre 1, mesmo com a variável definida (a leitura some do bundle). Valor inválido → 1; teto 10 080 (1 semana = 1 min).
+- Use um perfil de navegador separado: o que já foi gravado no SQLite (pesos, scores) com uma escala só se ajusta à outra no próximo recálculo.
+
 ## Instalação cross-platform (cliente nativo Tauri)
 
 Cada tag `v*` dispara [`.github/workflows/tauri-distribution.yml`](.github/workflows/tauri-distribution.yml) e anexa binários ao GitHub Release correspondente. Build inclui `--features arti` (Tor real via `arti-client`) — entrega o §15 anti-censura por país pra users que não compilam do source.

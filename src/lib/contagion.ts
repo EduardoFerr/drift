@@ -33,6 +33,8 @@
  * (Docs/algoritmos.md §9; simulação em Docs/simulacao-contagio/).
  */
 
+import { scaledSec } from '../config/time-scale'
+
 export const CONTAGION = {
   /** Limiar para um post entrar pelo contágio (0,8). */
   THRESHOLD: 8,
@@ -46,11 +48,13 @@ export const CONTAGION = {
   QUARANTINE: 10,
   /** Peso de um post direto (autor seguido) na conta de vacina. */
   DIRECT_WEIGHT: 10,
-  SPREAD_WINDOW_S: 48 * 3600,
-  DIRECT_WINDOW_S: 72 * 3600,
-  REPORT_WINDOW_S: 14 * 86400,
+  // Janelas em tempo do app: com VITE_DRIFT_TIME_SCALE (só dev) encolhem
+  // na proporção da escala (config/time-scale.ts); com escala 1, iguais.
+  SPREAD_WINDOW_S: scaledSec(48 * 3600),
+  DIRECT_WINDOW_S: scaledSec(72 * 3600),
+  REPORT_WINDOW_S: scaledSec(14 * 86400),
   /** Post com mais de 4 dias não entra pelo contágio (igual à simulação). */
-  POST_MAX_AGE_S: 96 * 3600,
+  POST_MAX_AGE_S: scaledSec(96 * 3600),
 } as const
 
 export interface ContagionAction {

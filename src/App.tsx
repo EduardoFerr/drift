@@ -78,6 +78,15 @@ const DialogHost = lazy(() =>
     default: m.DialogHost,
   })),
 )
+// Aviso "Tempo acelerado ×N" (VITE_DRIFT_TIME_SCALE). Só existe em dev: no
+// build de produção `DEV` é false e o import some do bundle.
+const TimeScaleBadge = import.meta.env.DEV
+  ? lazy(() =>
+      import('./components/UI/TimeScaleBadge').then((m) => ({
+        default: m.TimeScaleBadge,
+      })),
+    )
+  : null
 // v3.1 leva 3 (17b): uma sugestão por vez (instalar → relays → lente).
 const SuggestionSlot = lazy(() =>
   import('./components/Suggest/SuggestionSlot').then((m) => ({
@@ -1244,6 +1253,11 @@ function App() {
       <LazyBoundary fallback={null}>
         <DialogHost />
       </LazyBoundary>
+      {TimeScaleBadge && (
+        <LazyBoundary fallback={null}>
+          <TimeScaleBadge />
+        </LazyBoundary>
+      )}
       <LazyBoundary fallback={null}>
         <SuggestionSlot install={installPrompt} />
       </LazyBoundary>
