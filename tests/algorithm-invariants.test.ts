@@ -1120,7 +1120,7 @@ describe('9. Revisão pré-merge: amplificação, moderação fechada, DoS OTS',
     expect(H.conn!.prepare('SELECT COUNT(*) n FROM ots_proofs WHERE target_event_id = ?').get(target)).toEqual({ n: 3 })
   })
 
-  it('só ots-anchors.ts (verificação) e o dev-seed gravam em ots_anchors', () => {
+  it('só ots-anchors.ts (verificação), o dev-seed e o gancho de preview gravam em ots_anchors', () => {
     const { readdirSync, statSync } = require('node:fs') as typeof import('node:fs')
     const walk = (d: string): string[] =>
       readdirSync(d).flatMap((f) => {
@@ -1131,7 +1131,8 @@ describe('9. Revisão pré-merge: amplificação, moderação fechada, DoS OTS',
       .filter((f) => /INSERT[^`]*INTO\s+ots_anchors|UPDATE\s+ots_anchors/.test(readFileSync(f, 'utf8')))
       .map((f) => f.slice(ROOT.length + 1).replace(/\\/g, '/'))
       .sort()
-    expect(writers).toEqual(['src/lib/dev-seed/seed.ts', 'src/lib/ots-anchors.ts'])
+    // preview-hook.ts só se instala com escala ≠ 1 (nunca em produção).
+    expect(writers).toEqual(['src/lib/dev-seed/seed.ts', 'src/lib/ots-anchors.ts', 'src/lib/preview-hook.ts'])
   })
 })
 
